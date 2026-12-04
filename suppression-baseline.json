@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "_comment": "Suppression ceilings, written by `sarj-ratchet --update`. Counts may only go DOWN: `codes` is per dialect+code, `packages` is per top-level package, `files.per_file_ceiling` caps any single file with `files.exceptions` grandfathering the pre-existing hot spots, and `files.selectors` prevents debt from moving between files or lint rules. Raising a ceiling requires `--update --allow-increase` and review.",
+  "packages_scanned": [
+    "backend"
+  ],
+  "codes": {
+    "noqa:BLE001": 3,
+    "noqa:RUF029": 1,
+    "noqa:TID251": 1,
+    "pyright:reportAttributeAccessIssue": 1,
+    "sarj-noqa:SARJ020": 2,
+    "sarj-noqa:SARJ071": 1,
+    "sarj-noqa:SARJ428": 2,
+    "sarj-noqa:SARJ429": 10,
+    "sarj-noqa:SARJ470": 8,
+    "type-ignore:attr-defined": 1,
+    "type-ignore:no-untyped-call": 2
+  },
+  "packages": {
+    "backend": 32
+  },
+  "excluded_subtrees": [],
+  "files": {
+    "per_file_ceiling": 10,
+    "exceptions": {},
+    "selectors": {
+      "backend/alembic/versions/0022_qa_corpus_campaigns.py": {
+        "sarj-noqa:SARJ470": 8
+      },
+      "backend/alembic/versions/0025_simplify_storage.py": {
+        "sarj-noqa:SARJ020": 2
+      },
+      "backend/app/drive/service.py": {
+        "pyright:reportAttributeAccessIssue": 1,
+        "type-ignore:attr-defined": 1,
+        "type-ignore:no-untyped-call": 2
+      },
+      "backend/app/mcp/native_core.py": {
+        "noqa:BLE001": 1
+      },
+      "backend/app/mcp/native_http_guard.py": {
+        "noqa:BLE001": 1,
+        "noqa:RUF029": 1
+      },
+      "backend/app/mcp/protection.py": {
+        "sarj-noqa:SARJ071": 1
+      },
+      "backend/app/mcp/server.py": {
+        "noqa:BLE001": 1
+      },
+      "backend/tests/test_auth_domain_migration.py": {
+        "sarj-noqa:SARJ429": 2
+      },
+      "backend/tests/test_sidebar_cache.py": {
+        "sarj-noqa:SARJ428": 2
+      },
+      "backend/tests/test_storage_simplification_postgres.py": {
+        "noqa:TID251": 1,
+        "sarj-noqa:SARJ429": 8
+      }
+    }
+  }
+}

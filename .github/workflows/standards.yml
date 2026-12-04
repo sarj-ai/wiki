@@ -1,0 +1,102 @@
+# Wiki-owned integration: Backend owns Python types; Frontend owns TypeScript.
+name: Standards
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standards-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  standards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version-file: "backend/uv.toml"
+          enable-cache: true
+          cache-dependency-glob: |
+            .sarj-standards.toml
+            **/uv.lock
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          check-latest: true
+      - name: Activate declared npm version
+        run: npm install --global npm@12.2.3 --ignore-scripts
+      - name: Install JavaScript dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+        working-directory: "frontend"
+      - name: Install Python dependencies
+        run: uv sync --locked --project backend
+      - name: Install the pinned native tool bootstrap
+        env:
+          UV_PYTHON_DOWNLOADS_JSON_URL: https://raw.githubusercontent.com/astral-sh/uv/4ecd0eff2a81e3ffdcd7cfee10d08936e4747c17/crates/uv-python-managed/download-metadata.json
+        run: uv run --no-config --no-project --python 3.15.0 --with code-standards==9.76.1 python -m sarj_standards.libs.adoption.native_bootstrap
+      - name: Install and attest applicable native tools
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uvx --no-config --isolated --python 3.14 --from sarj-standards-bootstrap code-standards setup --tools-only
+      - name: Bootstrap analysis inputs
+        run: |
+          npm --prefix frontend run patches:apply
+      - name: Bootstrap analysis inputs (2)
+        run: |
+          npm --prefix frontend run generate:api
+      - name: Bootstrap analysis inputs (3)
+        run: |
+          npm --prefix frontend run typegen
+      - name: Bootstrap analysis inputs (4)
+        run: |
+          mise --no-config --no-env --no-hooks exec aqua:hashicorp/terraform@1.17.3 -- terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
+      # Reuse analyzer results whose inputs are unchanged. Only pushes to the
+      # default branch write them; other events only read. A cache problem never
+      # fails the gate. Set the STANDARDS_RESULT_CACHE variable to off to disable.
+      - name: Restore Standards results
+        id: standards-results
+        if: vars.STANDARDS_RESULT_CACHE != 'off'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/standards-results
+          key: standards-results-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.sarj-standards.toml') }}-${{ github.sha }}
+          restore-keys: standards-results-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.sarj-standards.toml') }}-
+      - name: Run standards
+        shell: bash
+        env:
+          SARJ_STANDARDS_BASE: >-
+            ${{ !(github.event_name == 'push' && github.event.created &&
+            github.event.before == '0000000000000000000000000000000000000000') &&
+            (github.event.pull_request.base.sha || github.event.merge_group.base_sha ||
+            github.event.before) || '' }}
+          SARJ_STANDARDS_RESULT_CACHE: >-
+            ${{ vars.STANDARDS_RESULT_CACHE != 'off' && format('{0}/standards-results', runner.temp) || 'off' }}
+          SARJ_STANDARDS_RESULT_CACHE_WRITE: >-
+            ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && '1' || '' }}
+        # Required Backend CI owns the complete Python type check with its 4 GB heap.
+        # Run the complete native TypeScript policy, including its Doctor rules.
+        # Full scope also avoids React Doctor's fractional baseline timeout.
+        run: uvx --no-config --isolated --python 3.14 --from sarj-standards-bootstrap code-standards check --trust-repository-code --skip-python-type-check --format github .
+      - name: Save trusted Standards results
+        if: vars.STANDARDS_RESULT_CACHE != 'off' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/standards-results
+          key: ${{ steps.standards-results.outputs.cache-primary-key }}

@@ -1,0 +1,1775 @@
+{
+  "scope": "Every table in the complete Wiki PostgreSQL migration chain, including migration bookkeeping and tables retired by previous cleanups.",
+  "beforeApplicationTableCount": 22,
+  "afterApplicationTableCount": 11,
+  "migration": "0026_retire_oauth_proxy",
+  "tables": [
+    {
+      "table": "alembic_version",
+      "decision": "retain",
+      "reason": "Migration bookkeeping, excluded from application table totals.",
+      "lifecycleEvidence": "Migration bookkeeping, excluded from application table totals.",
+      "readers": [
+        "Alembic version/head resolution during startup migrations and recovery"
+      ],
+      "writers": [
+        "Alembic upgrade/downgrade transaction only"
+      ],
+      "constraints": [
+        "Single current revision key"
+      ],
+      "lifecycle": "Retain migration history and reject lossy downgrade; application code does not repurpose the table."
+    },
+    {
+      "table": "cache_entries",
+      "decision": "retain",
+      "runtime": "backend/app/cache/service.py",
+      "reason": "Protected short-lived Drive/template reads and the bounded registration admission window share this namespaced store. Database constraints bound the internal history; the stable advisory lock still serializes all replicas. Disposable provider caches are cleared once, retiring legacy-key cleanup and its index.",
+      "lifecycleEvidence": "backend/app/cache/service.py",
+      "readers": [
+        "CachePSqlService.get/get_many via _cache_get_statement/_cache_bulk_get_statement",
+        "native_admission._admit reads bounded registration history under the stable advisory lock"
+      ],
+      "writers": [
+        "CachePSqlService.put/put_many/delete/_purge and native_admission._admit"
+      ],
+      "constraints": [
+        "Composite namespace/key primary key",
+        "Non-null JSON value and expiry; expiry index",
+        "Registration history CHECK: global key, bounded string array"
+      ],
+      "lifecycle": "Provider cache values are encrypted/versioned and validated; expiry/malformed entries are purged. Registration history has a separate bounded namespace and one cross-replica admission lock; a cache miss never supplies authorization."
+    },
+    {
+      "table": "doc_icons",
+      "decision": "retain",
+      "runtime": "backend/app/extras/service.py",
+      "reason": "Shared file icons remain active; unused cover URLs and write-only attribution fields are removed.",
+      "lifecycleEvidence": "backend/app/extras/service.py",
+      "readers": [
+        "PostgresExtrasService.list_doc_icons/load_sidebar"
+      ],
+      "writers": [
+        "PostgresExtrasService.upsert_doc_icon after scoped file authorization"
+      ],
+      "constraints": [
+        "One drive_id primary key; nullable icon represents explicit clearing"
+      ],
+      "lifecycle": "Shared document decoration is distinct from principal-specific folder/sort preferences; retain one current icon per scoped file."
+    },
+    {
+      "table": "document_aliases",
+      "decision": "retain",
+      "runtime": "backend/app/aliases/service.py",
+      "reason": "Active and retired names preserve public links and prevent reassignment. Drop created_by, created_at and retired_by: no runtime reader consumes attribution. retired_at continues to enforce permanent name reservations. Alias service no longer needs a separate user parameter; authenticated Drive access still gates every operation.",
+      "lifecycleEvidence": "backend/app/aliases/service.py",
+      "readers": [
+        "PostgresAliasService._active_for_file, resolve and recent alias projection"
+      ],
+      "writers": [
+        "PostgresAliasService.save/_ensure_for_validated_file/retire under transaction/uniqueness coordination"
+      ],
+      "constraints": [
+        "Alias primary key permanently reserves names",
+        "Alias format CHECK",
+        "Unique active file index where retired_at IS NULL"
+      ],
+      "lifecycle": "Retired aliases remain reserved and cannot be recycled. Fresh Drive authorization precedes product writes/reads; renames and simultaneous requests preserve unique active ownership."
+    },
+    {
+      "table": "document_header_provenance",
+      "decision": "retain",
+      "runtime": "backend/app/tasks/service.py",
+      "reason": "Verified header ownership survives task expiry and authorizes later in-place edits.",
+      "lifecycleEvidence": "backend/app/tasks/service.py",
+      "readers": [
+        "DriveDocumentTransformTaskExecutor._authorized_drive_source validates durable header evidence for later in-place edits"
+      ],
+      "writers": [
+        "PostgresTaskService._persist_header_identity as part of a successful owned task transaction"
+      ],
+      "constraints": [
+        "Owner/file composite primary key",
+        "Owner FK cascades; deliberately no task-retention FK",
+        "Required operation ID, evidence and result/revision digests"
+      ],
+      "lifecycle": "Verified ownership outlives task TTL. Retain immutable evidence rather than infer header ownership from marker names, cached snapshots or an expired task."
+    },
+    {
+      "table": "document_transform_qa_corpus_campaigns",
+      "decision": "delete",
+      "reason": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "lifecycleEvidence": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched."
+    },
+    {
+      "table": "document_transform_qa_corpus_members",
+      "decision": "delete",
+      "reason": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "lifecycleEvidence": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched."
+    },
+    {
+      "table": "document_transform_qa_corpus_submissions",
+      "decision": "delete",
+      "reason": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "lifecycleEvidence": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched."
+    },
+    {
+      "table": "document_transform_qa_grants",
+      "decision": "delete",
+      "reason": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "lifecycleEvidence": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched."
+    },
+    {
+      "table": "document_transform_qa_runs",
+      "decision": "delete",
+      "reason": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "lifecycleEvidence": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "Retired optional cloud QA service has no product frontend callers. Issuer, workload endpoints, launchers, owner-only QA execution branches and infrastructure retire together; generated Drive documents remain untouched."
+    },
+    {
+      "table": "drive_tree_cache",
+      "decision": "delete",
+      "reason": "Unmodeled global cache left by old migrations. Runtime uses only user_drive_tree_cache; no active reader or writer remains.",
+      "lifecycleEvidence": "Unmodeled global cache left by old migrations. Runtime uses only user_drive_tree_cache; no active reader or writer remains.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "Unmodeled global cache left by old migrations. Runtime uses only user_drive_tree_cache; no active reader or writer remains."
+    },
+    {
+      "table": "mcp_grants",
+      "decision": "retain",
+      "runtime": "backend/app/mcp/grants.py",
+      "reason": "User/client grants support expiry, revocation and permission checks across credentials.",
+      "lifecycleEvidence": "backend/app/mcp/grants.py",
+      "readers": [
+        "NativeMcpCore.current_user/list_connections and grants.validate_live_grant",
+        "NativeOAuthProvider access/refresh authorization rechecks the live grant and user session revision"
+      ],
+      "writers": [
+        "grants.enroll_approved_client/_revoke_client",
+        "NativeMcpCore.decide/disconnect and NativeOAuthProvider._revoke_family/revoke_token"
+      ],
+      "constraints": [
+        "Grant primary key and owner FK",
+        "Unique active owner/client partial index",
+        "Required expiry/session revision and capability bit"
+      ],
+      "lifecycle": "Approval creates a grant once; revocation/expiry and session revision are checked before access. Revoked grants remain audit and replay evidence; transform permission is an independent capability, not an alternate lifecycle flag."
+    },
+    {
+      "table": "mcp_native_state",
+      "decision": "consolidate",
+      "target": "mcp_oauth_entries",
+      "reason": "Identical encrypted state shape. Native collections retain their namespace, digest, ciphertext and expiry; quotas and one-time consumption remain enforced.",
+      "lifecycleEvidence": "Identical encrypted state shape. Native collections retain their namespace, digest, ciphertext and expiry; quotas and one-time consumption remain enforced.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "Identical encrypted state shape. Native collections retain their namespace, digest, ciphertext and expiry; quotas and one-time consumption remain enforced."
+    },
+    {
+      "table": "mcp_oauth_entries",
+      "decision": "simplify",
+      "runtime": "backend/app/mcp/native_state.py",
+      "reason": "Retain the sole encrypted native issuer store for clients, consent intents, authorization codes, access and refresh credentials. Eliminate the obsolete permanent/nullable expiry contract and constrain purpose and HMAC identity at SQL boundaries. Keep spent refresh receipts until canonical expiry; never infer a missing effect or grant.",
+      "lifecycleEvidence": "backend/app/mcp/native_state.py",
+      "readers": [
+        "NativeStateStore.get with collection-specific strict decoding and database-clock expiry",
+        "NativeStateStore.promote_client only addresses the bound live client"
+      ],
+      "writers": [
+        "NativeStateStore.put and promote_client under native quota/advisory transactions"
+      ],
+      "lifecycle": "Encrypted per-purpose state preserves one-use code and refresh-family replay evidence through canonical expiry. Migration 0030 rejects incompatible rows atomically and rewrites no ciphertext.",
+      "constraints": [
+        "Collection/digest composite primary key",
+        "Non-null ciphertext and expiry",
+        "Closed client/intent/code/access/refresh namespace CHECK",
+        "Lowercase 64-character HMAC CHECK"
+      ],
+      "migration": "0030_native_oauth_invariants",
+      "sources": [
+        "backend/app/mcp/native_state.py",
+        "backend/app/mcp/native_schemas.py",
+        "backend/app/models/mcp_oauth.py",
+        "backend/alembic/versions/0030_native_oauth_invariants.py"
+      ]
+    },
+    {
+      "table": "mcp_registration_admission",
+      "decision": "consolidate",
+      "runtime": "backend/app/mcp/native_admission.py",
+      "reason": "One bounded expiring registration history needs no separate singleton table. Copy timestamps under the original advisory lock and table locks; preserve the two rolling windows, database bounds, failure redaction, and nonrefundable committed admission.",
+      "target": "cache_entries",
+      "lifecycleEvidence": "backend/app/mcp/native_admission.py",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "One bounded expiring registration history needs no separate singleton table. Copy timestamps under the original advisory lock and table locks; preserve the two rolling windows, database bounds, failure redaction, and nonrefundable committed admission."
+    },
+    {
+      "table": "task_replay_keys",
+      "decision": "retain",
+      "runtime": "backend/app/tasks/service.py",
+      "reason": "Multiple client keys can refer to one task; separate uniqueness prevents duplicate work.",
+      "lifecycleEvidence": "backend/app/tasks/service.py",
+      "readers": [
+        "PostgresTaskService._task_ids_for_key, _maybe_existing, get_admission and retained-terminal lookup"
+      ],
+      "writers": [
+        "PostgresTaskService._bind_replay_key inside owner/kind/idempotency reservation transactions"
+      ],
+      "constraints": [
+        "Owner/kind/idempotency composite primary key",
+        "Owner FK and indexed task FK cascade with their actual owners"
+      ],
+      "lifecycle": "Several client keys can name one durable task without duplicating execution. Direct and replay-key queries preserve owner, kind, retained visibility and unique target ownership; task expiry does not prove an earlier effect never happened."
+    },
+    {
+      "table": "tasks",
+      "decision": "retain",
+      "runtime": "backend/app/tasks/service.py",
+      "reason": "Durable execution, leases, checkpoints, dispatch and results for active document operations.",
+      "lifecycleEvidence": "backend/app/tasks/service.py",
+      "currentChange": "Production 0029 preserves five needs_review tasks, all input/checkpoint/resource/generation evidence and unique target ownership. This follow-up does not clear or replay held work. Task admission recovery for transforms and Smart Create shares one owner/kind/key-scoped projection without payload decryption, writes or new tables.",
+      "readers": [
+        "PostgresTaskService get_for_owner/get_for_owner_bounded_result, kind-specific loaders, current-result and dispatch/recovery scans",
+        "get_admission projects only id/status through owner/kind/key and retained visibility"
+      ],
+      "writers": [
+        "create_or_replay, claim, begin_smart_create, record_resource, save_document_transform_checkpoint, _owned_lease_update, cancel/discard_pending, _retain_expired_executions",
+        "PostgresModelBatchStore suspend/resume/expire_awaiting_tasks"
+      ],
+      "constraints": [
+        "Kind/status/evidence/checkpoint/attempt and lease CHECKs from migrations 0028/0029",
+        "Unique owner/kind/idempotency key",
+        "Live or needs_review in-place target exclusion",
+        "Lease-token/version/expiry CAS and transactional checkpoint generation",
+        "awaiting_model/model_ready legal states from migration 0031"
+      ],
+      "lifecycle": "Checkpoint before dispatch; ambiguous expired execution becomes needs_review and reserves its target. Duplicate events, worker races and cancellation cannot clear unknown side effects. All five known production review records and their original raw evidence are retained."
+    },
+    {
+      "table": "user_drive_tree_cache",
+      "decision": "retain",
+      "runtime": "backend/app/sidebar/cache.py",
+      "reason": "Principal-scoped encrypted tree snapshots need independent version and invalidation queries.",
+      "lifecycleEvidence": "backend/app/sidebar/cache.py",
+      "readers": [
+        "PostgresSidebarCacheService _load_row/_load_conditional_row/_load_refreshed_at and principal-scoped tree projections"
+      ],
+      "writers": [
+        "PostgresSidebarCacheService._save_tree/invalidate_drive/_walk_and_save"
+      ],
+      "constraints": [
+        "Owner/drive composite primary key and owner FK",
+        "Drive and refreshed_at indexes",
+        "Non-null encrypted snapshot and refresh timestamp; SQL MVCC/tuple version CAS"
+      ],
+      "lifecycle": "Per-principal encrypted materialized view with bounded process-local LRU, decoder identity, ETag and singleflight. Corrupt/expired snapshots refetch through scoped provider access; stale refreshes cannot overwrite newer data."
+    },
+    {
+      "table": "user_folder_icons",
+      "decision": "consolidate",
+      "target": "users",
+      "reason": "One owner row stores scalar preferences and JSON maps. SQL merges preserve simultaneous edits; the three tables and UNION/bulk-insert machinery retire.",
+      "lifecycleEvidence": "One owner row stores scalar preferences and JSON maps. SQL merges preserve simultaneous edits; the three tables and UNION/bulk-insert machinery retire.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "One owner row stores scalar preferences and JSON maps. SQL merges preserve simultaneous edits; the three tables and UNION/bulk-insert machinery retire."
+    },
+    {
+      "table": "user_preferences",
+      "decision": "consolidate",
+      "target": "users",
+      "reason": "One owner row stores scalar preferences and JSON maps. SQL merges preserve simultaneous edits; the three tables and UNION/bulk-insert machinery retire.",
+      "lifecycleEvidence": "One owner row stores scalar preferences and JSON maps. SQL merges preserve simultaneous edits; the three tables and UNION/bulk-insert machinery retire.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "One owner row stores scalar preferences and JSON maps. SQL merges preserve simultaneous edits; the three tables and UNION/bulk-insert machinery retire."
+    },
+    {
+      "table": "user_sessions",
+      "decision": "retain",
+      "runtime": "backend/app/auth/service.py",
+      "reason": "Refresh token families and revocation outlive individual bearer tokens.",
+      "lifecycleEvidence": "backend/app/auth/service.py",
+      "readers": [
+        "GoogleAuthService._load_access_identity/_load_session and refresh_session"
+      ],
+      "writers": [
+        "GoogleAuthService._issue_new_session/refresh_session/_revoke_user_session/_revoke_session_family"
+      ],
+      "constraints": [
+        "Session primary key and owner FK",
+        "Required family, current refresh JTI and expiry",
+        "Family/owner indexes"
+      ],
+      "lifecycle": "Refresh rotates the exact owned JTI under database coordination; replay revokes the family. Expired/revoked state is derived from immutable timestamps and current DB facts; logout does not erase replay evidence."
+    },
+    {
+      "table": "user_sort_order",
+      "decision": "consolidate",
+      "target": "users",
+      "reason": "One owner row stores scalar preferences and JSON maps. SQL merges preserve simultaneous edits; the three tables and UNION/bulk-insert machinery retire.",
+      "lifecycleEvidence": "One owner row stores scalar preferences and JSON maps. SQL merges preserve simultaneous edits; the three tables and UNION/bulk-insert machinery retire.",
+      "readers": [
+        "No current runtime reader after the recorded retirement/consolidation."
+      ],
+      "writers": [
+        "No current runtime writer; historical Alembic migration/restore paths only."
+      ],
+      "constraints": [
+        "Historical constraints and data migrations remain in the complete Alembic chain; the retired physical table is absent from current production."
+      ],
+      "lifecycle": "One owner row stores scalar preferences and JSON maps. SQL merges preserve simultaneous edits; the three tables and UNION/bulk-insert machinery retire."
+    },
+    {
+      "table": "users",
+      "decision": "retain",
+      "runtime": "backend/app/auth/service.py",
+      "reason": "Current identity, encrypted Google credentials, refresh fencing, and per-user settings.",
+      "lifecycleEvidence": "backend/app/auth/service.py",
+      "currentChange": "Migration 0027 clears access ciphertext without expiry (16 unusable values in production preflight), retaining refresh credentials and versions. Enforce access/expiry pairing, lease pairing, lease-refresh dependency and nonnegative fencing generations in PostgreSQL.",
+      "readers": [
+        "GoogleAuthService._load_user/_find_identity_users/_resolve_identity_user/resolve_current_user",
+        "Google token manager and MCP principal/grant validation",
+        "PostgresExtrasService preferences/folder-icons/sort-order readers"
+      ],
+      "writers": [
+        "GoogleAuthService._upsert_user and sign-out/session revision changes",
+        "Google token manager _acquire_lease/_persist_refresh_response/_clear_lease",
+        "PostgresExtrasService atomic JSON/scalar preference merges"
+      ],
+      "constraints": [
+        "User primary key and unique Google/email identity",
+        "Access-token/expiry pair CHECK",
+        "Refresh lease owner/deadline pair CHECK",
+        "Nonnegative token generation and required token version"
+      ],
+      "lifecycle": "Keep one identity and token-ownership row. Session revision revokes credentials; refresh leases use owner/deadline CAS. Consolidated principal preferences merge atomically so concurrent edits do not overwrite independent values."
+    },
+    {
+      "table": "model_batch_jobs",
+      "decision": "create",
+      "runtime": "backend/app/model_batches/service.py",
+      "reason": "Durable identity and state of each Vertex AI batch prediction job, so submission, completion events and reconciliation converge without duplicate creates.",
+      "lifecycleEvidence": "backend/app/model_batches/service.py",
+      "readers": [
+        "PostgresModelBatchStore.job/stale_active_jobs/resume (active-job predicate)"
+      ],
+      "writers": [
+        "PostgresModelBatchStore._prepare_jobs/transition/ingest/fail"
+      ],
+      "constraints": [
+        "ck_model_batch_jobs_status",
+        "ck_model_batch_jobs_legal_state",
+        "status/name CAS on every transition",
+        "task FK ON DELETE CASCADE"
+      ],
+      "lifecycle": "Created at suspension; terminal at ingested/failed; deleted with its task."
+    },
+    {
+      "table": "model_calls",
+      "decision": "create",
+      "runtime": "backend/app/model_batches/service.py",
+      "reason": "Replay ledger of document model requests and their batch outcomes.",
+      "lifecycleEvidence": "backend/app/model_batches/ledger.py",
+      "readers": [
+        "PostgresModelBatchStore.load_ledger/queued_requests"
+      ],
+      "writers": [
+        "PostgresModelBatchStore._suspend/_prepare_jobs/ingest/fail"
+      ],
+      "constraints": [
+        "ck_model_calls_status",
+        "ck_model_calls_legal_state",
+        "uq_model_calls_task_request (task, request_sha256, occurrence)",
+        "encrypted request/outcome"
+      ],
+      "lifecycle": "Rows persist for the task's retention and are deleted with the task; GCS batch objects expire after 8 days."
+    }
+  ],
+  "retainedInputContracts": {
+    "path": "terraform/variables.tf",
+    "manifest": ".sarj-terraform-guards.json",
+    "reason": "The repository pins the exact historical validation contracts in immutable Git provenance and rejects deleting their owners. Their legacy QA input declarations remain inert; no QA resources or application paths consume them.",
+    "nativeUnusedInputExceptions": {
+      "source": "tflint",
+      "rule": "terraform_unused_declarations",
+      "count": 4,
+      "baseline": "diagnostic-baseline.json",
+      "inputs": [
+        "document_transform_qa_image",
+        "document_transform_qa_release_sha",
+        "document_transform_qa_operator_emails",
+        "document_transform_qa_corpus_source_folder_id"
+      ]
+    }
+  },
+  "migrationVerificationExceptions": {
+    "reason": "One-time transactional data reshaping and disposable old-schema migration tests require direct database access. These exact exceptions are reviewed against the native SARJ020/SARJ429 guidance; no application query receives an allowance.",
+    "baseline": "suppression-baseline.json",
+    "rules": {
+      "SARJ020": {
+        "count": 2,
+        "path": "backend/alembic/versions/0025_simplify_storage.py",
+        "reason": "Atomic per-user JSON map construction preserves all legacy icon/sort rows during the authorized schema migration."
+      },
+      "SARJ429": {
+        "count": 10,
+        "paths": [
+          "backend/tests/test_storage_simplification_postgres.py",
+          "backend/tests/test_auth_domain_migration.py"
+        ],
+        "reason": "Seed the pre-migration schema and assert PostgreSQL constraints/data preservation before current ORM columns exist."
+      }
+    }
+  },
+  "retainedSerializationCompatibility": {
+    "path": "backend/app/tasks/service.py",
+    "reason": "Old encrypted normal copy checkpoints contain null QA metadata. Discard only those null legacy keys when decoding; keep strict rejection of non-null retired QA payloads and every other unknown field. New checkpoints omit the retired keys."
+  },
+  "migrationIsolation": "Acquire the unchanged global registration advisory lock, then pause the old admission table and cache writes for the copy/drop transaction. Native OAuth state is preserved byte-for-byte; only replaced proxy collections and disposable provider caches are removed.",
+  "previousMigration": "0030_native_oauth_invariants",
+  "reviewedBase": "b4ec17bed22ba4c1d8036aefb5c478704f772ce6",
+  "retiredCode": [
+    "Unused generic OAuth SDK key/value and bulk API; active native state remains encrypted and permission checked.",
+    "Unused alias attribution columns, foreign keys, indexes and service injection.",
+    "Legacy disposable provider-cache cleanup branch and index."
+  ],
+  "currentMigration": "0031_model_batches",
+  "currentApplicationTableCount": 13,
+  "productionPreflight": {
+    "credentialInvariants": {
+      "access_without_expiry": 16,
+      "expiry_without_access": 0,
+      "invalid_generation": 0,
+      "lease_without_refresh": 0,
+      "mismatched_lease": 0
+    },
+    "migration": "0026_retire_oauth_proxy",
+    "tables": [
+      {
+        "columns": [
+          {
+            "column_name": "version_num",
+            "data_type": "character varying",
+            "is_nullable": "NO"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "alembic_version_pkc",
+            "definition": "PRIMARY KEY (version_num)"
+          },
+          {
+            "conname": "alembic_version_version_num_not_null",
+            "definition": "NOT NULL version_num"
+          }
+        ],
+        "rows": 1,
+        "table": "alembic_version"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "namespace",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "key",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "value",
+            "data_type": "jsonb",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "expires_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "cache_entries_expires_at_not_null",
+            "definition": "NOT NULL expires_at"
+          },
+          {
+            "conname": "cache_entries_key_not_null",
+            "definition": "NOT NULL key"
+          },
+          {
+            "conname": "cache_entries_namespace_not_null",
+            "definition": "NOT NULL namespace"
+          },
+          {
+            "conname": "cache_entries_pkey",
+            "definition": "PRIMARY KEY (namespace, key)"
+          },
+          {
+            "conname": "cache_entries_value_not_null",
+            "definition": "NOT NULL value"
+          },
+          {
+            "conname": "ck_cache_registration_history",
+            "definition": "CHECK (((namespace <> 'mcp.registration'::text) OR ((key = 'global'::text) AND\nCASE\n    WHEN (jsonb_typeof(value) = 'array'::text) THEN ((jsonb_array_length(value) <= 300) AND (NOT jsonb_path_exists(value, '$[*]?(@.type() != \"string\")'::jsonpath)))\n    ELSE false\nEND)))"
+          }
+        ],
+        "rows": 1,
+        "table": "cache_entries"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "drive_id",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "icon",
+            "data_type": "text",
+            "is_nullable": "YES"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "doc_icons_drive_id_not_null",
+            "definition": "NOT NULL drive_id"
+          },
+          {
+            "conname": "doc_icons_pkey",
+            "definition": "PRIMARY KEY (drive_id)"
+          }
+        ],
+        "rows": 64,
+        "table": "doc_icons"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "alias",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "file_id",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "retired_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "ck_document_aliases_format",
+            "definition": "CHECK (((char_length(alias) <= 32) AND (alias ~ '^[a-z]{2,12}(-[a-z]{2,12}){1,2}$'::text)))"
+          },
+          {
+            "conname": "document_aliases_alias_not_null",
+            "definition": "NOT NULL alias"
+          },
+          {
+            "conname": "document_aliases_file_id_not_null",
+            "definition": "NOT NULL file_id"
+          },
+          {
+            "conname": "document_aliases_pkey",
+            "definition": "PRIMARY KEY (alias)"
+          }
+        ],
+        "rows": 114,
+        "table": "document_aliases"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "owner_user_id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "file_id",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "producer_operation_id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "evidence",
+            "data_type": "jsonb",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "result_sha256",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "verified_revision_sha256",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "created_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "document_header_provenance_created_at_not_null",
+            "definition": "NOT NULL created_at"
+          },
+          {
+            "conname": "document_header_provenance_evidence_not_null",
+            "definition": "NOT NULL evidence"
+          },
+          {
+            "conname": "document_header_provenance_file_id_not_null",
+            "definition": "NOT NULL file_id"
+          },
+          {
+            "conname": "document_header_provenance_owner_user_id_fkey",
+            "definition": "FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE"
+          },
+          {
+            "conname": "document_header_provenance_owner_user_id_not_null",
+            "definition": "NOT NULL owner_user_id"
+          },
+          {
+            "conname": "document_header_provenance_pkey",
+            "definition": "PRIMARY KEY (owner_user_id, file_id)"
+          },
+          {
+            "conname": "document_header_provenance_producer_operation_id_not_null",
+            "definition": "NOT NULL producer_operation_id"
+          },
+          {
+            "conname": "document_header_provenance_result_sha256_not_null",
+            "definition": "NOT NULL result_sha256"
+          },
+          {
+            "conname": "document_header_provenance_verified_revision_sha256_not_null",
+            "definition": "NOT NULL verified_revision_sha256"
+          }
+        ],
+        "rows": 34,
+        "table": "document_header_provenance"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "user_id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "client_id",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "user_session_revision",
+            "data_type": "integer",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "transform_allowed",
+            "data_type": "boolean",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "created_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "expires_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "revoked_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "mcp_grants_client_id_not_null",
+            "definition": "NOT NULL client_id"
+          },
+          {
+            "conname": "mcp_grants_created_at_not_null",
+            "definition": "NOT NULL created_at"
+          },
+          {
+            "conname": "mcp_grants_expires_at_not_null",
+            "definition": "NOT NULL expires_at"
+          },
+          {
+            "conname": "mcp_grants_id_not_null",
+            "definition": "NOT NULL id"
+          },
+          {
+            "conname": "mcp_grants_pkey",
+            "definition": "PRIMARY KEY (id)"
+          },
+          {
+            "conname": "mcp_grants_transform_allowed_not_null",
+            "definition": "NOT NULL transform_allowed"
+          },
+          {
+            "conname": "mcp_grants_user_id_fkey",
+            "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+          },
+          {
+            "conname": "mcp_grants_user_id_not_null",
+            "definition": "NOT NULL user_id"
+          },
+          {
+            "conname": "mcp_grants_user_session_revision_not_null",
+            "definition": "NOT NULL user_session_revision"
+          }
+        ],
+        "rows": 3,
+        "table": "mcp_grants"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "collection",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "key_digest",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "ciphertext",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "expires_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "mcp_oauth_entries_ciphertext_not_null",
+            "definition": "NOT NULL ciphertext"
+          },
+          {
+            "conname": "mcp_oauth_entries_collection_not_null",
+            "definition": "NOT NULL collection"
+          },
+          {
+            "conname": "mcp_oauth_entries_key_digest_not_null",
+            "definition": "NOT NULL key_digest"
+          },
+          {
+            "conname": "mcp_oauth_entries_pkey",
+            "definition": "PRIMARY KEY (collection, key_digest)"
+          }
+        ],
+        "rows": 14,
+        "table": "mcp_oauth_entries"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "owner_user_id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "kind",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "idempotency_key",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "task_id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "task_replay_keys_idempotency_key_not_null",
+            "definition": "NOT NULL idempotency_key"
+          },
+          {
+            "conname": "task_replay_keys_kind_not_null",
+            "definition": "NOT NULL kind"
+          },
+          {
+            "conname": "task_replay_keys_owner_user_id_fkey",
+            "definition": "FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE"
+          },
+          {
+            "conname": "task_replay_keys_owner_user_id_not_null",
+            "definition": "NOT NULL owner_user_id"
+          },
+          {
+            "conname": "task_replay_keys_pkey",
+            "definition": "PRIMARY KEY (owner_user_id, kind, idempotency_key)"
+          },
+          {
+            "conname": "task_replay_keys_task_id_fkey",
+            "definition": "FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE"
+          },
+          {
+            "conname": "task_replay_keys_task_id_not_null",
+            "definition": "NOT NULL task_id"
+          }
+        ],
+        "rows": 2,
+        "table": "task_replay_keys"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "owner_user_id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "kind",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "status",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "idempotency_key",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "request_hash",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "payload",
+            "data_type": "jsonb",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "result",
+            "data_type": "jsonb",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "resource_id",
+            "data_type": "text",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "error_code",
+            "data_type": "text",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "error_detail",
+            "data_type": "text",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "attempt_count",
+            "data_type": "integer",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "lease_token",
+            "data_type": "uuid",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "lease_expires_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "created_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "started_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "finished_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "updated_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "expires_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "checkpoint",
+            "data_type": "jsonb",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "in_place_target",
+            "data_type": "text",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "checkpoint_generation",
+            "data_type": "integer",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "dispatch_ready_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "ck_tasks_attempt_count_matches_state",
+            "definition": "CHECK ((((status = 'pending'::text) AND (attempt_count = 0)) OR ((status = 'cancelled'::text) AND (attempt_count = 0)) OR ((status = ANY (ARRAY['running'::text, 'succeeded'::text, 'failed'::text])) AND (attempt_count > 0))))"
+          },
+          {
+            "conname": "ck_tasks_attempt_count_nonnegative",
+            "definition": "CHECK ((attempt_count >= 0))"
+          },
+          {
+            "conname": "ck_tasks_checkpoint_generation_nonnegative",
+            "definition": "CHECK ((checkpoint_generation >= 0))"
+          },
+          {
+            "conname": "ck_tasks_checkpoint_object",
+            "definition": "CHECK (((checkpoint IS NULL) OR (jsonb_typeof(checkpoint) = 'object'::text)))"
+          },
+          {
+            "conname": "ck_tasks_expiry_after_creation",
+            "definition": "CHECK ((expires_at > created_at))"
+          },
+          {
+            "conname": "ck_tasks_finish_after_start",
+            "definition": "CHECK (((finished_at IS NULL) OR (started_at IS NULL) OR (finished_at >= started_at)))"
+          },
+          {
+            "conname": "ck_tasks_lease_after_start",
+            "definition": "CHECK (((lease_expires_at IS NULL) OR (lease_expires_at > started_at)))"
+          },
+          {
+            "conname": "ck_tasks_legal_state",
+            "definition": "CHECK ((((status = 'pending'::text) AND (started_at IS NULL) AND (finished_at IS NULL) AND (lease_token IS NULL) AND (lease_expires_at IS NULL) AND (result IS NULL) AND (error_code IS NULL) AND (error_detail IS NULL)) OR ((status = 'running'::text) AND (started_at IS NOT NULL) AND (finished_at IS NULL) AND (lease_token IS NOT NULL) AND (lease_expires_at IS NOT NULL) AND (result IS NULL) AND (error_code IS NULL) AND (error_detail IS NULL)) OR ((status = 'succeeded'::text) AND (started_at IS NOT NULL) AND (finished_at IS NOT NULL) AND (lease_token IS NULL) AND (lease_expires_at IS NULL) AND (result IS NOT NULL) AND (error_code IS NULL) AND (error_detail IS NULL)) OR ((status = 'failed'::text) AND (started_at IS NOT NULL) AND (finished_at IS NOT NULL) AND (lease_token IS NULL) AND (lease_expires_at IS NULL) AND (result IS NULL) AND (error_code IS NOT NULL)) OR ((status = 'cancelled'::text) AND (started_at IS NULL) AND (finished_at IS NOT NULL) AND (lease_token IS NULL) AND (lease_expires_at IS NULL) AND (result IS NULL) AND (error_code IS NULL) AND (error_detail IS NULL))))"
+          },
+          {
+            "conname": "ck_tasks_payload_object",
+            "definition": "CHECK ((jsonb_typeof(payload) = 'object'::text))"
+          },
+          {
+            "conname": "ck_tasks_request_hash",
+            "definition": "CHECK ((char_length(request_hash) = 64))"
+          },
+          {
+            "conname": "ck_tasks_result_object",
+            "definition": "CHECK (((result IS NULL) OR (jsonb_typeof(result) = 'object'::text)))"
+          },
+          {
+            "conname": "ck_tasks_status",
+            "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'running'::text, 'succeeded'::text, 'failed'::text, 'cancelled'::text])))"
+          },
+          {
+            "conname": "tasks_attempt_count_not_null",
+            "definition": "NOT NULL attempt_count"
+          },
+          {
+            "conname": "tasks_checkpoint_generation_not_null",
+            "definition": "NOT NULL checkpoint_generation"
+          },
+          {
+            "conname": "tasks_created_at_not_null",
+            "definition": "NOT NULL created_at"
+          },
+          {
+            "conname": "tasks_expires_at_not_null",
+            "definition": "NOT NULL expires_at"
+          },
+          {
+            "conname": "tasks_id_not_null",
+            "definition": "NOT NULL id"
+          },
+          {
+            "conname": "tasks_idempotency_key_not_null",
+            "definition": "NOT NULL idempotency_key"
+          },
+          {
+            "conname": "tasks_kind_not_null",
+            "definition": "NOT NULL kind"
+          },
+          {
+            "conname": "tasks_owner_user_id_fkey",
+            "definition": "FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE"
+          },
+          {
+            "conname": "tasks_owner_user_id_not_null",
+            "definition": "NOT NULL owner_user_id"
+          },
+          {
+            "conname": "tasks_payload_not_null",
+            "definition": "NOT NULL payload"
+          },
+          {
+            "conname": "tasks_pkey",
+            "definition": "PRIMARY KEY (id)"
+          },
+          {
+            "conname": "tasks_request_hash_not_null",
+            "definition": "NOT NULL request_hash"
+          },
+          {
+            "conname": "tasks_status_not_null",
+            "definition": "NOT NULL status"
+          },
+          {
+            "conname": "tasks_updated_at_not_null",
+            "definition": "NOT NULL updated_at"
+          },
+          {
+            "conname": "uq_tasks_owner_kind_idempotency",
+            "definition": "UNIQUE (owner_user_id, kind, idempotency_key)"
+          }
+        ],
+        "rows": 60,
+        "table": "tasks"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "user_id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "drive_id",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "tree",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "refreshed_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "user_drive_tree_cache_drive_id_not_null",
+            "definition": "NOT NULL drive_id"
+          },
+          {
+            "conname": "user_drive_tree_cache_pkey",
+            "definition": "PRIMARY KEY (user_id, drive_id)"
+          },
+          {
+            "conname": "user_drive_tree_cache_refreshed_at_not_null",
+            "definition": "NOT NULL refreshed_at"
+          },
+          {
+            "conname": "user_drive_tree_cache_tree_not_null",
+            "definition": "NOT NULL tree"
+          },
+          {
+            "conname": "user_drive_tree_cache_user_id_fkey",
+            "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+          },
+          {
+            "conname": "user_drive_tree_cache_user_id_not_null",
+            "definition": "NOT NULL user_id"
+          }
+        ],
+        "rows": 51,
+        "table": "user_drive_tree_cache"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "family_id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "user_id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "refresh_jti",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "expires_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "revoked_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "created_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "updated_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "user_sessions_created_at_not_null",
+            "definition": "NOT NULL created_at"
+          },
+          {
+            "conname": "user_sessions_expires_at_not_null",
+            "definition": "NOT NULL expires_at"
+          },
+          {
+            "conname": "user_sessions_family_id_not_null",
+            "definition": "NOT NULL family_id"
+          },
+          {
+            "conname": "user_sessions_id_not_null",
+            "definition": "NOT NULL id"
+          },
+          {
+            "conname": "user_sessions_pkey",
+            "definition": "PRIMARY KEY (id)"
+          },
+          {
+            "conname": "user_sessions_refresh_jti_not_null",
+            "definition": "NOT NULL refresh_jti"
+          },
+          {
+            "conname": "user_sessions_updated_at_not_null",
+            "definition": "NOT NULL updated_at"
+          },
+          {
+            "conname": "user_sessions_user_id_fkey",
+            "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+          },
+          {
+            "conname": "user_sessions_user_id_not_null",
+            "definition": "NOT NULL user_id"
+          }
+        ],
+        "rows": 181,
+        "table": "user_sessions"
+      },
+      {
+        "columns": [
+          {
+            "column_name": "id",
+            "data_type": "uuid",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "email",
+            "data_type": "USER-DEFINED",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "google_id",
+            "data_type": "text",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "display_name",
+            "data_type": "text",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "avatar_url",
+            "data_type": "text",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "encrypted_access_token",
+            "data_type": "text",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "encrypted_refresh_token",
+            "data_type": "text",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "created_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "token_version",
+            "data_type": "integer",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "google_access_token_expires_at",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "google_token_generation",
+            "data_type": "bigint",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "google_refresh_lease_owner",
+            "data_type": "uuid",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "google_refresh_lease_until",
+            "data_type": "timestamp with time zone",
+            "is_nullable": "YES"
+          },
+          {
+            "column_name": "show_non_doc_files",
+            "data_type": "boolean",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "hidden_workspace_ids",
+            "data_type": "ARRAY",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "folder_icons",
+            "data_type": "jsonb",
+            "is_nullable": "NO"
+          },
+          {
+            "column_name": "sort_orders",
+            "data_type": "jsonb",
+            "is_nullable": "NO"
+          }
+        ],
+        "constraints": [
+          {
+            "conname": "users_created_at_not_null",
+            "definition": "NOT NULL created_at"
+          },
+          {
+            "conname": "users_email_key",
+            "definition": "UNIQUE (email)"
+          },
+          {
+            "conname": "users_email_not_null",
+            "definition": "NOT NULL email"
+          },
+          {
+            "conname": "users_folder_icons_not_null",
+            "definition": "NOT NULL folder_icons"
+          },
+          {
+            "conname": "users_google_id_key",
+            "definition": "UNIQUE (google_id)"
+          },
+          {
+            "conname": "users_google_id_not_null",
+            "definition": "NOT NULL google_id"
+          },
+          {
+            "conname": "users_google_token_generation_not_null",
+            "definition": "NOT NULL google_token_generation"
+          },
+          {
+            "conname": "users_hidden_workspace_ids_not_null",
+            "definition": "NOT NULL hidden_workspace_ids"
+          },
+          {
+            "conname": "users_id_not_null",
+            "definition": "NOT NULL id"
+          },
+          {
+            "conname": "users_pkey",
+            "definition": "PRIMARY KEY (id)"
+          },
+          {
+            "conname": "users_show_non_doc_files_not_null",
+            "definition": "NOT NULL show_non_doc_files"
+          },
+          {
+            "conname": "users_sort_orders_not_null",
+            "definition": "NOT NULL sort_orders"
+          },
+          {
+            "conname": "users_token_version_not_null",
+            "definition": "NOT NULL token_version"
+          }
+        ],
+        "rows": 54,
+        "table": "users"
+      }
+    ],
+    "taskStates": [
+      {
+        "count": 26,
+        "kind": "file.document_transform",
+        "status": "failed"
+      },
+      {
+        "count": 4,
+        "kind": "file.document_transform",
+        "status": "running"
+      },
+      {
+        "count": 30,
+        "kind": "file.document_transform",
+        "status": "succeeded"
+      }
+    ]
+  },
+  "currentProductionVerification": {
+    "at": "2026-11-16T09:56:35.103021+00:00",
+    "merge": "639203c6aba4e0fa8327b0408a8e4f67fd0b0c18",
+    "releaseRun": 43743890215,
+    "releaseConclusion": "success",
+    "backendRevision": "sarj-docs-backend-dammam-00318-ml8",
+    "backendTrafficPercent": 100,
+    "backendImageDigest": "sha256:dbb07aa3ebc2e04274c8e636b7e595b443ad66c18a8cf771928b054d7c12c8a1",
+    "alembic": [
+      "0030_native_oauth_invariants"
+    ],
+    "applicationTables": 11,
+    "physicalTables": 12,
+    "allTablesAccountedFor": true,
+    "unvalidatedConstraints": 0,
+    "liveTaskLeases": 0,
+    "taskStates": {
+      "failed": 49,
+      "needs_review": 7,
+      "succeeded": 104
+    },
+    "uncertainRecords": 7,
+    "priorCensusRecordsStillHeld": 6,
+    "allUncertainStates": "needs_review",
+    "evidenceHashes": [
+      "1c3a274b799ecef6638cbad9d7d72ae1069ea3570867ea7539ae98e8cafa2a98",
+      "20a3e651c2e23b8aea5cb869a2b0f2ed0adfeffa069b0d916d0b107620304e54",
+      "3c820ff52a8ad4904dd5bc87bdb3b1f9a2b87d2f16992eb123b648786ad53232",
+      "6012286072983e5bc4b1725522c91ea01271282bd9dec21d3e66e152d723053a",
+      "7f7e3922b1b9ee1c9952fe92c07abd47c6619cfb1ef2bc3326a208b697dd79ef",
+      "8d1749121d6fed9b48169dc7bb6c8fe858a9a6c9fd8324d70b6a20a00cdced02",
+      "ac82341466d775eee75a96868f83e66623a8b3f944a094723777caadfab5fa2c"
+    ],
+    "hashComparisonLimit": "Current read-only snapshot retains hashes for all seven uncertain records and confirms six predate the prior census. Its hash encoding differs from earlier private snapshots; this receipt does not claim a byte-for-byte comparison with those older hashes. No task execution or replay was performed.",
+    "oauth": {
+      "encryptedRowsSha256": "d7f3bf14af89937754342274484a5782b66aa01dc6d6419f960f5ec579b403fd",
+      "invalidRows": 0,
+      "liveRows": 0,
+      "rows": 14
+    },
+    "productionWrites": false,
+    "status": "Current merged source is deployed; migration0030 and every current table/constraint are verified through the current immutable image. Temporary read-only audit jobs removed after evidence capture."
+  },
+  "taskResultInvariantChange": {
+    "migration": "0028_task_result_invariants",
+    "status": "applied and verified in production; exact PostgreSQL kind/result constraints present",
+    "liveImage": "dcb6e9a4a774d5a20b51595bb2f7cad42da0d1ab",
+    "unresolvedProductionFinding": "Four running tasks have expired leases; oldest expiry is about 32 hours before the preflight. Retain checkpoint and external-effect evidence while tracing authenticated queue recovery.",
+    "initialPreflightMigrationSha256": "7c4b5808abf5eca51945011368743de9663b11789067c5fc2d5c32530c219e5a",
+    "initialProductionReadOnlyPreflight": {
+      "audit": "explicit-systems-0028-preflight",
+      "invalid": {
+        "ck_tasks_kind": 0,
+        "ck_tasks_result_kind": 0
+      },
+      "leases": {
+        "expired_running": 4,
+        "oldest_expired_lease_seconds": "115613.565695"
+      },
+      "migration": "0027_google_token_invariants",
+      "states": [
+        {
+          "count": 33,
+          "kind": "file.document_transform",
+          "status": "failed"
+        },
+        {
+          "count": 4,
+          "kind": "file.document_transform",
+          "status": "running"
+        },
+        {
+          "count": 23,
+          "kind": "file.document_transform",
+          "status": "succeeded"
+        }
+      ],
+      "transaction": "repeatable-read read-only"
+    },
+    "migrationSha256": "bbe3d4e891340b057ab3e6630ad4ab5011182e35de0746f5b67a83e3d768c749",
+    "productionReadOnlyPreflight": {
+      "audit": "explicit-systems-0028-preflight",
+      "invalid": {
+        "ck_tasks_kind": 0,
+        "ck_tasks_result_kind": 0
+      },
+      "leases": {
+        "expired_running": 4,
+        "oldest_expired_lease_seconds": "117944.258521"
+      },
+      "migration": "0027_google_token_invariants",
+      "states": [
+        {
+          "count": 32,
+          "kind": "file.document_transform",
+          "status": "failed"
+        },
+        {
+          "count": 4,
+          "kind": "file.document_transform",
+          "status": "running"
+        },
+        {
+          "count": 24,
+          "kind": "file.document_transform",
+          "status": "succeeded"
+        }
+      ],
+      "transaction": "repeatable-read read-only"
+    },
+    "verification": {
+      "frontend": "1391 tests; lint, type checks, dependency audit and production build passed",
+      "backend": "6307 passed with disposable PostgreSQL enabled; 65 MCP fixtures initially rejected the database name, all 69 MCP tests passed after using the required wiki_mcp_qa prefix",
+      "configuredDomainMigration": "2 passed against a separate fresh PostgreSQL 18 database",
+      "migration": "Actual fresh Alembic head 0028 applied; production native migration receipt and constraint catalog verified"
+    }
+  },
+  "reviewMigration": {
+    "revision": "0029_task_review",
+    "tableChanges": "No table or column added or removed. Replace task state/evidence constraints and extend the unique in-place reservation to needs_review.",
+    "dataMigration": "Refuse unexpired running leases under an exclusive lock; preserve every expired running task and its input/checkpoint/generation/resource as needs_review.",
+    "verification": "276 focused runtime tests, 157 PostgreSQL storage/recovery tests, 69 native MCP transaction/admission tests and two authentication migration tests passed on 2026-11-12. Full release qualification and production cutover are separate gates.",
+    "cutoverContract": "Maintenance must block new execution before leases drain. Retain the four previously observed uncertain executions; preserve backups and refuse downgrade while review or presentation-copy evidence exists.",
+    "latestReadOnlyPreflight": {
+      "observedAt": "2026-11-12T18:23:51.503957+00:00",
+      "execution": "wiki-code-metadata-20261111-r2-fm5t6",
+      "migration": [
+        "0028_task_result_invariants"
+      ],
+      "tableCounts": {
+        "alembic_version": 1,
+        "cache_entries": 1,
+        "doc_icons": 64,
+        "document_aliases": 128,
+        "document_header_provenance": 36,
+        "mcp_grants": 3,
+        "mcp_oauth_entries": 14,
+        "task_replay_keys": 1,
+        "tasks": 72,
+        "user_drive_tree_cache": 47,
+        "user_sessions": 185,
+        "users": 54
+      },
+      "taskStates": {
+        "failed": 36,
+        "running": 4,
+        "succeeded": 32
+      },
+      "liveTaskLeases": 0,
+      "validatedTaskConstraints": 29,
+      "uncertainTasksWithPreservedEvidence": 4,
+      "receiptSHA256": "da6a50262b08691ad58c73a23a975e05a662400b434ee7cb5c3e357ad10fe717",
+      "status": "Read-only snapshot before cutover; not proof that migration 0029 is applied."
+    }
+  },
+  "nativeOAuthInvariantMigration": {
+    "revision": "0030_native_oauth_invariants",
+    "applicationTablesBefore": 11,
+    "applicationTablesAfter": 11,
+    "physicalTablesAfter": 12,
+    "changes": [
+      "mcp_oauth_entries.expires_at becomes NOT NULL",
+      "native collection CHECK restricts purpose to client/intent/code/access/refresh",
+      "key digest CHECK requires lowercase 64-character SHA256 HMAC"
+    ],
+    "dataPolicy": "No rows are deleted and no ciphertext is rewritten by the schema migration. Incompatible legacy rows abort the migration transaction and remain intact; no expiry, purpose or digest is synthesized.",
+    "runtimePayloads": "Collection-specific strict codecs decode valid old records into immutable tagged variants and persist canonical variants on guarded writes.",
+    "productionPreflight": {
+      "observedAt": "2026-11-13T17:49:27Z",
+      "records": 14,
+      "live": 0,
+      "invalid": 0,
+      "allLookupBindingsVerified": true,
+      "readOnly": true,
+      "phases": {
+        "client_registration": 3,
+        "legacy_access": 1,
+        "legacy_refresh_active": 3,
+        "legacy_refresh_spent": 7
+      }
+    },
+    "verification": "Merged-source native ReleaseMain43743890215 passed all required backend/frontend/security gates. Production now reports0030_native_oauth_invariants; every native purpose/digest/expiry constraint is present and validated. Previous pinned-runtime migration/rollback/re-upgrade and archived-record restore evidence remains retained.",
+    "productionCensus": {
+      "encryptedRowsSha256": "d7f3bf14af89937754342274484a5782b66aa01dc6d6419f960f5ec579b403fd",
+      "invalidRows": 0,
+      "liveRows": 0,
+      "rows": 14,
+      "readOnly": true,
+      "observedAt": "2026-11-16T09:56:35.103021+00:00",
+      "productionWrites": false
+    },
+    "backupRestore": {
+      "rows": 14,
+      "sha256": "56e3fe7fb7b8f012a8d028db5af43b07fed380f325b955a2f98b531a6ca6d294",
+      "restoredUnderCurrentConstraints": true,
+      "productionWrites": false
+    }
+  },
+  "previousProductionVerification": {
+    "date": "2026-11-12",
+    "source": "dcb6e9a4a774d5a20b51595bb2f7cad42da0d1ab",
+    "transaction": "read-only",
+    "execution": "sarj-wiki-schema-audit-20261112-094127-plhdb",
+    "migration": [
+      "0028_task_result_invariants"
+    ],
+    "tables": [
+      "alembic_version",
+      "cache_entries",
+      "doc_icons",
+      "document_aliases",
+      "document_header_provenance",
+      "mcp_grants",
+      "mcp_oauth_entries",
+      "task_replay_keys",
+      "tasks",
+      "user_drive_tree_cache",
+      "user_sessions",
+      "users"
+    ],
+    "counts": {
+      "alembic_version": 1,
+      "cache_entries": 6,
+      "doc_icons": 64,
+      "document_aliases": 123,
+      "document_header_provenance": 36,
+      "mcp_grants": 3,
+      "mcp_oauth_entries": 14,
+      "task_replay_keys": 1,
+      "tasks": 62,
+      "user_drive_tree_cache": 47,
+      "user_sessions": 183,
+      "users": 54
+    },
+    "schemaReceiptSha256": "044fecc0ce6edaae059b473c23f5abe05f1a0a76a6e82d03c2e8603492491504",
+    "taskResultConstraints": [
+      "ck_tasks_kind",
+      "ck_tasks_result_kind"
+    ],
+    "temporaryAuditJob": "deleted after successful readback; retained private execution and schema receipts"
+  },
+  "auditAccounting": {
+    "tableIdentities": 23,
+    "currentApplicationTables": 11,
+    "currentPhysicalTables": 12,
+    "allTableReadersWritersConstraintsAndLifecyclesRecorded": true,
+    "migration0030ProductionPending": true
+  },
+  "candidateProductionPreflight": {
+    "at": "2026-11-13T23:07:04Z",
+    "migration": "0029_task_review",
+    "applicationTables": 11,
+    "physicalTables": 12,
+    "validatedTaskConstraints": 30,
+    "liveTaskLeases": 0,
+    "uncertainRecords": 6,
+    "allUncertainStates": "needs_review",
+    "allErrorCodes": "external_effect_uncertain",
+    "priorFiveEvidenceHashesPreserved": true,
+    "newHeldRecordRetained": true,
+    "oauthRecords": 14,
+    "expiredOauthRecords": 14,
+    "invalidNativeOauthPurposeDigestOrExpiry": 0,
+    "productionWrites": false,
+    "status": "Read-only preflight; candidate migration 0030 and deployment remain pending. All six uncertainty records must remain unchanged."
+  },
+  "previousProductionVerificationBefore0030": {
+    "at": "2026-11-13T14:16:40.043072+00:00",
+    "merge": "473f6fb1a2261d72dd94483f204ffa4eea15b3b6",
+    "releaseRun": 43437676983,
+    "releaseConclusion": "success",
+    "backendDeployJob": 131928969550,
+    "frontendDeployJob": 131931096072,
+    "backendCompletedBeforeFrontendStarted": true,
+    "readOnlyExecution": "wiki-code-metadata-20261111-r2-w7xmb",
+    "readOnlyObservedAt": "2026-11-13T14:13:43.810180+00:00",
+    "alembic": [
+      "0029_task_review"
+    ],
+    "applicationTables": 11,
+    "physicalTables": 12,
+    "constraintsValidated": 30,
+    "liveTaskLeases": 0,
+    "taskStates": {
+      "failed": 50,
+      "needs_review": 5,
+      "succeeded": 70
+    },
+    "uncertainRecords": 5,
+    "priorUncertainRecords": 4,
+    "originalEvidenceHashesPreserved": true,
+    "allUncertainStates": "needs_review",
+    "noUncertainTaskReplayed": true,
+    "status": "PR696 production receipt; not evidence that candidate migration 0030 is deployed."
+  },
+  "modelBatchMigration": {
+    "revision": "0031_model_batches",
+    "applicationTablesBefore": 11,
+    "applicationTablesAfter": 13,
+    "physicalTablesAfter": 14,
+    "changes": [
+      "tasks status CHECKs admit awaiting_model and model_ready (document transforms only; no lease, started, unfinished; model_ready requires dispatch_ready_at)",
+      "uq_tasks_active_in_place_target reserves targets of awaiting tasks",
+      "new model_batch_jobs and model_calls tables with per-variant legal-state CHECKs"
+    ],
+    "dataPolicy": "No task rows are rewritten. Downgrade refuses while any task awaits a model batch.",
+    "runtimePayloads": "model_calls request/outcome are Fernet ciphertext of strict ModelRequest/ModelOutcome JSON."
+  }
+}
