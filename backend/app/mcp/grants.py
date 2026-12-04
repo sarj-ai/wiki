@@ -34,13 +34,6 @@ def _check_client(client_id: McpClientId) -> None:
         raise McpAuthorizationError
 
 
-async def _database_time(db: AsyncSession) -> datetime:
-    now = await db.scalar(select(func.clock_timestamp()))
-    if not isinstance(now, datetime):
-        raise McpAuthorizationError
-    return now
-
-
 async def enroll_approved_client(
     db: AsyncSession,
     *,
@@ -62,7 +55,9 @@ async def enroll_approved_client(
     )
     if user is None or not user.encrypted_refresh_token:
         raise McpAuthorizationError
-    now = await _database_time(db)
+    now = await db.scalar(select(func.clock_timestamp()))
+    if not isinstance(now, datetime):
+        raise McpAuthorizationError
     await _revoke_client(db, approving_user_id, client_id, now)
     grant = McpGrant(
         id=McpGrantId(uuid.uuid7()),
@@ -90,14 +85,6 @@ async def _revoke_client(
         )
         .values(revoked_at=now)
     )
-
-
-async def revoke_client(db: AsyncSession, *, user_id: UserId, client_id: McpClientId) -> None:
-    # Revocation stops future calls, not already admitted jobs. Never logs out Wiki.
-    _check_client(client_id)
-    user = await db.scalar(select(User).where(User.id == user_id).with_for_update())
-    if user is not None:
-        await _revoke_client(db, user_id, client_id, await _database_time(db))
 
 
 async def validate_live_grant(

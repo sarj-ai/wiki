@@ -1,6 +1,6 @@
 # /// script
 # requires-python = "==3.15.2"
-# dependencies = ["typer==0.28.0"]
+# dependencies = ["typer==0.29.3"]
 # ///
 
 from __future__ import annotations

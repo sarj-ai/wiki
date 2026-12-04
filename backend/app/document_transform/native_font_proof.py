@@ -11,7 +11,6 @@ from pydantic import (
     ConfigDict,
     Field,
     JsonValue,
-    RootModel,
     StrictBool,
     field_validator,
     model_validator,
@@ -102,10 +101,6 @@ class SemanticNativeFontProof(_NativeFontProofBinding):
 type NativeFontProof = Annotated[
     LegacyNativeFontProof | SemanticNativeFontProof, Field(discriminator="version")
 ]
-
-
-class NativeFontProofPayload(RootModel[NativeFontProof]):
-    model_config = ConfigDict(frozen=True)
 
 
 @dataclass(frozen=True)

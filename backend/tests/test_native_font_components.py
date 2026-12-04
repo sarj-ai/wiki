@@ -7,11 +7,10 @@ import pytest
 from app.document_transform.ir import parse_google_document
 from app.document_transform.native_font_proof import (
     NativeFontProof,
-    NativeFontProofPayload,
     capture_native_font_proof,
     verify_native_font_proof,
 )
-from tests.test_native_font_proof import _formatted, _parts
+from tests.test_native_font_proof import NativeFontProofPayload, _formatted, _parts
 from tests.test_native_preservation_findings import _native
 
 

@@ -5,18 +5,15 @@ from typing import Annotated
 import uuid
 
 from fastapi import APIRouter, Body, Depends, Header, Path, Response, status
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.identifiers import FileId, IdempotencyKey, UserId
 from app.models.user import User
 from app.openapi import authentication_responses
-from app.sidebar.cache import SidebarCacheService
 from app.smart_create.dependencies import reorganization_service_dep, smart_proposal_service_dep
 from app.smart_create.schemas import (
     AIMode,
     ReorganizationProposalRead,
-    SmartCreateResult,
     SmartFileCreate,
     SmartProposalRead,
 )
@@ -60,15 +57,6 @@ async def propose_file_reorganization(
     service: Annotated[ReorganizationService, Depends(reorganization_service_dep)],
 ) -> ReorganizationProposalRead:
     return await service.propose(file_id)
-
-
-async def invalidate_smart_create_result(
-    db: AsyncSession,
-    sidebar_cache: SidebarCacheService,
-    result: SmartCreateResult,
-) -> None:
-    if result.file.drive_id is not None:
-        await sidebar_cache.invalidate_drive(db, result.file.drive_id)
 
 
 @router.post(

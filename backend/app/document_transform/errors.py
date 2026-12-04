@@ -12,11 +12,6 @@ class SourceChangedError(DocumentTransformError):
     public_detail = "The source changed after the transformation was requested"
 
 
-class DestinationAccessChangedError(DocumentTransformError):
-    code = "destination_access_changed"
-    public_detail = "The copy destination access changed after the transformation was requested"
-
-
 class SourceTooLargeError(DocumentTransformError):
     code = "source_too_large"
     public_detail = "The source exceeds the document transformation limit"
@@ -146,10 +141,6 @@ class ModelOutputTruncatedError(ModelOutputError):
     @override
     def retry_within_operation(self) -> bool:
         return False
-
-
-class ConcisionTargetUnmetError(DocumentTransformError):
-    public_detail = "Unslop couldn't meet the word limit safely. The source was not changed."
 
 
 class DocumentGatewayError(DocumentTransformError):

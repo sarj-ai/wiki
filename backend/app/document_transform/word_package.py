@@ -124,10 +124,6 @@ def format_word_package(content: bytes) -> WordFormatResult:
     )
 
 
-def verify_word_package(source: bytes, output: bytes) -> bool:
-    return format_word_package(source).content == output
-
-
 def _digest(content: bytes) -> str:
     return sha256(content).hexdigest()
 

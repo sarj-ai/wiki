@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = "==3.15.2"
-# dependencies = ["typer==0.28.0"]
+# dependencies = ["typer==0.29.3"]
 # ///
 """Set up, verify and maintain Sarj Wiki using its native tools."""
 
@@ -362,7 +362,7 @@ def protection_command(
                     "run",
                     "--no-project",
                     "--with",
-                    "typer==0.28.0",
+                    "typer==0.29.3",
                     "--python",
                     "3.14",
                     "python",

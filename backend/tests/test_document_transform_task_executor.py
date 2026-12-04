@@ -14,7 +14,6 @@ from app.aliases.schemas import DocumentAliasRead
 from app.document_transform import task_executor as task_executor_module
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.errors import (
-    ConcisionTargetUnmetError,
     DocumentGatewayError,
     DocumentTransformError,
     ExternalEffectUncertainError,
@@ -248,6 +247,10 @@ class _VerificationFailureTransform:
         raise OutputVerificationError
 
 
+class _ConcisionTargetUnmetError(DocumentTransformError):
+    public_detail = "Unslop couldn't meet the word limit safely. The source was not changed."
+
+
 class _ConcisionFailureTransform:
     async def execute(
         self,
@@ -255,7 +258,7 @@ class _ConcisionFailureTransform:
         operation_id: uuid.UUID,
         request: DocumentTransformRequest,
     ) -> Never:
-        raise ConcisionTargetUnmetError
+        raise _ConcisionTargetUnmetError
 
 
 class _ModelUnavailableTransform:
@@ -614,8 +617,8 @@ async def test_unmet_document_concision_is_terminal_without_provider_retry_or_re
     )
 
     assert isinstance(result, FailedTaskRead)
-    assert result.error_code == ConcisionTargetUnmetError.code == DocumentTransformError.code
-    assert result.error_detail == ConcisionTargetUnmetError.public_detail
+    assert result.error_code == _ConcisionTargetUnmetError.code == DocumentTransformError.code
+    assert result.error_detail == _ConcisionTargetUnmetError.public_detail
     assert result.error_detail is not None
     assert "word limit safely" in result.error_detail
     assert result.resource_id is result.result is None

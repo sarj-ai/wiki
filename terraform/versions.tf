@@ -4,7 +4,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 8.10"
+      version = "~> 8.12"
     }
     random = {
       source  = "hashicorp/random"

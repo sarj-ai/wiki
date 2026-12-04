@@ -18,7 +18,6 @@ from app.mcp.context import McpAuthorizationError
 from app.mcp.grants import (
     SignedGrantBinding,
     enroll_approved_client,
-    revoke_client,
     validate_live_grant,
 )
 from app.mcp.identity import McpClientId
@@ -248,12 +247,7 @@ async def test_real_postgres_client_identity_revocation_and_generation(
         with pytest.raises(McpAuthorizationError):
             await validate_live_grant(db, read_binding)
         await validate_live_grant(db, elevated_binding, required_capability=McpCapability.TRANSFORM)
-    async with sessions.begin() as db:
-        await revoke_client(db, user_id=user.id, client_id=McpClientId("read"))
     async with sessions() as db:
-        with pytest.raises(McpAuthorizationError):
-            await validate_live_grant(db, elevated_binding)
-        await validate_live_grant(db, write_binding, required_capability=McpCapability.TRANSFORM)
         live_user = await db.get(User, user.id)
         assert live_user is not None
         assert live_user.encrypted_refresh_token

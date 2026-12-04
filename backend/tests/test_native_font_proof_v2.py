@@ -9,12 +9,12 @@ from app.document_transform.ir import parse_google_document, utf16_length
 from app.document_transform.native_font_context import resolve_native_font_values
 from app.document_transform.native_font_proof import (
     NativeFontProof,
-    NativeFontProofPayload,
     NativeFontVerificationPolicy,
     capture_native_font_proof,
     native_font_target_interval_count,
     verify_native_font_proof,
 )
+from tests.test_native_font_proof import NativeFontProofPayload
 from tests.test_native_preservation_findings import _native
 
 

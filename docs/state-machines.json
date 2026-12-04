@@ -1141,7 +1141,7 @@
     {
       "id": "native-font-proof-version",
       "oldRepresentation": "Version 1/2 with optional semantics/block ID and a cross-field after-validator.",
-      "authoritativeReplacement": "LegacyNativeFontProof | SemanticNativeFontProof; NativeFontProofPayload",
+      "authoritativeReplacement": "LegacyNativeFontProof | SemanticNativeFontProof",
       "events": [
         "capture immutable evidence",
         "decode historical evidence",
@@ -2479,7 +2479,7 @@
     {
       "id": "model-call-ledger",
       "oldRepresentation": "none (new); online Gemini responses were transient except the first-pass review checkpoint",
-      "authoritativeReplacement": "PendingModelCall | QueuedModelCall | SucceededModelCall | FailedModelCall; queue_call, resolve_call, requeue_call; ModelCallLedger.resolve",
+      "authoritativeReplacement": "PendingModelCall | QueuedModelCall | SucceededModelCall | FailedModelCall; resolve_call; ModelCallLedger.resolve",
       "states": [
         "pending",
         "queued",

@@ -202,7 +202,7 @@
         "NativeOAuthProvider access/refresh authorization rechecks the live grant and user session revision"
       ],
       "writers": [
-        "grants.enroll_approved_client/revoke_client/_revoke_client",
+        "grants.enroll_approved_client/_revoke_client",
         "NativeMcpCore.decide/disconnect and NativeOAuthProvider._revoke_family/revoke_token"
       ],
       "constraints": [

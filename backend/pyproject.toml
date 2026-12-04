@@ -1,35 +1,35 @@
 [project]
 dependencies = [
-  "fastapi>=0.162.2",
-  "fastmcp==4.1.6",
+  "fastapi>=0.165.1",
+  "fastmcp==4.2.6",
   "mcp>=2.3.0",
-  "uvicorn[standard]>=0.54.0",
-  "sqlalchemy[asyncio]>=2.1.8",
+  "uvicorn[standard]>=0.55.0",
+  "sqlalchemy[asyncio]>=2.1.9",
   "asyncpg>=0.32.0",
   "alembic>=1.20.1",
-  "cryptography>=50.0.2",
-  "httpx>=0.28.1",
-  "google-api-python-client>=2.201.0",
-  "google-api-core>=2.44.0",
-  "google-auth>=2.62.1",
+  "cryptography>=51.0.0",
+  "httpx>=0.29.0",
+  "google-api-python-client>=2.202.0",
+  "google-api-core>=2.45.0",
+  "google-auth>=2.63.2",
   "google-auth-httplib2>=0.4.4",
-  "google-genai>=3.0.0",
+  "google-genai>=3.7.0",
   "google-cloud-tasks>=2.26.0",
   "httplib2>=0.32.1",
-  "pydantic-settings>=2.16.2",
+  "pydantic-settings>=2.16.4",
   "pyjwt>=2.15.1",
-  "loguru>=0.7.3",
-  "tenacity>=9.1.4,<9.2",  # google-genai 3.0.0 requires the 9.1 compatibility line.
-  "cloud-sql-python-connector[asyncpg]>=1.23.0",
-  "pydantic[email]>=2.14.3",
-  "pydantic-core>=2.50.4",
+  "loguru>=0.8.0",
+  "tenacity>=9.1.4,<9.2",  # google-genai 3.7.0 requires the 9.1 compatibility line.
+  "cloud-sql-python-connector[asyncpg]>=1.24.2",
+  "pydantic[email]>=2.14.4",
+  "pydantic-core>=2.50.5",
   "starlette>=1.10.0",
   "python-docx>=1.2.0",
   "pygments>=2.21.0",
-  "markdown-it-py==4.2.0",
+  "markdown-it-py==4.3.0",
   "defusedxml>=0.7.1",
-  "typer>=0.27.3",
-  "google-cloud-storage>=3.17.1",
+  "typer>=0.27.3",  # sarj-iac-lint (Standards 9.76.1) pins typer==0.27.3.
+  "google-cloud-storage>=3.17.2",
 ]
 description = "Internal knowledge base API for Sarj"
 name = "sarj-docs-backend"
@@ -38,23 +38,23 @@ version = "0.1.0"
 
 [dependency-groups]
 dev = [
-    "ruff>=0.17.4",
+    "ruff>=0.17.6",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
-    "pytest-asyncio>=1.4.1.post1",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "types-requests>=2.33.0.20261030",
-    "types-httplib2>=0.32.1.20261029",
-    "types-Pygments>=2.21.0.20260819",
+    "types-httplib2>=0.32.1.20261122",
+    "types-Pygments>=2.21.0.20261122",
     "vulture>=2.16",
     "basedpyright>=1.40.2",
-    "ty>=0.0.99",
+    "ty>=1.1.0",
     "google-api-python-client-stubs>=1.40.0",
     "types-defusedxml>=0.7.0.20260504",
     "sarj-iac-lint==0.47.0",
     "sarj-python-lint==1.150.1",
     "sarj-sql-lint==0.49.0",
-    "import-linter>=2.16",
+    "import-linter>=2.17",
     "pip-audit>=2.10.1",
     "deptry>=0.25.1",
     "jsonschema==4.26.0",
@@ -134,7 +134,7 @@ target-version = "py314"
   "import-outside-top-level",
 ]
 "test_*.py" = [
-  "missing-return-type-undocumented-public-function",
+  "missing-return-type-public-function",
   "missing-return-type-private-function",
 ]
 "tests/**" = [

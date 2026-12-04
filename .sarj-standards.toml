@@ -51,7 +51,7 @@ bootstrap = [
   "npm --prefix frontend run patches:apply",
   "npm --prefix frontend run generate:api",
   "npm --prefix frontend run typegen",
-  "mise --no-config --no-env --no-hooks exec aqua:hashicorp/terraform@1.17.0 -- terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly",
+  "mise --no-config --no-env --no-hooks exec aqua:hashicorp/terraform@1.17.3 -- terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly",
 ]
 runner = "ubuntu-24.04"
 

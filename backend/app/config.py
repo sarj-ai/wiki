@@ -276,9 +276,5 @@ def settings_dep() -> Settings:
     return settings
 
 
-def document_settings_dep() -> DocumentSettings:
-    return settings.DOCUMENT
-
-
 def document_transform_in_place_enabled() -> bool:
     return settings.DOCUMENT.TRANSFORM_IN_PLACE_ENABLED

@@ -180,10 +180,6 @@ def _log_refresh_failure(
     return True
 
 
-def _decrypt_and_parse(blob: str, decoder: MultiFernet) -> DriveTree:
-    return DriveTree.model_validate_json(decrypt_cache_bytes(blob, decoder=decoder))
-
-
 def _encrypt_tree(tree: DriveTree) -> str:
     return encrypt_cache_bytes(to_json(tree))
 
@@ -482,8 +478,11 @@ class PostgresSidebarCacheService(SidebarCacheService):
 
     async def _decode_tree(self, blob: str, decoder: MultiFernet) -> DriveTree:
         if len(blob) <= _INLINE_TREE_DECODE_BYTES:
-            return _decrypt_and_parse(blob, decoder)
-        return await asyncio.to_thread(_decrypt_and_parse, blob, decoder)
+            return self._decrypt_tree(blob, decoder)
+        return await asyncio.to_thread(self._decrypt_tree, blob, decoder)
+
+    def _decrypt_tree(self, blob: str, decoder: MultiFernet) -> DriveTree:
+        return DriveTree.model_validate_json(decrypt_cache_bytes(blob, decoder=decoder))
 
     async def _save_tree(self, db: AsyncSession, tree: DriveTree) -> None:
         # Serialization and encryption must not stall the request event loop.

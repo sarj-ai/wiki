@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Self, override
 import uuid
 
@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.auth.encryption import encrypt_cache_bytes
 from app.cache.protection import CacheEntryProtector
-from app.cache.service import CacheNamespace, NullCacheService
+from app.cache.service import CacheNamespace, CacheService
 from app.database import Base
 from app.drive.schemas import DriveNode, DriveSummary, DriveTree
 from app.extras.schemas import DocIconRead, PreferencesRead
@@ -133,6 +133,45 @@ class ReadsDrive:
         if self.gate is not None:
             await self.gate.enter()
         return self.drives
+
+
+class NullCacheService(CacheService):
+    @override
+    async def get(self, namespace: CacheNamespace, key: str) -> JsonValue | None:
+        return None
+
+    @override
+    async def get_many(
+        self,
+        namespace: CacheNamespace,
+        keys: list[str],
+    ) -> dict[str, JsonValue]:
+        return {}
+
+    @override
+    async def put(
+        self,
+        namespace: CacheNamespace,
+        key: str,
+        value: JsonValue,
+        *,
+        ttl: timedelta,
+    ) -> None:
+        return None
+
+    @override
+    async def put_many(
+        self,
+        namespace: CacheNamespace,
+        values: Mapping[str, JsonValue],
+        *,
+        ttl: timedelta,
+    ) -> None:
+        return None
+
+    @override
+    async def delete(self, namespace: CacheNamespace, key: str) -> None:
+        return None
 
 
 class ReadsDriveCache(NullCacheService):

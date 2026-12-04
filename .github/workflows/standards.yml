@@ -20,26 +20,26 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Harden the runner
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: "backend/uv.toml"
           enable-cache: true
           cache-dependency-glob: |
             .sarj-standards.toml
             **/uv.lock
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           check-latest: true
       - name: Activate declared npm version
-        run: npm install --global npm@12.2.2 --ignore-scripts
+        run: npm install --global npm@12.2.3 --ignore-scripts
       - name: Install JavaScript dependencies
         run: npm ci --no-audit --no-fund --ignore-scripts
         working-directory: "frontend"
@@ -64,7 +64,7 @@ jobs:
           npm --prefix frontend run typegen
       - name: Bootstrap analysis inputs (4)
         run: |
-          mise --no-config --no-env --no-hooks exec aqua:hashicorp/terraform@1.17.0 -- terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
+          mise --no-config --no-env --no-hooks exec aqua:hashicorp/terraform@1.17.3 -- terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
       # Reuse analyzer results whose inputs are unchanged. Only pushes to the
       # default branch write them; other events only read. A cache problem never
       # fails the gate. Set the STANDARDS_RESULT_CACHE variable to off to disable.

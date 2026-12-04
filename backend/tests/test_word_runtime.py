@@ -3,10 +3,9 @@ import hashlib
 from typing import Any
 import uuid
 
-from fastapi import HTTPException
 import pytest
 
-from app.document_transform import application as transform_application, word_executor, word_gateway
+from app.document_transform import word_executor, word_gateway
 from app.document_transform.errors import (
     DocumentGatewayError,
     OutputConflictError,
@@ -342,20 +341,6 @@ class WordFiles:
             drive_id=None,
             modified_time="time",
         )
-
-
-async def test_admission_accepts_only_word_format_copy():
-    await transform_application.validate_transform_admission(request(), WordFiles())
-    for mode, strategy in (
-        (TransformMode.BOTH, OutputStrategy.COPY),
-        (TransformMode.UNSLOP, OutputStrategy.COPY),
-        (TransformMode.FORMAT, OutputStrategy.IN_PLACE),
-    ):
-        with pytest.raises(HTTPException) as error:
-            await transform_application.validate_transform_admission(
-                request(mode, strategy), WordFiles()
-            )
-        assert error.value.status_code == 422
 
 
 @pytest.mark.parametrize(

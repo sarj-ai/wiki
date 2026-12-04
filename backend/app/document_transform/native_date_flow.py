@@ -7,7 +7,7 @@ import json
 from typing import TYPE_CHECKING, Any, Literal, NewType, Protocol, TypedDict
 import uuid
 
-from pydantic import BaseModel, ConfigDict, JsonValue, RootModel, field_validator, with_config
+from pydantic import BaseModel, ConfigDict, JsonValue, field_validator, with_config
 
 from app.document_transform.errors import InPlaceNeedsReviewError
 from app.document_transform.ir import parse_google_document, verify_planned_date_conversions
@@ -155,10 +155,6 @@ class CompletedNativeDateCheckpoint(NativeDatePlan):
 NativeDateCheckpoint = (
     PendingNativeDateCheckpoint | DeclinedNativeDateCheckpoint | CompletedNativeDateCheckpoint
 )
-
-
-class NativeDatePayload(RootModel[NativeDateCheckpoint]):
-    pass
 
 
 def decline_dates(checkpoint: PendingNativeDateCheckpoint) -> DeclinedNativeDateCheckpoint:

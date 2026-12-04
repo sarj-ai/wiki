@@ -9,7 +9,6 @@ from app.document_transform.word_package import (
     WORD_MAIN_TYPE,
     UnsafeWordPackageError,
     format_word_package,
-    verify_word_package,
 )
 
 
@@ -46,7 +45,7 @@ def test_format_is_exactly_idempotent_and_preserves_other_parts():
     result = format_word_package(source)
     assert result.changed_runs == 1
     assert result.requires_render_review
-    assert verify_word_package(source, result.content)
+    assert format_word_package(source).content == result.content
     assert format_word_package(result.content).content == result.content
     with ZipFile(BytesIO(source)) as before, ZipFile(BytesIO(result.content)) as after:
         for name in before.namelist():
@@ -103,9 +102,9 @@ def test_named_styles_and_non_latin_family_attributes_remain_exact():
 
 def test_readback_rejects_any_package_tampering():
     source = package(f"<w:p>{RUN}</w:p>")
-    assert not verify_word_package(source, source)
+    assert format_word_package(source).content != source
     result = format_word_package(source)
-    assert not verify_word_package(source, result.content + b"unexpected")
+    assert format_word_package(source).content != result.content + b"unexpected"
 
 
 @pytest.mark.parametrize(

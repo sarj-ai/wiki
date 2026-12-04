@@ -3,7 +3,7 @@ from copy import deepcopy
 from typing import Any, override
 import uuid
 
-from pydantic import JsonValue, ValidationError
+from pydantic import JsonValue, RootModel, ValidationError
 import pytest
 
 from app.document_transform.errors import DocumentGatewayError, InPlaceNeedsReviewError
@@ -15,7 +15,6 @@ from app.document_transform.gateway import (
 from app.document_transform.google_gateway import GoogleDocumentGateway, stage_request_kinds
 from app.document_transform.native_date_flow import (
     NativeDateCheckpoint,
-    NativeDatePayload,
     PendingNativeDateCheckpoint,
     date_invariant_sha256,
     decline_dates,
@@ -29,6 +28,10 @@ from app.document_transform.schemas import DocumentTransformRequest, DriveFileSo
 from app.drive.retry import ProviderDeadlineError
 from app.identifiers import DocsRevisionId, FileId, TaskId
 from tests.test_document_transform import _copy_executor, _CopyCheckpointStore, _Gateway
+
+
+class NativeDatePayload(RootModel[NativeDateCheckpoint]):
+    pass
 
 
 class _DateProvider:

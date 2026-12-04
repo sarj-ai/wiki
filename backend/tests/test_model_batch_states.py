@@ -36,10 +36,8 @@ from app.model_batches.states import (
     fail_job,
     ingest_job,
     provider_job_state,
-    queue_call,
     record_submission,
     recover_submission,
-    requeue_call,
     resolve_call,
 )
 
@@ -63,9 +61,15 @@ def _prepared() -> PreparedModelBatchJob:
     return PreparedModelBatchJob(id=ModelBatchJobId(uuid.uuid7()), task_id=_TASK, model=_MODEL)
 
 
+def _queued(job_id: ModelBatchJobId) -> QueuedModelCall:
+    return QueuedModelCall.model_validate(
+        {**_pending().model_dump(), "status": "queued", "job_id": job_id}
+    )
+
+
 def test_model_call_moves_pending_queued_succeeded() -> None:
     job_id = ModelBatchJobId(uuid.uuid7())
-    queued = queue_call(_pending(), job_id)
+    queued = _queued(job_id)
     succeeded = resolve_call(
         queued, job_id=job_id, outcome=SucceededModelOutcome(response={"candidates": []})
     )
@@ -78,7 +82,7 @@ def test_model_call_moves_pending_queued_succeeded() -> None:
 def test_model_call_records_failure_outcome() -> None:
     job_id = ModelBatchJobId(uuid.uuid7())
     failed = resolve_call(
-        queue_call(_pending(), job_id),
+        _queued(job_id),
         job_id=job_id,
         outcome=FailedModelOutcome(failure=ModelCallFailure(code=429, message="quota")),
     )
@@ -88,7 +92,7 @@ def test_model_call_records_failure_outcome() -> None:
 
 
 def test_model_call_rejects_outcome_from_another_job() -> None:
-    queued = queue_call(_pending(), ModelBatchJobId(uuid.uuid7()))
+    queued = _queued(ModelBatchJobId(uuid.uuid7()))
 
     with pytest.raises(OutputConflictError):
         resolve_call(
@@ -96,15 +100,6 @@ def test_model_call_rejects_outcome_from_another_job() -> None:
             job_id=ModelBatchJobId(uuid.uuid7()),
             outcome=SucceededModelOutcome(response={}),
         )
-
-
-def test_requeued_call_drops_its_job() -> None:
-    job_id = ModelBatchJobId(uuid.uuid7())
-
-    pending = requeue_call(queue_call(_pending(), job_id), job_id=job_id)
-
-    assert isinstance(pending, PendingModelCall)
-    assert pending.job_id is None
 
 
 @pytest.mark.parametrize(

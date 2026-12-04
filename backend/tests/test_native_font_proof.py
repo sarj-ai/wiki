@@ -1,16 +1,20 @@
 from copy import deepcopy
 from typing import Any, Literal
 
-from pydantic import JsonValue, ValidationError
+from pydantic import ConfigDict, JsonValue, RootModel, ValidationError
 import pytest
 
 from app.document_transform.ir import parse_google_document
 from app.document_transform.native_font_proof import (
-    NativeFontProofPayload,
+    NativeFontProof,
     capture_native_font_proof,
     verify_native_font_proof,
 )
 from tests.test_native_preservation_findings import _native
+
+
+class NativeFontProofPayload(RootModel[NativeFontProof]):
+    model_config = ConfigDict(frozen=True)
 
 
 def _parts(document: dict[str, Any]) -> list[dict[str, Any]]:

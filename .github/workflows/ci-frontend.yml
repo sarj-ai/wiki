@@ -49,14 +49,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.14.0
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Activate declared npm version
-        run: npm install --global npm@12.2.2 --ignore-scripts
+        run: npm install --global npm@12.2.3 --ignore-scripts
       - name: Install dependencies
         run: npm ci
 
@@ -67,7 +67,7 @@ jobs:
         run: npm run typecheck
 
       - name: Install uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: backend/uv.toml
       - name: Install the pinned native tool bootstrap
@@ -85,7 +85,7 @@ jobs:
         run: uv sync --locked --project backend
       - name: Initialize locked Terraform providers
         working-directory: .
-        run: mise --no-config --no-env --no-hooks exec aqua:hashicorp/terraform@1.17.0 -- terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
+        run: mise --no-config --no-env --no-hooks exec aqua:hashicorp/terraform@1.17.3 -- terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
       - name: Native lint with exact baseline
         env:
           SARJ_STANDARDS_BASE: >-
@@ -117,14 +117,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.14.0
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Activate declared npm version
-        run: npm install --global npm@12.2.2 --ignore-scripts
+        run: npm install --global npm@12.2.3 --ignore-scripts
       - name: Install dependencies
         run: npm ci
 
@@ -141,14 +141,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.0
+          node-version: 26.14.0
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Activate declared npm version
-        run: npm install --global npm@12.2.2 --ignore-scripts
+        run: npm install --global npm@12.2.3 --ignore-scripts
       - name: Restore Next.js incremental build cache
         id: next-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -210,7 +210,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install uv for the required gate
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version-file: backend/uv.toml
           enable-cache: false
@@ -223,4 +223,4 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           LINT_RESULT: ${{ needs.lint-and-typecheck.result }}
           TEST_RESULT: ${{ needs.test.result }}
-        run: uv run --no-project --with typer==0.27.3 --python 3.14 python scripts/github/release_gate.py ci frontend
+        run: uv run --no-project --with typer==0.29.3 --python 3.14 python scripts/github/release_gate.py ci frontend

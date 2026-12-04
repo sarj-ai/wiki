@@ -86,15 +86,10 @@ class _TreeSession:
         return None
 
 
-class _ObservedDecoder(MultiFernet):
+class _ObservedDecoder:
     def __init__(self, fernet: Fernet) -> None:
-        super().__init__([fernet])
+        self.fernet = MultiFernet([fernet])
         self.threads: list[int] = []
-
-    @override
-    def decrypt(self, msg: bytes | str, ttl: int | None = None) -> bytes:
-        self.threads.append(get_ident())
-        return super().decrypt(msg, ttl=ttl)
 
 
 class _SidebarService(PostgresSidebarCacheService):
@@ -118,7 +113,12 @@ class _SidebarService(PostgresSidebarCacheService):
 
     @override
     def _cache_decoder(self) -> MultiFernet:
-        return self.decoder
+        return self.decoder.fernet
+
+    @override
+    def _decrypt_tree(self, blob: str, decoder: MultiFernet) -> DriveTree:
+        self.decoder.threads.append(get_ident())
+        return super()._decrypt_tree(blob, decoder)
 
 
 def _user() -> User:

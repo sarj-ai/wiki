@@ -150,12 +150,13 @@ def _service(
     *,
     singleflight: Singleflight[sidebar_cache.SidebarFlightResult] | None = None,
     user: User | None = None,
+    service_type: type[PostgresSidebarCacheService] = PostgresSidebarCacheService,
 ) -> PostgresSidebarCacheService:
     @asynccontextmanager
     async def fake_sessionmaker() -> AsyncGenerator[FakeSession]:
         yield save_session
 
-    return PostgresSidebarCacheService(
+    return service_type(
         drive=drive,
         user=user or _user(),
         singleflight=singleflight or Singleflight(),
@@ -280,7 +281,16 @@ def test_invalidation_removes_every_principals_row_for_drive() -> None:
     assert db.commits == 1
 
 
-def test_decoded_tree_cache_is_scoped_by_principal(monkeypatch: pytest.MonkeyPatch) -> None:
+class _CountingService(PostgresSidebarCacheService):
+    decodes = 0
+
+    @override
+    def _decrypt_tree(self, blob: str, decoder: MultiFernet) -> DriveTree:
+        self.decodes += 1
+        return super()._decrypt_tree(blob, decoder)
+
+
+def test_decoded_tree_cache_is_scoped_by_principal() -> None:
     tree = _tree()
     refreshed_at = datetime.now(UTC)
     row = DriveTreeCache(
@@ -289,23 +299,15 @@ def test_decoded_tree_cache_is_scoped_by_principal(monkeypatch: pytest.MonkeyPat
         tree=encrypt_cache(tree.model_dump_json()),
         refreshed_at=refreshed_at,
     )
-    first = _service(FakeDrive(tree), FakeSession(), user=_user())
-    second = _service(FakeDrive(tree), FakeSession(), user=_user())
-    decode_calls = 0
-    original_decode = sidebar_cache._decrypt_and_parse
-
-    def counting_decode(blob: str, decoder: MultiFernet) -> DriveTree:
-        nonlocal decode_calls
-        decode_calls += 1
-        return original_decode(blob, decoder)
-
-    monkeypatch.setattr(sidebar_cache, "_decrypt_and_parse", counting_decode)
-
+    first = _service(FakeDrive(tree), FakeSession(), user=_user(), service_type=_CountingService)
+    second = _service(FakeDrive(tree), FakeSession(), user=_user(), service_type=_CountingService)
+    assert isinstance(first, _CountingService)
+    assert isinstance(second, _CountingService)
     asyncio.run(first.peek_drive_tree(_db(FakeSession(row=row)), row.drive_id))
     asyncio.run(first.peek_drive_tree(_db(FakeSession(row=row)), row.drive_id))
     asyncio.run(second.peek_drive_tree(_db(FakeSession(row=row)), row.drive_id))
 
-    assert decode_calls == 2
+    assert first.decodes + second.decodes == 2
 
 
 async def test_concurrent_cold_tree_reads_decode_once() -> None:
@@ -598,6 +600,5 @@ def test_byte_tree_crypto_preserves_legacy_json_and_model_field_exclusions() -> 
 
     assert decoder.decrypt(encrypted.encode()) == legacy_json.encode()
     assert "excluded-provider" not in legacy_json
-    assert sidebar_cache._decrypt_and_parse(encrypted, decoder) == DriveTree.model_validate_json(
-        legacy_json
-    )
+    service = _service(FakeDrive(tree), FakeSession(), user=_user())
+    assert service._decrypt_tree(encrypted, decoder) == DriveTree.model_validate_json(legacy_json)

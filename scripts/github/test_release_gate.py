@@ -136,7 +136,7 @@ def test_gate_bootstraps_python_before_every_invocation(
         "run",
         "--no-project",
         "--with",
-        "typer==0.27.3",
+        "typer==0.29.3",
         "--python",
         "3.14",
         "python",

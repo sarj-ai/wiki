@@ -505,7 +505,7 @@ def test_recovery_job_is_exclusive_and_contains_no_deployment_mutations() -> Non
     script_calls = [step["run"] for step in steps if "run" in step]
     assert script_calls == [
         (
-            "uv run --no-project --with typer==0.27.3 --python 3.14 "
+            "uv run --no-project --with typer==0.29.3 --python 3.14 "
             'python -m scripts.backend_release.recovery --verifier-sha "$GITHUB_SHA" '
             'source --run-id "$SOURCE_RUN_ID" --run-attempt "$SOURCE_RUN_ATTEMPT" '
             '--github-output >>"$GITHUB_OUTPUT"'

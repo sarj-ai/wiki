@@ -85,12 +85,6 @@ type ModelCall = Annotated[
 ]
 
 
-def queue_call(call: PendingModelCall, job_id: ModelBatchJobId) -> QueuedModelCall:
-    return QueuedModelCall.model_validate(
-        {**call.model_dump(), "status": "queued", "job_id": job_id}
-    )
-
-
 @overload
 def resolve_call(
     call: QueuedModelCall, *, job_id: ModelBatchJobId, outcome: SucceededModelOutcome
@@ -115,14 +109,6 @@ def resolve_call(
             return FailedModelCall.model_validate({**fields, "status": "failed"})
         case unreachable:
             assert_never(unreachable)
-
-
-def requeue_call(call: QueuedModelCall, *, job_id: ModelBatchJobId) -> PendingModelCall:
-    if call.job_id != job_id:
-        raise OutputConflictError
-    return PendingModelCall.model_validate(
-        {**call.model_dump(), "status": "pending", "job_id": None}
-    )
 
 
 class ProviderJobActive(_State):

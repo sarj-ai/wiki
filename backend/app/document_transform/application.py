@@ -176,13 +176,6 @@ async def retained_transform_output_available(task: TaskRead, files: Destination
     return True
 
 
-async def validate_transform_admission(
-    payload: DocumentTransformRequest, files: DestinationFileReader
-) -> None:
-    source = await validate_transform_authorization(payload, files)
-    validate_transform_freshness(payload, source)
-
-
 async def validate_transform_authorization(
     payload: DocumentTransformRequest, files: DestinationFileReader
 ) -> FileResponse | None:

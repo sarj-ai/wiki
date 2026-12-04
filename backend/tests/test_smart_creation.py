@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aliases.schemas import DocumentAliasForFile, DocumentAliasRead, DocumentAliasValue
-from app.drive.schemas import MIME_DOC, MIME_FOLDER, DriveNode, DriveTree
+from app.drive.schemas import MIME_DOC, MIME_FOLDER
 from app.extras.schemas import (
     DocIconRead,
     DocIconWrite,
@@ -27,10 +27,8 @@ from app.files.errors import DriveUpstreamError
 from app.files.schemas import DeleteResult, FileResponse, MoveResult
 from app.files.service import FilesService
 from app.identifiers import DriveId, FileId, IdempotencyKey, TaskId
-from app.sidebar.cache import CachedDriveTree, SidebarCacheService
 from app.smart_create.creation import DriveSmartFileCreationService
 from app.smart_create.errors import SmartCreateUncertainError, TemplateChangedError
-from app.smart_create.router import invalidate_smart_create_result
 from app.smart_create.schemas import (
     BlankSource,
     SmartCreateResult,
@@ -311,30 +309,6 @@ class _Database(AsyncSession):
         self.rollbacks += 1
 
 
-class _SidebarCache(SidebarCacheService):
-    invalidated: DriveId | None = None
-
-    @override
-    async def get_drive_tree(self, db: AsyncSession, drive_id: DriveId) -> CachedDriveTree:
-        raise NotImplementedError
-
-    @override
-    async def peek_drive_tree(self, db: AsyncSession, drive_id: DriveId) -> CachedDriveTree | None:
-        raise NotImplementedError
-
-    @override
-    async def get_folder_children(self, folder_id: FileId) -> list[DriveNode]:
-        raise NotImplementedError
-
-    @override
-    async def invalidate_drive(self, db: AsyncSession, drive_id: DriveId) -> None:
-        self.invalidated = drive_id
-
-    @override
-    async def refresh_drive(self, db: AsyncSession, drive_id: DriveId) -> DriveTree:
-        raise NotImplementedError
-
-
 class _ServiceFixture(NamedTuple):
     service: DriveSmartFileCreationService
     aliases: _Aliases
@@ -507,19 +481,6 @@ async def test_alias_drive_failure_is_a_warning_after_file_creation() -> None:
 
     assert isinstance(tasks.result, SmartCreateResult)
     assert [warning.code for warning in tasks.result.warnings] == ["drive_upstream"]
-
-
-async def test_successful_smart_creation_invalidates_sidebar_drive() -> None:
-    cache = _SidebarCache()
-    result = SmartCreateResult(
-        task_id=TaskId(uuid.uuid7()),
-        file=_file("created"),
-        warnings=[],
-    )
-
-    await invalidate_smart_create_result(_Database(), cache, result)
-
-    assert cache.invalidated == DriveId("drive")
 
 
 async def test_lost_acknowledgement_retains_intent_and_refuses_a_second_creation() -> None:

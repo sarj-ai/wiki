@@ -272,38 +272,6 @@ def _copy_prose_replacement(block: TextBlock, replacement: str) -> str:
     return prose
 
 
-def build_markdown_mutations(
-    document: DocumentIR,
-    *,
-    tab_id: DocsTabId,
-    profile: SarjBrandProfile,
-    headers: tuple[TabHeader, ...],
-    logo_uri: str,
-    branded: bool = True,
-) -> list[DocsRequest]:
-    materialized = _materialize_markdown(document, tab_id=tab_id)
-    requests: list[DocsRequest] = [
-        {
-            "insertText": {
-                "location": {"index": 1, "tabId": tab_id},
-                "text": materialized.text,
-            }
-        }
-    ]
-    if branded:
-        requests.extend(
-            _brand_shell_requests(
-                document.title,
-                profile=profile,
-                tab_ids=(tab_id,),
-                headers=headers,
-                logo_uri=logo_uri,
-            )
-        )
-    requests.extend(_style_requests(materialized.document, profile=profile, branded=branded))
-    return requests
-
-
 def mutation_sha256(requests: list[DocsRequest]) -> str:
     payload = json.dumps(requests, sort_keys=True, separators=(",", ":"))
     if (
