@@ -193,6 +193,52 @@ resource "google_compute_security_policy" "backend_armor" {
 
   rule {
     action   = "deny(403)"
+    priority = 495
+    preview  = true
+    match {
+      expr {
+        expression = "evaluatePreconfiguredWaf('xss-v422-stable', {'opt_out_rule_ids': ['owasp-crs-v042200-id941340-xss']}) || evaluatePreconfiguredWaf('sqli-v422-stable', {'sensitivity': 1}) || evaluatePreconfiguredWaf('lfi-v422-stable', {'sensitivity': 1, 'opt_out_rule_ids': ['owasp-crs-v042200-id930120-lfi']}) || evaluatePreconfiguredWaf('rce-v422-stable', {'opt_out_rule_ids': ['owasp-crs-v042200-id932200-rce']})"
+      }
+    }
+    description = "CRS 4.22 preview of the XSS, SQLi, LFI and RCE rules with their opt-outs"
+  }
+
+  rule {
+    action   = "deny(403)"
+    priority = 496
+    preview  = true
+    match {
+      expr {
+        expression = "(${local.native_oauth_redirect_request}) && evaluatePreconfiguredWaf('rfi-v422-stable', {'sensitivity': 1})"
+      }
+    }
+    preconfigured_waf_config {
+      exclusion {
+        target_rule_set = "rfi-v422-stable"
+        target_rule_ids = ["owasp-crs-v042200-id931100-rfi"]
+        request_query_param {
+          operator = "EQUALS"
+          value    = "redirect_uri"
+        }
+      }
+    }
+    description = "CRS 4.22 preview of the OAuth redirect RFI rule"
+  }
+
+  rule {
+    action   = "deny(403)"
+    priority = 497
+    preview  = true
+    match {
+      expr {
+        expression = "!(${local.native_oauth_redirect_request}) && evaluatePreconfiguredWaf('rfi-v422-stable', {'sensitivity': 1})"
+      }
+    }
+    description = "CRS 4.22 preview of the RFI rule outside OAuth redirect routes"
+  }
+
+  rule {
+    action   = "deny(403)"
     priority = 550
     preview  = false
     match {
