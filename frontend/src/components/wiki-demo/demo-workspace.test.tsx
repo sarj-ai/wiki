@@ -62,11 +62,11 @@ describe("public read-only Wiki demo", () => {
     });
   }
 
-  it("opens the AI example Before without authentication, private requests or a context banner", async () => {
+  it("opens the incident report before Unslop without authentication, private requests or a context banner", async () => {
     await mount();
     expect(screen.getByText("Read-only workspace")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "AI example · Before",
+      "Incident Report (Before Unslop)",
     );
     expect(screen.getByTitle(/read-only preview/)).toHaveAttribute(
       "src",
@@ -101,20 +101,16 @@ describe("public read-only Wiki demo", () => {
     }
   });
 
-  it("shows one Drive with seven direct file rows and no folder controls", async () => {
+  it("shows one Drive with three direct file rows and no folder controls", async () => {
     await mount();
     const drive = screen.getByRole("navigation", { name: "Demo Drive" });
     const files = within(drive)
       .getAllByRole("link")
       .filter((link) => link.getAttribute("href")?.startsWith("/demo?file="));
     expect(files.map((link) => link.textContent)).toEqual([
-      "AI example · Before",
-      "AI example · After",
-      "NYC weekend · Before",
-      "NYC weekend · After",
-      "Trail map · Before",
-      "Trail map · After",
-      "Sheets Demo",
+      "Incident Report (Before Unslop)",
+      "Incident Report (after unslop)",
+      "Numbers All Programmers Should Know",
     ]);
     expect(files[0]).toHaveAttribute("aria-current", "page");
     expect(within(drive).getByText("Sarj Wiki")).toBeInTheDocument();
@@ -145,7 +141,7 @@ describe("public read-only Wiki demo", () => {
     "../d/private",
     "<script>alert(1)</script>",
   ])(
-    "uses only the trusted AI example Before for an unknown selector: %s",
+    "uses only the trusted incident report before Unslop for an unknown selector: %s",
     async (selector) => {
       ROUTING.search = new URLSearchParams({ file: selector }).toString();
       await mount();
@@ -275,7 +271,7 @@ describe("public read-only Wiki demo", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     const result = within(dialog).getByRole("option", {
-      name: /Sheets Demo/u,
+      name: /Numbers All Programmers Should Know/u,
     });
     expect(result).toBeVisible();
     expect(within(dialog).getAllByRole("option")[0]).toBe(result);
