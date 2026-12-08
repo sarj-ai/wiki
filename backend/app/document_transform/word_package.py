@@ -16,7 +16,8 @@ from defusedxml.minidom import parse
 
 
 if TYPE_CHECKING:
-    from xml.dom.minidom import Document, Element, Node as DOMNode, Text
+    from xml.dom.minicompat import NodeList
+    from xml.dom.minidom import Attr, Document, Element, Node as DOMNode, Text
 
 WORD_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 WORD_2010_NAMESPACE = "http://schemas.microsoft.com/office/word/2010/wordml"
@@ -308,72 +309,88 @@ def _format_body(document: Document) -> int:
     for paragraph in _elements(bodies[0]):
         fields = paragraph.getElementsByTagNameNS(WORD_NAMESPACE, "fldChar")
         inside_field = field_depth > 0 or bool(fields)
-        for field in fields:
-            kind = field.getAttributeNS(WORD_NAMESPACE, "fldCharType")
-            if kind == "begin":
-                field_depth += 1
-            elif kind == "end" and field_depth:
-                field_depth -= 1
-            elif kind != "separate" or not field_depth:
-                raise UnsafeWordPackageError
-        if inside_field:
-            continue
-        if not _word(paragraph, "p"):
-            continue
-        children = _elements(paragraph)
-        if any(not (_word(child, "pPr") or _word(child, "r")) for child in children):
-            continue
-        for run in children:
-            if _word(run, "r"):
-                changed += _format_run(run)
+        field_depth = _track_field_depth(fields, field_depth)
+        if not inside_field:
+            changed += sum(_format_run(run) for run in _plain_paragraph_runs(paragraph))
     if field_depth:
         raise UnsafeWordPackageError
     return changed
+
+
+def _track_field_depth(fields: NodeList[Element], depth: int) -> int:
+    for field in fields:
+        kind = field.getAttributeNS(WORD_NAMESPACE, "fldCharType")
+        if kind == "begin":
+            depth += 1
+        elif kind == "end" and depth:
+            depth -= 1
+        elif kind != "separate" or not depth:
+            raise UnsafeWordPackageError
+    return depth
+
+
+def _plain_paragraph_runs(paragraph: Element) -> list[Element]:
+    if not _word(paragraph, "p"):
+        return []
+    children = _elements(paragraph)
+    if any(not (_word(child, "pPr") or _word(child, "r")) for child in children):
+        return []
+    return [child for child in children if _word(child, "r")]
 
 
 def _format_run(run: Element) -> int:
     children = _elements(run)
     if any(not (_word(child, "rPr") or _word(child, "t")) for child in children):
         return 0
-    texts = [child for child in children if _word(child, "t")]
-    text = "".join(node.data for child in texts for node in child.childNodes if _is_text(node))
-    if not text.strip() or not text.isascii():
+    if not _is_formattable_text(children):
         return 0
-    properties = [child for child in children if _word(child, "rPr")]
-    if len(properties) != 1:
-        return 0
-    if any(not _preserved_run_property(run_property) for run_property in _elements(properties[0])):
-        return 0
-    fonts = [child for child in _elements(properties[0]) if _word(child, "rFonts")]
-    if len(fonts) != 1:
-        return 0
-    font = fonts[0]
-    attributes = list(font.attributes.values())
-    if any(
-        attribute.namespaceURI != WORD_NAMESPACE
-        or attribute.localName not in {"ascii", "hAnsi", "cs", "eastAsia", "hint"}
-        for attribute in attributes
-    ):
-        return 0
-    if (
-        font.hasAttributeNS(WORD_NAMESPACE, "hint")
-        and font.getAttributeNS(WORD_NAMESPACE, "hint") != "default"
-    ):
-        return 0
-    latin = [
-        attribute
-        for attribute in attributes
-        if attribute.namespaceURI == WORD_NAMESPACE and attribute.localName in {"ascii", "hAnsi"}
-    ]
-    if len(latin) != LATIN_FONT_ATTRIBUTE_COUNT or any(
-        attribute.value not in BODY_FONTS for attribute in latin
-    ):
-        return 0
-    if all(attribute.value == TARGET_FONT for attribute in latin):
+    latin = _latin_font_attributes(children)
+    if latin is None or all(attribute.value == TARGET_FONT for attribute in latin):
         return 0
     for attribute in latin:
         attribute.value = TARGET_FONT
     return 1
+
+
+def _is_formattable_text(children: list[Element]) -> bool:
+    texts = [child for child in children if _word(child, "t")]
+    text = "".join(node.data for child in texts for node in child.childNodes if _is_text(node))
+    return bool(text.strip()) and text.isascii()
+
+
+def _latin_font_attributes(children: list[Element]) -> list[Attr] | None:
+    properties = [child for child in children if _word(child, "rPr")]
+    if len(properties) != 1:
+        return None
+    run_properties = _elements(properties[0])
+    if not all(_preserved_run_property(run_property) for run_property in run_properties):
+        return None
+    fonts = [child for child in run_properties if _word(child, "rFonts")]
+    if len(fonts) != 1 or not _has_default_font_attributes(fonts[0]):
+        return None
+    latin = [
+        attribute
+        for attribute in fonts[0].attributes.values()
+        if attribute.namespaceURI == WORD_NAMESPACE and attribute.localName in {"ascii", "hAnsi"}
+    ]
+    if len(latin) != LATIN_FONT_ATTRIBUTE_COUNT:
+        return None
+    if any(attribute.value not in BODY_FONTS for attribute in latin):
+        return None
+    return latin
+
+
+def _has_default_font_attributes(font: Element) -> bool:
+    if any(
+        attribute.namespaceURI != WORD_NAMESPACE
+        or attribute.localName not in {"ascii", "hAnsi", "cs", "eastAsia", "hint"}
+        for attribute in font.attributes.values()
+    ):
+        return False
+    return (
+        not font.hasAttributeNS(WORD_NAMESPACE, "hint")
+        or font.getAttributeNS(WORD_NAMESPACE, "hint") == "default"
+    )
 
 
 def _is_text(node: DOMNode) -> TypeIs[Text]:
