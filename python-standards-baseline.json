@@ -180,7 +180,6 @@
     "SARJ447": 3
   },
   "backend/app/document_transform/word_package.py": {
-    "SARJ444": 2,
     "SARJ542": 1
   },
   "backend/app/drive/pagination.py": {

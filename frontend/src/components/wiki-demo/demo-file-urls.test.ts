@@ -93,7 +93,6 @@ describe("public sample document links", () => {
       "/demo?file=unslop-ai-before",
     ],
     ["1-qCwZc5ja9JsVxFfG1zb2vs-DvRPaun9HzmBy6lmNJU", "/demo?file=unslop-ai"],
-    ["1q24LIwuOzlXnh1xZFb7BoSzTNsr29nyfAAnwmEVv2Yg", "/demo?file=nyc-weekend"],
     ["12M9C0VB90yj2zoaowlshi7papBMfoFhJlroYr4lTDKQ", "/demo?file=ai-draft"],
     [
       "1BDbrvpKtmGG57TzGNnCxIChxztmfssUwJNxA44SwSVI",
@@ -139,7 +138,7 @@ describe("public sample download URL boundary", () => {
       "https://docs.google.com/document/d/1ld4ojYAI6fZwS0NTqkz6DVNx12Mdypsv8kWhA6zVco8/export?format=docx&tab=t.0",
     );
     expect(demoPreviewUrl(workbook)).toBe(
-      "https://docs.google.com/spreadsheets/d/1YdtEf6kXaO5t9-hg9BD4o7QExJsikqfmhoiTSDP0oP0/preview#gid=696566412",
+      "https://docs.google.com/spreadsheets/d/1YdtEf6kXaO5t9-hg9BD4o7QExJsikqfmhoiTSDP0oP0/preview#gid=1206284419",
     );
     expect(demoViewUrl(workbook)).toBe(workbook.previewUrl);
     expect(demoDownloadUrl(workbook)).toBe(

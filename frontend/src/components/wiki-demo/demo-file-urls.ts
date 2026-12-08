@@ -19,7 +19,6 @@ const DRIVE_VIEW =
 const PUBLIC_FILE_ALIASES: ReadonlyMap<string, string> = new Map([
   ["1PIYA6mIuDLh1vwPb-yM9DzdX9vv8t3xmGtvbdOu4zHs", "unslop-ai-before"],
   ["1-qCwZc5ja9JsVxFfG1zb2vs-DvRPaun9HzmBy6lmNJU", "unslop-ai"],
-  ["1q24LIwuOzlXnh1xZFb7BoSzTNsr29nyfAAnwmEVv2Yg", "nyc-weekend"],
   ["12M9C0VB90yj2zoaowlshi7papBMfoFhJlroYr4lTDKQ", "ai-draft"],
   ["1BDbrvpKtmGG57TzGNnCxIChxztmfssUwJNxA44SwSVI", "latency-workbook"],
   ["1OABiTptZ9hM6NOoa5FCLR8OoTEVg7VU6EdE0JTZIt4I", "ai-draft"],
