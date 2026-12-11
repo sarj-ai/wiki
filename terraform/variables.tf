@@ -11,7 +11,7 @@ variable "dammam_region" {
 }
 
 variable "enable_dammam_stack" {
-  description = "Create the canonical Dammam production stack\nRetire by: 2026-12-09\nRemove when: Dammam cutover is accepted; remove the rollout switch while preserving production resources and their state addresses."
+  description = "Create the canonical Dammam production stack\nRetire by: 2027-01-15\nRemove when: Dammam cutover is accepted; remove the rollout switch while preserving production resources and their state addresses."
   type        = bool
   default     = true
 }
@@ -88,7 +88,7 @@ variable "cache_fernet_key_generation" {
 }
 
 variable "provision_mcp_native_secrets" {
-  description = "Provision the native MCP secrets and attach them to the backend while MCP remains disabled\nRetire by: 2026-12-09\nRemove when: Native MCP secret provisioning and route rollout are accepted; remove the staging switch while preserving secret resources and their state addresses."
+  description = "Provision the native MCP secrets and attach them to the backend while MCP remains disabled\nRetire by: 2027-01-15\nRemove when: Native MCP secret provisioning and route rollout are accepted; remove the staging switch while preserving secret resources and their state addresses."
   type        = bool
   default     = false
 
@@ -102,7 +102,7 @@ variable "provision_mcp_native_secrets" {
 }
 
 variable "enable_mcp_native" {
-  description = "Expose the native MCP and OAuth routes after secrets are explicitly provisioned\nRetire by: 2026-12-09\nRemove when: Native MCP and OAuth acceptance checks pass with independent secrets provisioned; remove the temporary route rollout switch."
+  description = "Expose the native MCP and OAuth routes after secrets are explicitly provisioned\nRetire by: 2027-01-15\nRemove when: Native MCP and OAuth acceptance checks pass with independent secrets provisioned; remove the temporary route rollout switch."
   type        = bool
   default     = false
 
