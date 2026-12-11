@@ -78,8 +78,19 @@ run "native_oauth_preview_preserves_enforced_security" {
   assert {
     condition = toset([
       for rule in google_compute_security_policy.backend_armor.rule : rule.priority
-    ]) == toset([500, 510, 520, 525, 530, 540, 550, 553, 554, 555, 556, 560, 570, 580, 600, 610, 620, 2147483647])
-    error_message = "Preserve every existing priority and add only the OAuth redirect-field RFI rule."
+    ]) == toset([495, 496, 497, 500, 510, 520, 525, 530, 540, 550, 553, 554, 555, 556, 560, 570, 580, 600, 610, 620, 2147483647])
+    error_message = "Preserve every existing priority and add only the OAuth redirect-field RFI rule and the CRS 4.22 preview rules."
+  }
+
+  assert {
+    condition = alltrue([
+      for rule in google_compute_security_policy.backend_armor.rule : (
+        rule.action == "deny(403)" && rule.preview &&
+        strcontains(rule.match[0].expr[0].expression, "-v422-stable") &&
+        !strcontains(rule.match[0].expr[0].expression, "-v33-stable")
+      ) if contains([495, 496, 497], rule.priority)
+    ])
+    error_message = "CRS 4.22 rules stay in preview until their logs are reviewed."
   }
 
   assert {
