@@ -37,7 +37,7 @@ class NativeElementPolicy:
     def __post_init__(self) -> None:
         if not 1 <= self.max_elements <= MAX_NATIVE_ELEMENTS:
             msg = "Native element limit must be between 1 and 100"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
 
 
 @dataclass(frozen=True, slots=True)

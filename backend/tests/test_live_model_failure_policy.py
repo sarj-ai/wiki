@@ -46,7 +46,7 @@ class _Run:
 
 @dataclass(frozen=True)
 class _ProviderConfig:
-    model_id: str
+    model_id: str  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
     location: str
     endpoint: str
     token: str

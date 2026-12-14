@@ -1,7 +1,7 @@
 import type { ESTree as TSESTree, SourceCode, Variable } from "@oxlint/plugins";
 
-import type { Identifier } from "./ast.ts";
 import { children, contains, isFunction, unwrap } from "./ast.ts";
+import type { Identifier } from "./ast.ts";
 
 export function hasDynamicEnvironment(source: SourceCode): boolean {
   const stack: TSESTree.Node[] = [source.ast];

@@ -5,8 +5,8 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
 import { ApiError } from "@/lib/api-error";
-import type { DriveSearchResult } from "@/types/wiki";
 import { MIME_DOC } from "@/types/wiki";
+import type { DriveSearchResult } from "@/types/wiki";
 
 const mocks = vi.hoisted(() => ({
   getFile: vi.fn(),

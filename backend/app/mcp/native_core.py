@@ -61,7 +61,7 @@ _BEARER: Final = "Bearer"
 async def native_redaction() -> AsyncGenerator[None]:
     try:
         yield
-    except Exception:  # ruff: ignore[blind-except] - Single native OAuth boundary redacts storage/provider errors before SDK logging.
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception] - Single native OAuth boundary redacts storage/provider errors before SDK logging.
         raise NativeOAuthError from None
 
 

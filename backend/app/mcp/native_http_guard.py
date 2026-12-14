@@ -343,7 +343,6 @@ class NativeOAuthHTTPGuard:
             )(scope, receive, send)
             return
         if endpoint is NativeOAuthEndpoint.REVOKE:
-            # Normalize validated public revocations with an empty client_secret field.
             body = urlencode(
                 {**_fields(body, public_revocation=True), "client_secret": ""}
             ).encode()
@@ -428,7 +427,7 @@ class NativeOAuthHTTPGuard:
                     status_code=503,
                     headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
                 )
-            except Exception:  # ruff: ignore[blind-except] - OAuth privacy boundary before any response is emitted.
+            except Exception:  # ruff: ignore[catch-exception-or-base-exception] - OAuth privacy boundary before any response is emitted.
                 response = JSONResponse(
                     {"error": "server_error", "error_description": "OAuth request failed"},
                     status_code=500,

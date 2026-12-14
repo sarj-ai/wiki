@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { useDeferredDialog } from "@/hooks/use-deferred-dialog";
 import { displayFileName } from "@/lib/file-icons";
 import { type DocumentMode, openUrlFor } from "@/lib/file-urls";
-import type { BreadcrumbItem } from "@/types/wiki";
 import {
   MIME_DOC,
   MIME_DOCX,
@@ -14,6 +13,7 @@ import {
   MIME_PPTX,
   MIME_SLIDE,
 } from "@/types/wiki";
+import type { BreadcrumbItem } from "@/types/wiki";
 
 import { DocumentToolbar } from "./document-toolbar";
 import { LazyDocumentPolishDialog } from "./lazy-document-polish-dialog";

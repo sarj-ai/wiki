@@ -5,8 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { ApiError } from "@/lib/api-error";
 import { wikiKeys } from "@/lib/wiki-keys";
 import { WIKI_READ_API } from "@/lib/wiki-read-api";
-import type { FileDetail } from "@/types/wiki";
 import { MIME_DOC } from "@/types/wiki";
+import type { FileDetail } from "@/types/wiki";
 
 import { DocViewerHost } from "../wiki-document/doc-viewer-host";
 import { useDocViewerStore } from "../wiki-document/doc-viewer-store";

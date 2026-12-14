@@ -4,8 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 import type { SmartDestination } from "@/lib/smart-create-types";
 import { wikiKeys } from "@/lib/wiki-keys";
-import type { DriveNode, DriveTree } from "@/types/wiki";
 import { MIME_FOLDER } from "@/types/wiki";
+import type { DriveNode, DriveTree } from "@/types/wiki";
 
 import { FolderPickerDialog } from "./folder-picker-dialog";
 

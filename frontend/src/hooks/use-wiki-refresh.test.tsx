@@ -9,8 +9,8 @@ import { createRoot, type Root } from "react-dom/client";
 import type { ActionResult } from "@/lib/action-result";
 import { retireMutationSession } from "@/lib/mutation-session";
 import { wikiKeys } from "@/lib/wiki-keys";
-import type { DriveNode, DriveTree } from "@/types/wiki";
 import { MIME_FOLDER, MIME_SHORTCUT } from "@/types/wiki";
+import type { DriveNode, DriveTree } from "@/types/wiki";
 
 import { useRefreshDrive } from "./use-wiki-mutations";
 

@@ -1,4 +1,4 @@
-from dataclasses import asdict
+from dataclasses import asdict  # ruff: ignore[banned-api] - Existing use baselined at the 9.590.0 bump.
 import json
 from typing import Literal
 

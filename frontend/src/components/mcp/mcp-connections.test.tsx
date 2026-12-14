@@ -1,13 +1,13 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
-import type * as ConsentClient from "@/lib/mcp-consent-client";
 import {
   disconnectMcpConnection,
   getMcpConnections,
   type McpConnections as ConnectionData,
   McpConsentRequestError,
 } from "@/lib/mcp-consent-client";
+import type * as ConsentClient from "@/lib/mcp-consent-client";
 
 import { McpConnections } from "./mcp-connections";
 

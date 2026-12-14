@@ -34,8 +34,8 @@ import {
   type KindedNode,
   orderSiblingItems,
 } from "@/lib/wiki-tree";
-import type { DriveNode } from "@/types/wiki";
 import { MIME_FOLDER } from "@/types/wiki";
+import type { DriveNode } from "@/types/wiki";
 
 import { CreateFileMenu } from "./create-file-menu";
 import {

@@ -20,12 +20,12 @@ import {
 import type { ActionResult } from "@/lib/action-result";
 import { BrowserUserContext } from "@/lib/browser-user-context";
 import { deduplicatedRefresh } from "@/lib/session-client";
-import type * as sessionIsolation from "@/lib/session-isolation";
 import { clearAuthenticatedSession } from "@/lib/session-isolation";
+import type * as sessionIsolation from "@/lib/session-isolation";
 import { wikiKeys } from "@/lib/wiki-keys";
 import { installLocalStorage } from "@/test-stubs/install-local-storage";
-import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
 import { MIME_DOC, MIME_FOLDER } from "@/types/wiki";
+import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
 
 import { useDragOverStore } from "./use-drag-over-store";
 import { useInFlightMovesStore } from "./use-in-flight-moves";

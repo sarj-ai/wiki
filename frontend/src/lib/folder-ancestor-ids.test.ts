@@ -1,7 +1,7 @@
 import { folderAncestorIds } from "@/lib/folder-ancestor-ids";
 import { indexNodes } from "@/lib/wiki-indexes";
-import type { DriveNode } from "@/types/wiki";
 import { MIME_FOLDER } from "@/types/wiki";
+import type { DriveNode } from "@/types/wiki";
 
 describe("cached folder ancestry", () => {
   it("retains root-to-parent order and shares the immutable folder lookup", () => {

@@ -1,6 +1,5 @@
 import type { ESTree as TSESTree, SourceCode } from "@oxlint/plugins";
 
-import type { Identifier } from "./ast.ts";
 import {
   children,
   isNode,
@@ -8,6 +7,7 @@ import {
   readField,
   unwrap,
 } from "./ast.ts";
+import type { Identifier } from "./ast.ts";
 import { definedWithin, type Variable, variable } from "./bindings.ts";
 
 const POSITION_FIELDS: ReadonlySet<string> = new Set([

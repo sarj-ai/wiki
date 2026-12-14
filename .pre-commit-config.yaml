@@ -11,8 +11,8 @@ repos:
         args: [--allow-multiple-documents]
       - id: check-added-large-files
         args: [--maxkb=512]
-        # Generated locks retain their native package and secret checks.
-        exclude: '^(?:backend/uv\.lock|frontend/package-lock\.json)$'
+        # Generated locks and the Basedpyright baseline retain their native checks.
+        exclude: '^(?:backend/uv\.lock|frontend/package-lock\.json|backend/\.basedpyright/baseline\.json)$'
       - id: detect-private-key
 
   - repo: https://github.com/gitleaks/gitleaks

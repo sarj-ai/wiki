@@ -1,5 +1,5 @@
-import type { DriveNode } from "@/types/wiki";
 import { MIME_FOLDER, MIME_SHORTCUT } from "@/types/wiki";
+import type { DriveNode } from "@/types/wiki";
 
 export function isFolderLikeNode(node: DriveNode): boolean {
   return (

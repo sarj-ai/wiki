@@ -4,8 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
-import type { DriveNode, DriveSummary } from "@/types/wiki";
 import { MIME_DOC, MIME_FOLDER } from "@/types/wiki";
+import type { DriveNode, DriveSummary } from "@/types/wiki";
 
 import { CreateFileMenu } from "./create-file-menu";
 import { DriveAccessSheet } from "./drive-access-sheet";

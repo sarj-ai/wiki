@@ -418,7 +418,7 @@ class DriveDocumentTransformTaskExecutor(DocumentTransformTaskExecutor):
 
     async def _runtime(
         self,
-        owner_user_id: uuid.UUID,
+        owner_user_id: uuid.UUID,  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
         payload: DocumentTransformRequest,
         *,
         task_id: TaskId,

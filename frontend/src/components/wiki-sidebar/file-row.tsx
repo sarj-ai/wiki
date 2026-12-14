@@ -14,8 +14,8 @@ import {
   resolveShortcutTarget,
 } from "@/lib/shortcut-resolver";
 import { cn } from "@/lib/utils";
-import type { DriveNode } from "@/types/wiki";
 import { MIME_DOC, MIME_FORM } from "@/types/wiki";
+import type { DriveNode } from "@/types/wiki";
 
 import { ItemMenu } from "./item-menu";
 import {

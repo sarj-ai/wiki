@@ -7,18 +7,20 @@
   "codes": {
     "noqa:BLE001": 3,
     "noqa:RUF029": 1,
-    "noqa:TID251": 1,
+    "noqa:TID251": 10,
     "pyright:reportAttributeAccessIssue": 1,
     "sarj-noqa:SARJ020": 2,
     "sarj-noqa:SARJ071": 1,
+    "sarj-noqa:SARJ093": 21,
     "sarj-noqa:SARJ428": 2,
     "sarj-noqa:SARJ429": 10,
     "sarj-noqa:SARJ470": 8,
+    "sarj-noqa:SARJ542": 16,
     "type-ignore:attr-defined": 1,
     "type-ignore:no-untyped-call": 2
   },
   "packages": {
-    "backend": 32
+    "backend": 78
   },
   "excluded_subtrees": [],
   "files": {
@@ -30,6 +32,56 @@
       },
       "backend/alembic/versions/0025_simplify_storage.py": {
         "sarj-noqa:SARJ020": 2
+      },
+      "backend/app/document_transform/application.py": {
+        "sarj-noqa:SARJ542": 1
+      },
+      "backend/app/document_transform/bullet_style_projection.py": {
+        "sarj-noqa:SARJ093": 1
+      },
+      "backend/app/document_transform/executor.py": {
+        "noqa:TID251": 1,
+        "sarj-noqa:SARJ093": 1
+      },
+      "backend/app/document_transform/google_gateway.py": {
+        "noqa:TID251": 1,
+        "sarj-noqa:SARJ093": 1
+      },
+      "backend/app/document_transform/model_diagnostics.py": {
+        "noqa:TID251": 1
+      },
+      "backend/app/document_transform/models.py": {
+        "noqa:TID251": 1
+      },
+      "backend/app/document_transform/native_chip_nodes.py": {
+        "sarj-noqa:SARJ093": 3
+      },
+      "backend/app/document_transform/native_code.py": {
+        "noqa:TID251": 1
+      },
+      "backend/app/document_transform/native_elements.py": {
+        "sarj-noqa:SARJ542": 1
+      },
+      "backend/app/document_transform/native_footer.py": {
+        "sarj-noqa:SARJ542": 1
+      },
+      "backend/app/document_transform/native_prose.py": {
+        "noqa:TID251": 1
+      },
+      "backend/app/document_transform/native_visual_authority.py": {
+        "sarj-noqa:SARJ093": 1
+      },
+      "backend/app/document_transform/planner.py": {
+        "sarj-noqa:SARJ542": 2
+      },
+      "backend/app/document_transform/readability_types.py": {
+        "sarj-noqa:SARJ542": 4
+      },
+      "backend/app/document_transform/schemas.py": {
+        "sarj-noqa:SARJ542": 1
+      },
+      "backend/app/document_transform/task_executor.py": {
+        "sarj-noqa:SARJ093": 1
       },
       "backend/app/drive/service.py": {
         "pyright:reportAttributeAccessIssue": 1,
@@ -44,13 +96,47 @@
         "noqa:RUF029": 1
       },
       "backend/app/mcp/protection.py": {
-        "sarj-noqa:SARJ071": 1
+        "sarj-noqa:SARJ071": 1,
+        "sarj-noqa:SARJ542": 2
       },
       "backend/app/mcp/server.py": {
         "noqa:BLE001": 1
       },
+      "backend/app/model_batches/ledger.py": {
+        "sarj-noqa:SARJ542": 1
+      },
+      "backend/app/model_batches/router.py": {
+        "sarj-noqa:SARJ093": 1
+      },
+      "backend/app/request_body.py": {
+        "sarj-noqa:SARJ542": 2
+      },
+      "backend/app/smart_create/service.py": {
+        "sarj-noqa:SARJ542": 1
+      },
+      "backend/app/tasks/schemas.py": {
+        "sarj-noqa:SARJ093": 4
+      },
+      "backend/app/tasks/service.py": {
+        "sarj-noqa:SARJ093": 5
+      },
+      "backend/tests/test_aggressive_unslop_models.py": {
+        "sarj-noqa:SARJ093": 1
+      },
+      "backend/tests/test_aggressive_unslop_transport.py": {
+        "sarj-noqa:SARJ093": 1
+      },
       "backend/tests/test_auth_domain_migration.py": {
         "sarj-noqa:SARJ429": 2
+      },
+      "backend/tests/test_compact_markdown_titles.py": {
+        "noqa:TID251": 1
+      },
+      "backend/tests/test_live_model_failure_policy.py": {
+        "sarj-noqa:SARJ093": 1
+      },
+      "backend/tests/test_model_diagnostics.py": {
+        "noqa:TID251": 1
       },
       "backend/tests/test_sidebar_cache.py": {
         "sarj-noqa:SARJ428": 2
@@ -58,6 +144,9 @@
       "backend/tests/test_storage_simplification_postgres.py": {
         "noqa:TID251": 1,
         "sarj-noqa:SARJ429": 8
+      },
+      "backend/tests/test_transform_diagnostics_workflow.py": {
+        "noqa:TID251": 1
       }
     }
   }

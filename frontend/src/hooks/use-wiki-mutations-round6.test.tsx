@@ -8,6 +8,7 @@ import {
   retireMutationSession,
 } from "@/lib/mutation-session";
 import { wikiKeys } from "@/lib/wiki-keys";
+import { MIME_DOC, MIME_SHORTCUT } from "@/types/wiki";
 import type {
   DocIcon,
   DriveNode,
@@ -16,7 +17,6 @@ import type {
   Preferences,
   SortOrder,
 } from "@/types/wiki";
-import { MIME_DOC, MIME_SHORTCUT } from "@/types/wiki";
 
 import {
   useBulkSetSortOrders,

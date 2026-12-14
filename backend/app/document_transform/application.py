@@ -123,7 +123,7 @@ async def submit_document_transform(
             isinstance(payload.source, MarkdownSource)
             and payload.source.kind == "uploaded_markdown"
         ):
-            try:
+            try:  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
                 markdown = await load_markdown_upload(owner_user_id, payload.source)
                 await asyncio.to_thread(_validate_markdown_source, markdown)
             except UploadNotReadyError as exc:

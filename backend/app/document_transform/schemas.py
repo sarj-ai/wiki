@@ -642,7 +642,7 @@ def transition_in_place(
     }
     if stage not in allowed[checkpoint.stage]:
         message = "Invalid in-place checkpoint transition"
-        raise ValueError(message)
+        raise ValueError(message)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
     payload = {
         **checkpoint.model_dump(),
         "stage": stage,

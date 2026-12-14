@@ -68,11 +68,6 @@
       "count": 1
     }
   },
-  "src/components/error-boundary.tsx": {
-    "@sarj/no-frontend-comments": {
-      "count": 1
-    }
-  },
   "src/components/mcp/mcp-connections.test.tsx": {
     "@sarj/require-camelcase-properties": {
       "count": 8

@@ -23,8 +23,8 @@ import { captureMutationSession } from "@/lib/mutation-session";
 import { validateCrossDriveMove } from "@/lib/validate-cross-drive-move";
 import { optimisticMoveFile } from "@/lib/wiki-cache";
 import { EMPTY_NODES, EMPTY_SORT_ORDERS } from "@/lib/wiki-indexes";
-import type { DriveNode, DriveTree, SortOrder } from "@/types/wiki";
 import { MIME_SHORTCUT } from "@/types/wiki";
+import type { DriveNode, DriveTree, SortOrder } from "@/types/wiki";
 
 import {
   dragScopeData,

@@ -1,5 +1,5 @@
-import type { FileResponse, MIME_DOC } from "@/types/wiki";
 import { MIME_SLIDE } from "@/types/wiki";
+import type { FileResponse, MIME_DOC } from "@/types/wiki";
 
 export type SmartFileType = "document" | "presentation";
 

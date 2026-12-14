@@ -71,7 +71,9 @@ class _VisualTabContent(_VisualRecord):
 
 
 class _VisualTabProperties(_VisualRecord):
-    tab_id: str = Field(alias="tabId", min_length=1)
+    tab_id: str = Field(  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
+        alias="tabId", min_length=1
+    )
 
 
 class _VisualTab(_VisualRecord):

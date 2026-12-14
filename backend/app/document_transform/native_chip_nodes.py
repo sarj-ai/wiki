@@ -7,13 +7,19 @@ class NativeChipNode(BaseModel):
     # This is a read-only view. Unknown Google properties stay in the original
     # payload, which is compared in full after restoring the planned spans.
     model_config = ConfigDict(extra="ignore", strict=True, frozen=True)
-    document_id: str | None = Field(default=None, alias="documentId")
+    document_id: str | None = Field(  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
+        default=None, alias="documentId"
+    )
     revision_id: str | None = Field(default=None, alias="revisionId")
     title: str = ""
     start_index: int | None = Field(default=None, alias="startIndex")
     end_index: int | None = Field(default=None, alias="endIndex")
-    tab_id: str | None = Field(default=None, alias="tabId")
-    segment_id: str | None = Field(default=None, alias="segmentId")
+    tab_id: str | None = Field(  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
+        default=None, alias="tabId"
+    )
+    segment_id: str | None = Field(  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
+        default=None, alias="segmentId"
+    )
     date_id: str | None = Field(default=None, alias="dateId")
     body: dict[str, JsonValue] = Field(default_factory=dict)
     named_ranges: dict[str, JsonValue] | list[JsonValue] = Field(

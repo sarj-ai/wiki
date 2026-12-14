@@ -18,7 +18,7 @@ _RGB_SERIALIZATION_TOLERANCE = 0.000001
 
 @dataclass(frozen=True)
 class _StyleRange:
-    tab_id: str
+    tab_id: str  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
     start_index: int
     end_index: int
 

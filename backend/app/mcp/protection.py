@@ -22,7 +22,7 @@ MAX_VALUE_BYTES = 262_144
 _MAX_KEYS = 3
 
 
-class InvalidOAuthStateError(ValueError):
+class InvalidOAuthStateError(ValueError):  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
     def __init__(self) -> None:
         super().__init__("Invalid OAuth state")
 
@@ -41,7 +41,7 @@ class OAuthStateProtector:  # sarj-noqa: SARJ071 -- Consumers require this encry
     def __init__(self, keys: tuple[str, ...], *, lock_key: str) -> None:
         if not keys or len(keys) > _MAX_KEYS or len(set(keys)) != len(keys):
             msg = "OAuth encryption requires one to three unique keys"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
         self._fernets = tuple(
             Fernet(urlsafe_b64encode(_derive(key, b"encryption"))) for key in keys
         )

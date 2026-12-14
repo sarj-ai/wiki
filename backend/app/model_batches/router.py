@@ -22,7 +22,9 @@ class _StorageNotification(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
     event_type: Annotated[str, Field(alias="eventType")]
-    object_id: Annotated[str, Field(alias="objectId", min_length=1, max_length=1_024)]
+    object_id: Annotated[  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
+        str, Field(alias="objectId", min_length=1, max_length=1_024)
+    ]
 
 
 class _PushMessage(BaseModel):
