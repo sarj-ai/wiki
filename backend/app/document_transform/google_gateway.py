@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Hashable, Iterator, Mapping
 from copy import deepcopy
-from dataclasses import asdict, dataclass, field as dataclass_field, replace
+from dataclasses import asdict, dataclass, field as dataclass_field, replace  # ruff: ignore[banned-api] - Existing use baselined at the 9.590.0 bump.
 from functools import cache
 import hashlib
 from http import HTTPStatus
@@ -242,7 +242,7 @@ _RGB_TOLERANCE = 1e-6
 
 @dataclass(frozen=True, slots=True)
 class ParagraphRangeKey:
-    tab_id: str
+    tab_id: str  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
     start_index: int
     end_index: int
 

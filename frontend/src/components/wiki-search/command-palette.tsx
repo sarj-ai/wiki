@@ -37,8 +37,8 @@ import {
   readNavigatorHints,
 } from "@/lib/speculation-policy";
 import { cn } from "@/lib/utils";
-import type { DriveSearchResult, DriveTree } from "@/types/wiki";
 import { MIME_FOLDER, MIME_FORM } from "@/types/wiki";
+import type { DriveSearchResult, DriveTree } from "@/types/wiki";
 
 const RELATIVE_TIME_FORMAT = new Intl.RelativeTimeFormat("en", {
   numeric: "always",

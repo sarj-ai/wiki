@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { wikiKeys } from "@/lib/wiki-keys";
+import { MIME_DOC, MIME_FORM, MIME_SHORTCUT } from "@/types/wiki";
 import type {
   DocIcon,
   DriveNode,
@@ -13,7 +14,6 @@ import type {
   FolderIcon,
   SortOrder,
 } from "@/types/wiki";
-import { MIME_DOC, MIME_FORM, MIME_SHORTCUT } from "@/types/wiki";
 
 import { FileRow } from "./file-row";
 import { useDriveTreeIndex } from "./use-drive-tree-index";

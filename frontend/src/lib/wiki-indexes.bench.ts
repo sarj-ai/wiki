@@ -2,8 +2,8 @@ import { test } from "vitest";
 
 import { indexChildren } from "@/lib/wiki-indexes";
 import { buildChildrenIndex } from "@/lib/wiki-tree";
-import type { DriveNode } from "@/types/wiki";
 import { MIME_DOC } from "@/types/wiki";
+import type { DriveNode } from "@/types/wiki";
 
 const NODES: DriveNode[] = Array.from({ length: 10_000 }, (_, index) => ({
   id: `file-${index}`,

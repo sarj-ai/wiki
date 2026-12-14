@@ -13,8 +13,8 @@ import {
   EMPTY_SORT_ORDERS,
 } from "@/lib/wiki-indexes";
 import { wikiKeys } from "@/lib/wiki-keys";
-import type { DriveNode, DriveTree } from "@/types/wiki";
 import { MIME_DOC, MIME_FOLDER } from "@/types/wiki";
+import type { DriveNode, DriveTree } from "@/types/wiki";
 
 import { DriveSectionProvider, type DriveSectionValue } from "./drive-context";
 import { TreeNode } from "./tree-node";

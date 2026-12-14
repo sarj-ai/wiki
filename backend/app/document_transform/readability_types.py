@@ -153,7 +153,7 @@ class _ReadabilityRefinementWire(BaseModel):
         if self.stop_reason == "unrecorded":
             if self.accepted_improvements is not None:
                 msg = "Unrecorded refinement cannot claim a known improvement count"
-                raise ValueError(msg)
+                raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
             return LegacyReadabilityRefinement(
                 passes=self.passes,
                 model_invoked=self.model_invoked,
@@ -161,7 +161,7 @@ class _ReadabilityRefinementWire(BaseModel):
             )
         if self.accepted_improvements is None:
             msg = "Recorded refinement requires an improvement count"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
         match self.stop_reason:
             case "not_eligible":
                 refinement: RecordedReadabilityRefinement = IneligibleReadabilityRefinement()
@@ -195,10 +195,10 @@ class _ReadabilityRefinementWire(BaseModel):
                 assert_never(self.stop_reason)
         if self.planning_failure_code != refinement.planning_failure_code:
             msg = "Readability failure code contradicts its stop reason"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
         if self.model_invoked != bool(refinement.passes):
             msg = "Readability model invocation contradicts its attempted passes"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
         return refinement
 
 

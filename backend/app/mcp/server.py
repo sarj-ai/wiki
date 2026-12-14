@@ -131,7 +131,7 @@ def create_mcp_server(
         except McpAuthorizationError:
             message = "Wiki integration authorization required"
             raise ToolError(message) from None
-        except Exception:  # ruff: ignore[blind-except] - Public transport boundary must redact provider failures.
+        except Exception:  # ruff: ignore[catch-exception-or-base-exception] - Public transport boundary must redact provider failures.
             # Do not forward provider URLs, credentials, document text, or tracebacks.
             message = "Wiki request failed; review the operation in Wiki"
             raise ToolError(message) from None

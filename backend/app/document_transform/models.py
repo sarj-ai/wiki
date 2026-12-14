@@ -5,7 +5,7 @@ import asyncio
 from collections import Counter
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, replace  # ruff: ignore[banned-api] - Existing use baselined at the 9.590.0 bump.
 from datetime import timedelta
 import hashlib
 from http import HTTPStatus

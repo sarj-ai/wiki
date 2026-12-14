@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
 import { wikiKeys } from "@/lib/wiki-keys";
+import { MIME_DOC, MIME_FOLDER } from "@/types/wiki";
 import type {
   DocIcon,
   DriveNode,
@@ -10,7 +11,6 @@ import type {
   FolderIcon,
   SortOrder,
 } from "@/types/wiki";
-import { MIME_DOC, MIME_FOLDER } from "@/types/wiki";
 
 import { useDriveTreeIndex } from "./use-drive-tree-index";
 

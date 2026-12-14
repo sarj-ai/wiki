@@ -37,10 +37,10 @@ class RequestBodyLimitMiddleware:
     ) -> None:
         if max_bytes <= 0:
             msg = "max_bytes must be positive"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
         if path_limits and any(limit <= 0 for limit in path_limits.values()):
             msg = "path limits must be positive"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
         self._app = app
         self._max_bytes = max_bytes
         self._path_limits = dict(path_limits or {})

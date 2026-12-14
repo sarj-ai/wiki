@@ -2,8 +2,8 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { captureMutationSession } from "@/lib/mutation-session";
 import { wikiKeys } from "@/lib/wiki-keys";
-import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
 import { MIME_FOLDER, MIME_SHORTCUT } from "@/types/wiki";
+import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
 
 export interface CachedNodeMeta {
   mimeType: string;

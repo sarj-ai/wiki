@@ -6,8 +6,8 @@ import { ApiError } from "@/lib/api-error";
 import { BrowserUserContext } from "@/lib/browser-user-context";
 import { readRecentDocs } from "@/lib/last-doc";
 import { WIKI_READ_API } from "@/lib/wiki-read-api";
-import type { FileDetail } from "@/types/wiki";
 import { MIME_DOC, MIME_HTML } from "@/types/wiki";
+import type { FileDetail } from "@/types/wiki";
 
 import { useDocViewerStore } from "./doc-viewer-store";
 import { DocWarmup } from "./doc-warmup";

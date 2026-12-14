@@ -83,7 +83,7 @@ class _EditorialAttempt:
     def __post_init__(self) -> None:
         if self.previous.completed_passes >= MAX_EDITORIAL_PASSES:
             msg = "Editorial attempts cannot exceed the pass limit"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
 
 
 class _EditorialStop(StrEnum):
@@ -104,7 +104,7 @@ class _EditorialFinished:
     def __post_init__(self) -> None:
         if self.progress.completed_passes == 0:
             msg = "Editorial completion requires an accepted pass"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
 
 
 @dataclass(frozen=True, slots=True)

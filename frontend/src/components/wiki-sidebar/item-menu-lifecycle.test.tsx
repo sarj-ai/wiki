@@ -6,8 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import type { ActionResult } from "@/lib/action-result";
 import { retireMutationSession } from "@/lib/mutation-session";
 import { wikiKeys } from "@/lib/wiki-keys";
-import type { FileDetail } from "@/types/wiki";
 import { MIME_DOC } from "@/types/wiki";
+import type { FileDetail } from "@/types/wiki";
 
 import { ItemMenu } from "./item-menu";
 

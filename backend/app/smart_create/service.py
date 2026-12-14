@@ -822,7 +822,7 @@ def _validated_proposal(
     )
     if generated.template_file_id is not None and template is None:
         msg = "Gemini selected an unknown template"
-        raise ValueError(msg)
+        raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
     if template is not None and template.drive_id != folder.drive_id:
         msg = "Gemini selected a template from another workspace"
         raise ValueError(msg)

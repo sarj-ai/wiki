@@ -499,7 +499,7 @@ class PostgresTaskService(TaskService):
     async def _admit_document_transform(
         self,
         *,
-        owner_user_id: uuid.UUID,
+        owner_user_id: uuid.UUID,  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
         idempotency_key: IdempotencyKey,
         payload: DocumentTransformRequest,
         request_hash: str,
@@ -653,7 +653,7 @@ class PostgresTaskService(TaskService):
         self,
         *,
         active_row: Row[Task, str],
-        owner_user_id: uuid.UUID,
+        owner_user_id: uuid.UUID,  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
         idempotency_key: IdempotencyKey,
         request_hash: str,
         admit: Callable[[], Awaitable[None]] | None,
@@ -1210,7 +1210,7 @@ class PostgresTaskService(TaskService):
 
     async def _maybe_existing(
         self,
-        owner_user_id: uuid.UUID,
+        owner_user_id: uuid.UUID,  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
         kind: TaskKind,
         idempotency_key: IdempotencyKey,
     ) -> Task | None:
@@ -1230,7 +1230,7 @@ class PostgresTaskService(TaskService):
     async def _bind_replay_key(
         self,
         *,
-        owner_user_id: uuid.UUID,
+        owner_user_id: uuid.UUID,  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
         kind: TaskKind,
         idempotency_key: IdempotencyKey,
         task_id: TaskId,
@@ -1252,7 +1252,7 @@ class PostgresTaskService(TaskService):
     async def _maybe_retained_terminal_replay(
         self,
         *,
-        owner_user_id: uuid.UUID,
+        owner_user_id: uuid.UUID,  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
         kind: TaskKind,
         idempotency_key: IdempotencyKey,
         request_hash: str,

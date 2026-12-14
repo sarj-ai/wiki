@@ -40,7 +40,7 @@ class OwnedFooter:
     def __post_init__(self) -> None:
         if not self.footer_id:
             msg = "An owned footer requires its recorded provider identifier"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
 
 
 type FooterCheckpoint = FooterCreation | OwnedFooter

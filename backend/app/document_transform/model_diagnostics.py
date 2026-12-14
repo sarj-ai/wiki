@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass  # ruff: ignore[banned-api] - Existing use baselined at the 9.590.0 bump.
 from typing import Literal
 
 from google.auth import exceptions as auth_errors

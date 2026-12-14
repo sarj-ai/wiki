@@ -18,6 +18,7 @@ import {
   retireMutationSession,
 } from "@/lib/mutation-session";
 import { wikiKeys } from "@/lib/wiki-keys";
+import { MIME_DOC } from "@/types/wiki";
 import type {
   DriveNode,
   DriveSummary,
@@ -25,7 +26,6 @@ import type {
   FileDetail,
   FileResponse,
 } from "@/types/wiki";
-import { MIME_DOC } from "@/types/wiki";
 
 import { ItemMenu, type ItemMenuProps } from "./item-menu";
 import {

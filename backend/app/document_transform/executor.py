@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field as dataclass_field, replace
+from dataclasses import asdict, dataclass, field as dataclass_field, replace  # ruff: ignore[banned-api] - Existing use baselined at the 9.590.0 bump.
 import hashlib
 import json
 from types import MappingProxyType
@@ -2361,7 +2361,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
         original: DocumentIR,
         outcome: TransformOutcome,
         pagination: tuple[NativePaginationRule, ...],
-        visual_ids: tuple[str, ...],
+        visual_ids: tuple[str, ...],  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
         preserved_font_ids: tuple[str, ...],
         branded: bool,
     ) -> InPlaceCheckpoint:

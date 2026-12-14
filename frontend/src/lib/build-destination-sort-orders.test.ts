@@ -1,6 +1,6 @@
 import { buildDestinationSortOrders } from "@/lib/build-destination-sort-orders";
-import type { DriveNode, DriveTree, SortOrder } from "@/types/wiki";
 import { MIME_DOC, MIME_FOLDER, MIME_SHORTCUT } from "@/types/wiki";
+import type { DriveNode, DriveTree, SortOrder } from "@/types/wiki";
 
 const MOVED = node("moved", MIME_DOC);
 

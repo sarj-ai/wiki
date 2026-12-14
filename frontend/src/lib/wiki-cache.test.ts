@@ -9,8 +9,8 @@ import {
   optimisticMoveFile,
   removeFileFromCaches,
 } from "@/lib/wiki-cache";
-import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
 import { MIME_DOC, MIME_FOLDER, MIME_SHEET, MIME_SHORTCUT } from "@/types/wiki";
+import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
 
 import {
   activateMutationSession,

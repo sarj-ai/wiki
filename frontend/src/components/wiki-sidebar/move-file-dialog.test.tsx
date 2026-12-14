@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import type { ActionResult } from "@/lib/action-result";
 import { retireMutationSession } from "@/lib/mutation-session";
 import { wikiKeys } from "@/lib/wiki-keys";
-import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
 import { MIME_DOC, MIME_FOLDER } from "@/types/wiki";
+import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
 
 import { MoveFileDialog } from "./move-file-dialog";
 

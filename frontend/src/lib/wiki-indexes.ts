@@ -1,6 +1,6 @@
 import { buildChildrenIndex, isFolderLikeNode } from "@/lib/wiki-tree";
-import type { DocIcon, DriveNode, FolderIcon, SortOrder } from "@/types/wiki";
 import { MIME_DOC, MIME_HTML, MIME_SHORTCUT } from "@/types/wiki";
+import type { DocIcon, DriveNode, FolderIcon, SortOrder } from "@/types/wiki";
 
 export const EMPTY_NODES: readonly DriveNode[] = [];
 export const EMPTY_DOC_ICONS: readonly DocIcon[] = [];

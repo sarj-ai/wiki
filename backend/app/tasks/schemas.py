@@ -218,7 +218,7 @@ class TaskClaim(BaseModel):
 class ActiveSmartCreateTaskRecord(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    owner_user_id: uuid.UUID
+    owner_user_id: uuid.UUID  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
     task: Annotated[
         PendingTaskRead[Literal[TaskKind.FILE_SMART_CREATE]]
         | RunningTaskRead[Literal[TaskKind.FILE_SMART_CREATE]],
@@ -230,7 +230,7 @@ class ActiveSmartCreateTaskRecord(BaseModel):
 class SettledSmartCreateTaskRecord(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    owner_user_id: uuid.UUID
+    owner_user_id: uuid.UUID  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
     task: Annotated[
         SmartCreateSucceededTaskRead
         | FailedTaskRead[Literal[TaskKind.FILE_SMART_CREATE]]
@@ -259,7 +259,7 @@ class SmartCreateCheckpoint(BaseModel):
 class _DocumentTransformTaskProgress(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    owner_user_id: uuid.UUID
+    owner_user_id: uuid.UUID  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
     checkpoint: DocumentTransformCheckpoint | None = None
     checkpoint_generation: int = Field(default=0, ge=0)
 
@@ -286,7 +286,7 @@ class TerminalDocumentTransformTaskRecord(_DocumentTransformTaskProgress):
 class ReviewDocumentTransformTaskRecord(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    owner_user_id: uuid.UUID
+    owner_user_id: uuid.UUID  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
     task: NeedsReviewTaskRead[Literal[TaskKind.FILE_DOCUMENT_TRANSFORM]]
 
 

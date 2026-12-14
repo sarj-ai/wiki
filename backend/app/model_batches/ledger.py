@@ -43,7 +43,7 @@ class ModelBatchPendingError(Exception):
     def __init__(self, misses: tuple[MissedModelCall, ...]) -> None:
         if not misses:
             msg = "A pending model batch requires at least one request"
-            raise ValueError(msg)
+            raise ValueError(msg)  # sarj-noqa: SARJ542 -- Guard predates 9.590.0.
         super().__init__(f"{len(misses)} model request(s) await batch prediction")
         self.misses = misses
 

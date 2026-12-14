@@ -7,8 +7,8 @@ import {
   indexSortOrders,
   indexVisibleDocuments,
 } from "@/lib/wiki-indexes";
-import type { DocIcon, DriveNode, FolderIcon, SortOrder } from "@/types/wiki";
 import { MIME_DOC, MIME_FOLDER, MIME_HTML, MIME_SHORTCUT } from "@/types/wiki";
+import type { DocIcon, DriveNode, FolderIcon, SortOrder } from "@/types/wiki";
 
 describe("shared immutable sidebar indexes", () => {
   it("reuses an index across Drive sections until its query data changes", () => {

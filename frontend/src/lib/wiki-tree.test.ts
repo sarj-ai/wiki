@@ -7,8 +7,8 @@ import {
   compareNodeOrder,
   orderSiblingItems,
 } from "@/lib/wiki-tree";
-import type { DriveNode } from "@/types/wiki";
 import { MIME_DOC, MIME_FOLDER } from "@/types/wiki";
+import type { DriveNode } from "@/types/wiki";
 
 function folder(id: string, parentId?: string, name = id): DriveNode {
   return {

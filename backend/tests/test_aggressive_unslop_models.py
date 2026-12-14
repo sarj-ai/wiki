@@ -102,7 +102,7 @@ _SRE_REVIEW_PARAGRAPHS = (
 
 class _ReviewInputPair(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    block_id: str
+    block_id: str  # sarj-noqa: SARJ093 -- Raw id predates 9.590.0.
     expected_sha256: str
     replacement_sha256: str
     source_sentence: str
