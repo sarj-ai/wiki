@@ -346,6 +346,48 @@ async def test_title_only_header_is_replaced_by_the_sarj_brand(document: JsonObj
     assert verification.brand is BrandVerification.FULL
 
 
+def _with_body_size(document: JsonObject, named_size: int | None) -> JsonObject:
+    tab = _tab(document)
+    named = obj(obj(array(obj(tab["namedStyles"])["styles"])[0])["textStyle"])
+    named.pop("fontSize", None)
+    if named_size is not None:
+        named["fontSize"] = {"magnitude": named_size, "unit": "PT"}
+    paragraph = obj(obj(array(obj(tab["body"])["content"])[0])["paragraph"])
+    run = obj(obj(array(paragraph["elements"])[0])["textRun"])
+    run["textStyle"] = {
+        key: value for key, value in obj(run["textStyle"]).items() if key != "fontSize"
+    }
+    return document
+
+
+@pytest.mark.parametrize(
+    ("named_size", "expected"),
+    [
+        pytest.param(None, BrandVerification.FULL, id="docs-default-11pt"),
+        pytest.param(11, BrandVerification.FULL, id="named-11pt"),
+        pytest.param(10, BrandVerification.MISMATCH, id="named-10pt"),
+    ],
+)
+async def test_body_size_inherited_by_readback_is_checked_through_its_style_chain(
+    named_size: int | None, expected: BrandVerification
+) -> None:
+    document = _with_body_size(_title_only(f"{_TITLE}\n"), named_size)
+    inspection = await _inspect(document)
+    before = deepcopy(document)
+    _apply_header_requests(document, _brand_requests(document, inspection))
+
+    verification = await _gateway().verify_in_place(
+        document=document,
+        title=_TITLE,
+        expected=parse_google_document(before, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.brand is expected
+
+
 async def test_case_variant_title_only_header_matches_the_document_title() -> None:
     inspection = await _inspect(_title_only("Mobile APP PRD\n"), title="Mobile App PRD")
 
