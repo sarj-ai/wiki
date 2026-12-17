@@ -762,7 +762,6 @@ _BODY_LAYOUT: JsonObject = {
     "spaceAbove": {"magnitude": 0, "unit": "PT"},
     "spaceBelow": {"magnitude": 6, "unit": "PT"},
     "keepWithNext": False,
-    "namedStyleType": "NORMAL_TEXT",
 }
 
 
@@ -788,15 +787,31 @@ async def test_in_place_linked_prose_gets_the_body_layout() -> None:
     assert _body_paragraph_style_requests(requests) == [_BODY_LAYOUT]
 
 
+def _apply_paragraph_style_like_docs(paragraph: JsonObject, layout: JsonObject) -> None:
+    obj(paragraph["paragraphStyle"]).update(layout)
+    named_style_reapplied = "namedStyleType" in layout
+    for element in array(paragraph["elements"]):
+        style = obj(obj(obj(element)["textRun"])["textStyle"])
+        if named_style_reapplied and "link" in style:
+            style["foregroundColor"] = {
+                "color": {"rgbColor": {"red": 0.06666667, "green": 0.33333334, "blue": 0.8}}
+            }
+
+
 @pytest.mark.parametrize(
-    ("layout", "expected"),
+    ("layout", "accepted"),
     [
-        pytest.param(_BODY_LAYOUT, BrandVerification.FULL, id="layout-written"),
-        pytest.param({}, BrandVerification.MISMATCH, id="layout-missing"),
+        pytest.param(_BODY_LAYOUT, True, id="layout-written"),
+        pytest.param({}, False, id="layout-missing"),
+        pytest.param(
+            {**_BODY_LAYOUT, "namedStyleType": "NORMAL_TEXT"},
+            False,
+            id="named-style-rewrite-resets-link-color",
+        ),
     ],
 )
 async def test_linked_prose_must_read_back_the_body_layout(
-    *, layout: JsonObject, expected: BrandVerification
+    *, layout: JsonObject, accepted: bool
 ) -> None:
     source = _with_linked_paragraph(_title_only(f"{_TITLE}\n"))
     inspection = await _inspect(source)
@@ -804,7 +819,7 @@ async def test_linked_prose_must_read_back_the_body_layout(
     _apply_header_requests(output, _brand_requests(source, inspection))
     _apply_body_font_family_writes(output, await _linked_prose_mutations(copy_font_defended=False))
     paragraph = obj(obj(array(obj(_tab(output)["body"])["content"])[0])["paragraph"])
-    obj(paragraph["paragraphStyle"]).update(layout)
+    _apply_paragraph_style_like_docs(paragraph, layout)
 
     verification = await _gateway().verify_in_place(
         document=output,
@@ -815,9 +830,11 @@ async def test_linked_prose_must_read_back_the_body_layout(
         verify_brand=True,
     )
 
-    assert verification.content_preserved
-    assert verification.structure_preserved
-    assert verification.brand is expected
+    assert (
+        verification.content_preserved
+        and verification.structure_preserved
+        and verification.brand is BrandVerification.FULL
+    ) is accepted
 
 
 async def test_copy_defended_linked_prose_stays_font_only() -> None:
