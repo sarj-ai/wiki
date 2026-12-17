@@ -86,7 +86,7 @@ def test_unstyled_uppercase_label_is_not_promoted_or_bolded() -> None:
     assert not parse_google_document(raw, title="Report").blocks[0].is_authored_lead_in
 
 
-def test_short_bold_prose_uses_body_style_and_justification_without_becoming_heading() -> None:
+def test_short_bold_title_keeps_bold_with_body_style_without_becoming_heading() -> None:
     raw = _document([_run("REVIEW CHECKS\n", bold=True)])
     parsed = parse_google_document(raw, title="Report")
     requests = build_copy_mutations(
@@ -101,11 +101,29 @@ def test_short_bold_prose_uses_body_style_and_justification_without_becoming_hea
     assert paragraph_style["namedStyleType"] == "NORMAL_TEXT"
     assert paragraph_style["keepWithNext"] is False
     assert paragraph_style["alignment"] == "JUSTIFIED"
-    assert text_style["bold"] is False
+    assert text_style["bold"] is True
     assert (
         text_style["foregroundColor"]
         == _font_requests(_document([_run("Ordinary prose.\n")]))[0]["textStyle"]["foregroundColor"]
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "bold"),
+    [
+        ("Candidate", True),
+        ("What this means for us", True),
+        ("Experience rating phrases (draft):", True),
+        ("Done!", False),
+        ("Keep the context, then decide", True),
+        ("One two three four five six seven", False),
+        ("Ends with a comma,", False),
+    ],
+)
+def test_only_short_bold_titles_and_colon_lead_ins_keep_whole_paragraph_bold(
+    text: str, *, bold: bool
+) -> None:
+    assert _font_requests(_document([_run(f"{text}\n", bold=True)]))[0]["textStyle"]["bold"] is bold
 
 
 def test_mixed_authored_emphasis_stays_run_scoped() -> None:

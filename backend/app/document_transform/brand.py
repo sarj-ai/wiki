@@ -49,6 +49,7 @@ CURRENT_HEADER_TOKENS = _current_header_tokens()
 MAX_DOCS_MUTATION_REQUESTS = 2_500
 MAX_DOCS_MUTATION_BYTES = 5 * 1024 * 1024
 _MIN_NATIVE_STYLE_SPLIT_CODEPOINTS = 2
+_MAX_SHORT_TITLE_WORDS = 6
 type DocsRequest = dict[str, Any]
 
 
@@ -833,7 +834,18 @@ def paragraph_font_size(block: TextBlock, profile: SarjBrandProfile) -> int:
 def paragraph_bold(block: TextBlock) -> bool:
     if block.kind is BlockKind.HEADING:
         return block.native_named_style != "SUBTITLE"
-    return block.is_authored_lead_in and block.text.endswith(":")
+    return block.is_authored_lead_in and (
+        block.text.endswith(":") or is_short_bold_title(block.text)
+    )
+
+
+def is_short_bold_title(text: str) -> bool:
+    return (
+        0 < len(text.split()) <= _MAX_SHORT_TITLE_WORDS
+        and text == text.strip()
+        and not any(character in text for character in "\n\r\v\f\u2028\u2029")
+        and not text.endswith((".", "!", "?", ";", ",", "\u2026"))
+    )
 
 
 def authored_label_end(block: TextBlock) -> int | None:
