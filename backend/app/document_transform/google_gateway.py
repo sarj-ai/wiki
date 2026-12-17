@@ -2019,7 +2019,9 @@ def _verify_in_place_brand(
         not preserved_layout
         and verify_brand_application(
             document,
-            _typography_verification_ir(parsed, expected),
+            _typography_verification_ir(
+                parsed, expected, native_font_proof_binds_linked_prose=True
+            ),
             expected_header_title=_trusted_header_identity_title(document, header_identity),
             header_separator=_owned_header_separator(header_identity),
             preserved_native_list_text_style_ids=preserved_native_list_text_style_ids,
@@ -2033,7 +2035,9 @@ def _verify_in_place_brand(
             not verify_brand
             or verify_brand_application(
                 document,
-                _typography_verification_ir(parsed, expected),
+                _typography_verification_ir(
+                    parsed, expected, native_font_proof_binds_linked_prose=True
+                ),
                 expected_header_title=_trusted_header_identity_title(document, header_identity),
                 header_separator=_owned_header_separator(header_identity),
                 preserved_furniture_tabs=frozenset(binding.tab_id for binding in custom_furniture),
@@ -3962,7 +3966,9 @@ def _native_list_block_ids(document: DocumentIR) -> frozenset[str]:
     return frozenset(block.id for block in document.blocks if block.native_bullet_json is not None)
 
 
-def _typography_verification_ir(actual: DocumentIR, expected: DocumentIR) -> DocumentIR:
+def _typography_verification_ir(
+    actual: DocumentIR, expected: DocumentIR, *, native_font_proof_binds_linked_prose: bool = False
+) -> DocumentIR:
     expected = replace(expected, blocks=tuple(block for block in expected.blocks if block.text))
     if len(actual.blocks) != len(expected.blocks):
         return replace(
@@ -3978,7 +3984,7 @@ def _typography_verification_ir(actual: DocumentIR, expected: DocumentIR) -> Doc
             or observed.source_range is None
         ):
             proven_linked_prose_is_font_only = (
-                expected.copy_font_defended
+                (expected.copy_font_defended or native_font_proof_binds_linked_prose)
                 and planned.protected_suffix is not None
                 and planned.source_style_text_sha256 == planned.sha256
             )
