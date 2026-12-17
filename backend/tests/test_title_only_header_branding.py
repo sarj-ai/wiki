@@ -1,4 +1,5 @@
 from copy import deepcopy
+from dataclasses import replace
 from typing import NamedTuple, override
 import uuid
 
@@ -691,3 +692,135 @@ async def test_leading_bold_label_must_read_back_exactly_as_planned(
 
     assert verification.content_preserved
     assert verification.brand is expected
+
+
+_LINKED_PROSE = "Full notes are in the "
+_LINK_TEXT = "Market research"
+_LINK_SUFFIX = " doc.\n"
+
+
+def _linked_run(text: str, start: int, style: JsonObject) -> JsonObject:
+    return {
+        "startIndex": start,
+        "endIndex": start + len(text),
+        "textRun": {"content": text, "textStyle": style},
+    }
+
+
+def _with_linked_paragraph(document: JsonObject) -> JsonObject:
+    link_start = 1 + len(_LINKED_PROSE)
+    suffix_start = link_start + len(_LINK_TEXT)
+    link_style: JsonObject = {
+        "link": {"url": "https://docs.google.com/document/d/market-research/edit"},
+        "underline": True,
+        "foregroundColor": {"color": {"rgbColor": {"blue": 0.93333334}}},
+    }
+    obj(_tab(document)["body"])["content"] = [
+        {
+            "startIndex": 1,
+            "endIndex": suffix_start + len(_LINK_SUFFIX),
+            "paragraph": {
+                "paragraphStyle": {"namedStyleType": "NORMAL_TEXT", "direction": "LEFT_TO_RIGHT"},
+                "elements": [
+                    _linked_run(_LINKED_PROSE, 1, {}),
+                    _linked_run(_LINK_TEXT, link_start, link_style),
+                    _linked_run(_LINK_SUFFIX, suffix_start, {}),
+                ],
+            },
+        }
+    ]
+    return document
+
+
+def _body_paragraph_style_requests(requests: list[JsonValue]) -> list[JsonObject]:
+    styles: list[JsonObject] = []
+    for raw in requests:
+        update = obj(raw).get("updateParagraphStyle")
+        if isinstance(update, dict) and _segment_id(raw) is None:
+            styles.append(obj(update["paragraphStyle"]))
+    return styles
+
+
+def _apply_body_font_family_writes(document: JsonObject, requests: list[JsonValue]) -> None:
+    paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
+    for raw in requests:
+        update = obj(raw).get("updateTextStyle")
+        if not isinstance(update, dict) or _segment_id(raw) is not None:
+            continue
+        family = obj(obj(update["textStyle"])["weightedFontFamily"])["fontFamily"]
+        target = obj(update["range"])
+        for element in array(paragraph["elements"]):
+            part = obj(element)
+            if part["startIndex"] == target["startIndex"]:
+                style = obj(obj(part["textRun"])["textStyle"])
+                style["weightedFontFamily"] = {"fontFamily": family, "weight": 400}
+
+
+_BODY_LAYOUT: JsonObject = {
+    "alignment": "JUSTIFIED",
+    "lineSpacing": 115,
+    "spaceAbove": {"magnitude": 0, "unit": "PT"},
+    "spaceBelow": {"magnitude": 6, "unit": "PT"},
+    "keepWithNext": False,
+    "namedStyleType": "NORMAL_TEXT",
+}
+
+
+async def _linked_prose_mutations(*, copy_font_defended: bool) -> list[JsonValue]:
+    source = _with_linked_paragraph(_title_only(f"{_TITLE}\n"))
+    parsed = parse_google_document(source, title=_TITLE)
+    assert parsed.blocks[0].protected_suffix is not None
+    inspection = await _inspect(source)
+    return [
+        *build_copy_mutations(
+            replace(parsed, copy_font_defended=copy_font_defended),
+            replace(parsed, copy_font_defended=copy_font_defended),
+            profile=SarjBrandProfile(),
+            headers=inspection.headers,
+            logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+        )
+    ]
+
+
+async def test_in_place_linked_prose_gets_the_body_layout() -> None:
+    requests = await _linked_prose_mutations(copy_font_defended=False)
+
+    assert _body_paragraph_style_requests(requests) == [_BODY_LAYOUT]
+
+
+@pytest.mark.parametrize(
+    ("layout", "expected"),
+    [
+        pytest.param(_BODY_LAYOUT, BrandVerification.FULL, id="layout-written"),
+        pytest.param({}, BrandVerification.MISMATCH, id="layout-missing"),
+    ],
+)
+async def test_linked_prose_must_read_back_the_body_layout(
+    *, layout: JsonObject, expected: BrandVerification
+) -> None:
+    source = _with_linked_paragraph(_title_only(f"{_TITLE}\n"))
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    _apply_body_font_family_writes(output, await _linked_prose_mutations(copy_font_defended=False))
+    paragraph = obj(obj(array(obj(_tab(output)["body"])["content"])[0])["paragraph"])
+    obj(paragraph["paragraphStyle"]).update(layout)
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.structure_preserved
+    assert verification.brand is expected
+
+
+async def test_copy_defended_linked_prose_stays_font_only() -> None:
+    requests = await _linked_prose_mutations(copy_font_defended=True)
+
+    assert _body_paragraph_style_requests(requests) == []
