@@ -595,7 +595,7 @@ def _block_text_style_requests(
     ranges = [range_value]
     if preserve_native_style and block.id in split_native_ids:
         ranges = _native_text_style_ranges(block, range_value)
-    return [
+    requests: list[DocsRequest] = [
         {
             "updateTextStyle": {
                 "range": text_range,
@@ -605,6 +605,25 @@ def _block_text_style_requests(
         }
         for text_range in ranges
     ]
+    label_end = authored_label_end(block)
+    if (
+        label_end is not None
+        and not preserve_native_style
+        and range_value["endIndex"] - range_value["startIndex"] == utf16_length(block.text)
+    ):
+        requests.append(
+            {
+                "updateTextStyle": {
+                    "range": {
+                        **range_value,
+                        "endIndex": range_value["startIndex"] + label_end,
+                    },
+                    "textStyle": {"bold": True},
+                    "fields": "bold",
+                }
+            }
+        )
+    return requests
 
 
 def _native_text_style_ranges(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
@@ -789,6 +808,16 @@ def paragraph_bold(block: TextBlock) -> bool:
     if block.kind is BlockKind.HEADING:
         return block.native_named_style != "SUBTITLE"
     return block.is_authored_lead_in and block.text.endswith(":")
+
+
+def authored_label_end(block: TextBlock) -> int | None:
+    if (
+        block.kind is not BlockKind.PARAGRAPH
+        or paragraph_bold(block)
+        or block.source_style_text_sha256 != block.sha256
+    ):
+        return None
+    return block.authored_label_end
 
 
 def paragraph_color(block: TextBlock, profile: SarjBrandProfile) -> str:

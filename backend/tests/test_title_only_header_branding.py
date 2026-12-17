@@ -637,3 +637,57 @@ async def test_in_place_format_still_preserves_custom_header(*, outage: bool) ->
     assert run.after.custom_furniture
     assert not run.repeat.changed
     assert run.gateway.writes == 1
+
+
+def _branded_body_run(text: str, start: int, *, bold: bool) -> JsonObject:
+    style: JsonObject = {
+        "weightedFontFamily": {"fontFamily": "Nunito"},
+        "fontSize": {"magnitude": 11, "unit": "PT"},
+        "foregroundColor": _rgb(_INK),
+    }
+    if bold:
+        style["bold"] = True
+    return {
+        "startIndex": start,
+        "endIndex": start + len(text),
+        "textRun": {"content": text, "textStyle": style},
+    }
+
+
+def _with_label(document: JsonObject, *, bold: bool) -> JsonObject:
+    paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
+    paragraph["elements"] = [
+        _branded_body_run("Why:", 1, bold=bold),
+        _branded_body_run(" fine\n", 5, bold=False),
+    ]
+    return document
+
+
+@pytest.mark.parametrize(
+    ("source_bold", "output_bold", "expected"),
+    [
+        pytest.param(True, True, BrandVerification.FULL, id="label-kept"),
+        pytest.param(True, False, BrandVerification.MISMATCH, id="label-flattened"),
+        pytest.param(False, True, BrandVerification.MISMATCH, id="unplanned-bold"),
+    ],
+)
+async def test_leading_bold_label_must_read_back_exactly_as_planned(
+    source_bold: bool, output_bold: bool, expected: BrandVerification
+) -> None:
+    source = _with_label(_title_only(f"{_TITLE}\n"), bold=source_bold)
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    output = _with_label(output, bold=output_bold)
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected

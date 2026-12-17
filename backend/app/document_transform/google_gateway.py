@@ -33,6 +33,7 @@ from pydantic import JsonValue, ValidationError
 from app.document_transform.brand import (
     DocsRequest,
     SarjBrandProfile,
+    authored_label_end,
     paragraph_alignment,
     paragraph_bold,
     paragraph_color,
@@ -3964,7 +3965,10 @@ def _native_list_block_ids(document: DocumentIR) -> frozenset[str]:
 def _typography_verification_ir(actual: DocumentIR, expected: DocumentIR) -> DocumentIR:
     expected = replace(expected, blocks=tuple(block for block in expected.blocks if block.text))
     if len(actual.blocks) != len(expected.blocks):
-        return actual
+        return replace(
+            actual,
+            blocks=tuple(replace(block, authored_label_end=None) for block in actual.blocks),
+        )
     blocks = []
     for observed, planned in zip(actual.blocks, expected.blocks, strict=True):
         if (
@@ -3973,19 +3977,18 @@ def _typography_verification_ir(actual: DocumentIR, expected: DocumentIR) -> Doc
             or planned.source_range is None
             or observed.source_range is None
         ):
+            proven_linked_prose_is_font_only = (
+                expected.copy_font_defended
+                and planned.protected_suffix is not None
+                and planned.source_style_text_sha256 == planned.sha256
+            )
             blocks.append(
                 replace(
                     observed,
                     id=planned.id,
-                    # Unchanged linked prose has an exact copy font and layout proof.
-                    # Its editable prefix does not authorize a full paragraph restyle.
-                    editable=observed.editable
-                    and not (
-                        expected.copy_font_defended
-                        and planned.protected_suffix is not None
-                        and planned.source_style_text_sha256 == planned.sha256
-                    ),
+                    editable=observed.editable and not proven_linked_prose_is_font_only,
                     authored_emphasis=planned.authored_emphasis,
+                    authored_label_end=authored_label_end(planned),
                     pagination_keep_with_next=planned.pagination_keep_with_next,
                     suppress_space_above=planned.suppress_space_above,
                     suppress_space_below=planned.suppress_space_below,
@@ -3994,7 +3997,7 @@ def _typography_verification_ir(actual: DocumentIR, expected: DocumentIR) -> Doc
                     preserved_font_family=planned.preserved_font_family,
                 )
                 if observed.sha256 == planned.sha256
-                else observed
+                else replace(observed, authored_label_end=None)
             )
             continue
         delta = observed.source_range.start_index - planned.source_range.start_index
@@ -4864,6 +4867,10 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
         )
     expected_size = _brand_font_size(block)
     expected_color = paragraph_color(block, SarjBrandProfile())
+    label_end = authored_label_end(block)
+    labelled = set[int]() if label_end is None else _label_runs(elements, block, label_end)
+    if labelled is None:
+        return False
     runs: list[dict[str, JsonValue]] = []
     for part in elements:
         if not isinstance(part, dict):
@@ -4875,8 +4882,34 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
         if isinstance(content, str) and content.strip():
             runs.append(run)
     return bool(runs) and all(
-        _text_run_has_brand(run, expected_size, expected_color, block) for run in runs
+        _text_run_has_brand(
+            run,
+            expected_size,
+            expected_color,
+            block,
+            label=id(run) in labelled,
+        )
+        for run in runs
     )
+
+
+def _label_runs(elements: list[JsonValue], block: TextBlock, label_end: int) -> set[int] | None:
+    source = block.source_range
+    if source is None:
+        return None
+    labelled: set[int] = set()
+    for part in elements:
+        if not isinstance(part, dict) or not isinstance(run := part.get("textRun"), dict):
+            continue
+        start, end = part.get("startIndex"), part.get("endIndex")
+        if type(start) is not int or type(end) is not int:
+            return None
+        relative_start, relative_end = start - source.start_index, end - source.start_index
+        if relative_start < label_end < relative_end:
+            return None
+        if relative_end <= label_end:
+            labelled.add(id(run))
+    return labelled
 
 
 def _text_run_has_brand(
@@ -4884,6 +4917,8 @@ def _text_run_has_brand(
     expected_size: int,
     expected_color: str,
     block: TextBlock,
+    *,
+    label: bool = False,
 ) -> bool:
     style = text_run.get("textStyle")
     if not isinstance(style, dict):
@@ -4903,7 +4938,7 @@ def _text_run_has_brand(
                 if key != "bold"
             )
         )
-        and style.get("bold", False) is paragraph_bold(block)
+        and style.get("bold", False) is (label or paragraph_bold(block))
     )
 
 
