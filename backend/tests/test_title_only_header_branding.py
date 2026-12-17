@@ -756,7 +756,7 @@ def _apply_body_font_family_writes(document: JsonObject, requests: list[JsonValu
                 style["weightedFontFamily"] = {"fontFamily": family, "weight": 400}
 
 
-_BODY_LAYOUT: JsonObject = {
+_IMPORTED_BODY_LAYOUT: JsonObject = {
     "alignment": "JUSTIFIED",
     "lineSpacing": 115,
     "spaceAbove": {"magnitude": 0, "unit": "PT"},
@@ -781,10 +781,11 @@ async def _linked_prose_mutations(*, copy_font_defended: bool) -> list[JsonValue
     ]
 
 
-async def test_in_place_linked_prose_gets_the_body_layout() -> None:
-    requests = await _linked_prose_mutations(copy_font_defended=False)
+@pytest.mark.parametrize("copy_font_defended", [False, True], ids=["in-place", "copy"])
+async def test_linked_prose_gets_only_the_brand_font(*, copy_font_defended: bool) -> None:
+    requests = await _linked_prose_mutations(copy_font_defended=copy_font_defended)
 
-    assert _body_paragraph_style_requests(requests) == [_BODY_LAYOUT]
+    assert _body_paragraph_style_requests(requests) == []
 
 
 def _apply_paragraph_style_like_docs(paragraph: JsonObject, layout: JsonObject) -> None:
@@ -799,25 +800,27 @@ def _apply_paragraph_style_like_docs(paragraph: JsonObject, layout: JsonObject) 
 
 
 @pytest.mark.parametrize(
-    ("layout", "accepted"),
+    ("font_written", "layout", "accepted"),
     [
-        pytest.param(_BODY_LAYOUT, True, id="layout-written"),
-        pytest.param({}, False, id="layout-missing"),
+        pytest.param(True, {}, True, id="font-only"),
+        pytest.param(False, {}, False, id="font-missing"),
         pytest.param(
-            {**_BODY_LAYOUT, "namedStyleType": "NORMAL_TEXT"},
+            True,
+            {**_IMPORTED_BODY_LAYOUT, "namedStyleType": "NORMAL_TEXT"},
             False,
             id="named-style-rewrite-resets-link-color",
         ),
     ],
 )
-async def test_linked_prose_must_read_back_the_body_layout(
-    *, layout: JsonObject, accepted: bool
+async def test_in_place_linked_prose_is_verified_as_font_only(
+    *, font_written: bool, layout: JsonObject, accepted: bool
 ) -> None:
     source = _with_linked_paragraph(_title_only(f"{_TITLE}\n"))
     inspection = await _inspect(source)
     output = deepcopy(source)
     _apply_header_requests(output, _brand_requests(source, inspection))
-    _apply_body_font_family_writes(output, await _linked_prose_mutations(copy_font_defended=False))
+    requests = await _linked_prose_mutations(copy_font_defended=False)
+    _apply_body_font_family_writes(output, requests[: len(requests) * font_written])
     paragraph = obj(obj(array(obj(_tab(output)["body"])["content"])[0])["paragraph"])
     _apply_paragraph_style_like_docs(paragraph, layout)
 
@@ -835,9 +838,3 @@ async def test_linked_prose_must_read_back_the_body_layout(
         and verification.structure_preserved
         and verification.brand is BrandVerification.FULL
     ) is accepted
-
-
-async def test_copy_defended_linked_prose_stays_font_only() -> None:
-    requests = await _linked_prose_mutations(copy_font_defended=True)
-
-    assert _body_paragraph_style_requests(requests) == []
