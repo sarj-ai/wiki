@@ -439,16 +439,11 @@ def _style_requests(
             or block.preserved_visual_authority
         ):
             continue
-        if block.requires_font_only_format:
-            if branded:
-                requests.extend(_font_only_requests(block, profile))
-            continue
         range_value = {
             "startIndex": source_range.start_index,
             "endIndex": source_range.end_index,
             "tabId": source_range.tab_id,
         }
-        requests.extend(_bullet_requests(block, range_value))
         preserve_native_style = (
             block.kind in {BlockKind.LIST_ITEM, BlockKind.CHECKLIST}
             and block.native_bullet_json is not None
@@ -462,6 +457,13 @@ def _style_requests(
             branded=branded,
             preserve_native_style=preserve_native_style,
         )
+        if block.requires_font_only_format:
+            if branded:
+                requests.extend(
+                    _branded_font_only_requests(document, block, paragraph_request, profile)
+                )
+            continue
+        requests.extend(_bullet_requests(block, range_value))
         if block.preserved_paragraph_style_sha256 is None:
             requests.append(paragraph_request)
         # Named styles can affect inherited text appearance. Apply the explicit
@@ -652,6 +654,22 @@ def font_only_pagination_style(block: TextBlock) -> dict[str, bool]:
     ):
         return {}
     return {"keepWithNext": block.pagination_keep_with_next, "keepLinesTogether": True}
+
+
+def _branded_font_only_requests(
+    document: DocumentIR,
+    block: TextBlock,
+    paragraph_request: DocsRequest,
+    profile: SarjBrandProfile,
+) -> list[DocsRequest]:
+    editable_prose_keeps_brand_layout = (
+        not document.copy_font_defended
+        and block.editable
+        and block.preserved_paragraph_style_sha256 is None
+        and not font_only_pagination_style(block)
+    )
+    layout = [paragraph_request] if editable_prose_keeps_brand_layout else []
+    return [*layout, *_font_only_requests(block, profile)]
 
 
 def _font_only_requests(block: TextBlock, profile: SarjBrandProfile) -> list[DocsRequest]:
