@@ -75,8 +75,10 @@ from app.document_transform.custom_furniture import (
     CapturedTerminalNewline,
     CustomFurnitureBinding,
     CustomHeaderTitleTarget,
+    TitleOnlyHeader,
     furniture_bindings_known,
     furniture_context_values,
+    title_only_header_text_end,
 )
 from app.document_transform.docx_renderer import markdown_import_manifest
 from app.document_transform.errors import (
@@ -254,6 +256,7 @@ class _InPlaceHeaderState:
     custom_furniture: tuple[CustomFurnitureBinding, ...]
     custom_header_title_targets: tuple[CustomHeaderTitleTarget, ...]
     custom_header_titles_present: tuple[CustomHeaderTitleTarget, ...]
+    title_only_headers: tuple[TitleOnlyHeader, ...]
     missing: tuple[DocsTabId, ...]
     unknown: tuple[DocsTabId, ...]
 
@@ -269,6 +272,7 @@ class _InPlaceHeaderStateBuilder:
     custom_header_titles_present: list[CustomHeaderTitleTarget] = dataclass_field(
         default_factory=list
     )
+    title_only_headers: list[TitleOnlyHeader] = dataclass_field(default_factory=list)
     missing: list[DocsTabId] = dataclass_field(default_factory=list)
     unknown: list[DocsTabId] = dataclass_field(default_factory=list)
 
@@ -299,6 +303,7 @@ class _InPlaceHeaderStateBuilder:
             custom_furniture=tuple(self.custom_furniture),
             custom_header_title_targets=tuple(self.custom_header_title_targets),
             custom_header_titles_present=tuple(self.custom_header_titles_present),
+            title_only_headers=tuple(self.title_only_headers),
             missing=tuple(self.missing),
             unknown=tuple(self.unknown),
         )
@@ -1238,6 +1243,7 @@ class GoogleDocumentGateway(DocumentGateway):
             custom_furniture=(header_state.custom_furniture),
             custom_header_title_targets=(header_state.custom_header_title_targets),
             custom_header_titles_present=(header_state.custom_header_titles_present),
+            title_only_headers=(header_state.title_only_headers),
             output=(
                 DocumentOutput(
                     file_id=FileId(_required_string(document, "documentId")),
@@ -2411,6 +2417,14 @@ def _classify_in_place_tab(
     ):
         state.preserved_headers.append(TabHeader(tab_id=tab_id, header_id=DocsSegmentId(header_id)))
         return
+    if (
+        title_only := _title_only_header(
+            document_tab, tab_id, DocsSegmentId(header_id), header_title
+        )
+    ) is not None:
+        state.headers.append(TabHeader(tab_id=tab_id, header_id=DocsSegmentId(header_id)))
+        state.title_only_headers.append(title_only)
+        return
     _record_projected_custom_furniture(
         state,
         projected_document=projected_document,
@@ -2419,6 +2433,38 @@ def _classify_in_place_tab(
         raw_tab_id=raw_tab_id,
         header_ids=(header_id,),
     )
+
+
+def _title_only_header(
+    document_tab: dict[str, JsonValue],
+    tab_id: DocsTabId,
+    header_id: DocsSegmentId,
+    header_title: str,
+) -> TitleOnlyHeader | None:
+    header_tokens = CURRENT_BRAND_MANIFEST.document.header
+    if header_tokens is None or document_tab.get("footers"):
+        return None
+    style = document_tab.get("documentStyle")
+    if not isinstance(style, dict) or any(
+        field in style
+        for field in (
+            "firstPageHeaderId",
+            "evenPageHeaderId",
+            "defaultFooterId",
+            "firstPageFooterId",
+            "evenPageFooterId",
+        )
+    ):
+        return None
+    headers = document_tab.get("headers")
+    end_index = title_only_header_text_end(
+        headers.get(str(header_id)) if isinstance(headers, dict) else None,
+        header_title,
+        max_title_chars=header_tokens.max_title_chars,
+    )
+    if end_index is None:
+        return None
+    return TitleOnlyHeader(tab_id=tab_id, header_id=header_id, terminal_newline_index=end_index)
 
 
 def _record_projected_custom_furniture(
