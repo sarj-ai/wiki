@@ -2474,7 +2474,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             ]
         )
         try:
-            candidate = plan_table_fonts(snapshot.google_document, _list_font_starts(original))
+            candidate = plan_table_fonts(snapshot.google_document, list_font_anchors(original))
         except KeyError, IndexError, TypeError, ValueError, AttributeError, SourceTooLargeError:
             return preserved
         if not candidate.tables and not candidate.lists:
@@ -3995,15 +3995,14 @@ def _in_place_preservation_findings(
     )
 
 
-def _list_font_starts(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
+def list_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
     return frozenset(
         (block.source_range.tab_id, block.source_range.start_index)
         for block in document.blocks
         if block.source_range is not None
         and block.source_range.segment_id is None
         and block.native_bullet_json is not None
-        and block.editable
-        and not block.requires_font_only_format
+        and (block.editable or bool(block.font_style_ranges))
         and not block.preserved_font_family
         and not block.preserved_visual_authority
         and block.preserved_paragraph_style_sha256 is None
