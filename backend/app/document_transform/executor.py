@@ -116,7 +116,10 @@ from app.document_transform.native_paragraph_layout import (
     paragraph_layout_requests_safe,
     verify_paragraph_layout,
 )
-from app.document_transform.native_preservation import preserved_native_findings
+from app.document_transform.native_preservation import (
+    exactly_preserved_plain_blocks,
+    preserved_native_findings,
+)
 from app.document_transform.native_table_font import (
     TableFontPlan,
     plan_table_fonts,
@@ -2295,7 +2298,12 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             if request.mode is not TransformMode.UNSLOP
             else ()
         )
-        preserved_font_ids = tuple(dict.fromkeys((*preserved_font_ids, *visual_ids)))
+        exact_ids = (
+            exactly_preserved_plain_blocks(original, snapshot.google_document)
+            if request.mode is not TransformMode.UNSLOP
+            else ()
+        )
+        preserved_font_ids = tuple(dict.fromkeys((*preserved_font_ids, *visual_ids, *exact_ids)))
         original = apply_native_font_preservation(original, preserved_font_ids)
         outcome = replace(
             outcome, document=apply_native_font_preservation(outcome.document, preserved_font_ids)

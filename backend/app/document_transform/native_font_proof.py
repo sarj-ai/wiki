@@ -397,7 +397,9 @@ def _needs_font_proof(
 ) -> bool:
     if block.source_range is None:
         return False
-    if selected_visual or (not block.editable and block.font_style_ranges):
+    if selected_visual or (
+        not block.editable and (block.font_style_ranges or block.preserved_font_family)
+    ):
         return True
     if block.protected_suffix is None or transformed is None or target_font_family is None:
         return False
