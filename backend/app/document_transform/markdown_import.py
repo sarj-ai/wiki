@@ -1778,7 +1778,7 @@ def _paragraph_spacing_matches(
     if block.kind == "title":
         expected_below *= 2
     elif block.kind == "heading":
-        expected_above = tokens.paragraph_space_below_pt * (2 if block.level in {1, 2} else 1)
+        expected_above = tokens.paragraph_space_below_pt * 2
     elif block.kind in {"list", "check"}:
         expected_below = tokens.list_space_below_pt or 0
         expected_line = tokens.list_line_spacing_percent or 100

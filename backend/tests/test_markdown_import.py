@@ -944,3 +944,39 @@ def test_google_gateway_uses_markdown_manifest_for_post_import_readback(
 
     assert verification.content_preserved is True
     assert verification.structure_preserved is True
+
+
+def _heading(text: str, level: int, size: int, space_above: int) -> dict[str, JsonValue]:
+    tokens = CURRENT_BRAND_MANIFEST.document
+    return _paragraph(
+        [
+            (
+                text + "\n",
+                _brand_run_style(size=size, color=CURRENT_BRAND_MANIFEST.colors.primary, bold=True),
+            )
+        ],
+        style={
+            "namedStyleType": f"HEADING_{level}",
+            "alignment": "START",
+            "spaceAbove": {"magnitude": space_above, "unit": "PT"},
+            "spaceBelow": {"magnitude": tokens.paragraph_space_below_pt, "unit": "PT"},
+            "lineSpacing": tokens.line_spacing_percent,
+            "keepWithNext": True,
+        },
+    )
+
+
+@pytest.mark.parametrize(("space_above", "verified"), [(12, True), (6, False)])
+def test_subheading_needs_more_space_above_than_below(space_above: int, verified: bool) -> None:
+    manifest = markdown_import_manifest(
+        "# Import\n\n## Plan\n\n### Details\n\nBody", title="Import", branded=True
+    )
+    document = _branded_document()
+    tokens = CURRENT_BRAND_MANIFEST.document
+    document["tabs"][0]["documentTab"]["body"]["content"][0:1] = [
+        _heading("Import", 1, tokens.h1_size_pt, 12),
+        _heading("Plan", 2, tokens.h2_size_pt, 12),
+        _heading("Details", 3, tokens.h3_size_pt, space_above),
+    ]
+
+    assert (verify_markdown_import(document, manifest).brand is BrandVerification.FULL) is verified

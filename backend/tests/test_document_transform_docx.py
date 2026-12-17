@@ -239,7 +239,7 @@ def test_sarj_paragraph_styles_follow_manifest(rendered: bytes) -> None:
         spacing = style.find(f"./{W}pPr/{W}spacing")
         assert spacing is not None
         above = (
-            document_tokens.paragraph_space_below_pt * (1 if style_id == "Heading3" else 2)
+            document_tokens.paragraph_space_below_pt * 2
             if style_id.startswith("Heading")
             else document_tokens.paragraph_space_above_pt
         )
