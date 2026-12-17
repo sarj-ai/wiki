@@ -7,7 +7,7 @@ from app.document_transform.brand import (
     with_list_closers,
 )
 from app.document_transform.ir import DocumentIR, parse_google_document, utf16_length
-from app.document_transform.readability_json import integer, obj
+from app.document_transform.readability_json import array, integer, obj
 
 
 type Json = dict[str, JsonValue]
@@ -85,3 +85,35 @@ def test_list_item_before_a_heading_keeps_the_compact_list_spacing() -> None:
     document = _parsed("HEADING_2")
     assert not any(block.closes_list for block in with_list_closers(document).blocks)
     assert _space_below(document)[:3] == [2, 2, 2]
+
+
+def _code_then(following_style: str) -> DocumentIR:
+    code = _paragraph(
+        1, "uv run deploy --canary 10", {"namedStyleType": "NORMAL_TEXT"}, bullet=False
+    )
+    for element in array(obj(code["paragraph"])["elements"]):
+        obj(obj(element)["textRun"])["textStyle"] = {
+            "weightedFontFamily": {"fontFamily": "Courier New"}
+        }
+    after = _paragraph(
+        integer(code["endIndex"]),
+        "The canary sends a tenth of calls first.",
+        {"namedStyleType": following_style},
+        bullet=False,
+    )
+    document = _document("NORMAL_TEXT")
+    obj(obj(array(document["tabs"])[0])["documentTab"])["body"] = {"content": [code, after]}
+    return parse_google_document(document, title="Runbook")
+
+
+def test_body_text_after_an_unstyled_code_paragraph_gets_body_spacing_above() -> None:
+    document = _code_then("NORMAL_TEXT")
+    assert [block.editable for block in document.blocks] == [False, True]
+    marked = with_list_closers(document)
+    assert [block.follows_unstyled_paragraph for block in marked.blocks] == [False, True]
+    assert paragraph_spacing(marked.blocks[1], SarjBrandProfile()).above == 6
+
+
+def test_heading_after_an_unstyled_code_paragraph_keeps_heading_spacing() -> None:
+    document = _code_then("HEADING_2")
+    assert not any(block.follows_unstyled_paragraph for block in with_list_closers(document).blocks)

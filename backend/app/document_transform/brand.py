@@ -737,8 +737,13 @@ def paragraph_spacing(block: TextBlock, profile: SarjBrandProfile) -> ParagraphS
     below = (
         max(spacing.below, profile.paragraph_space_below_pt) if block.closes_list else spacing.below
     )
+    above = (
+        max(spacing.above, profile.paragraph_space_below_pt)
+        if block.follows_unstyled_paragraph
+        else spacing.above
+    )
     return ParagraphSpacing(
-        0 if block.suppress_space_above else spacing.above,
+        0 if block.suppress_space_above else above,
         0 if block.suppress_space_below else below,
     )
 
@@ -747,14 +752,36 @@ def with_list_closers(document: DocumentIR) -> DocumentIR:
     blocks = list(document.blocks)
     for index, (block, following) in enumerate(pairwise(document.blocks)):
         if _closes_list_before_prose(block, following):
-            blocks[index] = replace(block, closes_list=True)
+            blocks[index] = replace(blocks[index], closes_list=True)
+        if _unstyled_before_styled_prose(block, following):
+            blocks[index + 1] = replace(following, follows_unstyled_paragraph=True)
     return replace(document, blocks=tuple(blocks))
 
 
-def _closes_list_before_prose(block: TextBlock, following: TextBlock) -> bool:
+def _unstyled_before_styled_prose(block: TextBlock, following: TextBlock) -> bool:
     return (
-        block.kind in LISTED_BLOCK_KINDS
-        and following.kind is BlockKind.PARAGRAPH
+        block.kind not in {BlockKind.HEADING, BlockKind.BLANK, BlockKind.TABLE}
+        and block.requires_font_only_format
+        and not _keeps_source_layout(following)
+        and _adjacent_body_paragraph(block, following)
+    )
+
+
+def _keeps_source_layout(block: TextBlock) -> bool:
+    return (
+        block.requires_font_only_format
+        or block.preserved_visual_authority
+        or block.preserved_paragraph_style_sha256 is not None
+    )
+
+
+def _closes_list_before_prose(block: TextBlock, following: TextBlock) -> bool:
+    return block.kind in LISTED_BLOCK_KINDS and _adjacent_body_paragraph(block, following)
+
+
+def _adjacent_body_paragraph(block: TextBlock, following: TextBlock) -> bool:
+    return (
+        following.kind is BlockKind.PARAGRAPH
         and block.source_range is not None
         and following.source_range is not None
         and block.source_range.tab_id == following.source_range.tab_id
