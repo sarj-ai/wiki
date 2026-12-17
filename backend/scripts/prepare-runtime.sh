@@ -3,6 +3,7 @@
 set -eu
 
 apk upgrade --no-cache
+apk info --verbose sqlite-libs
 if [ "${1-}" = qa ]; then
   apk add --no-cache poppler-utils=25.12.0-r1
 fi
