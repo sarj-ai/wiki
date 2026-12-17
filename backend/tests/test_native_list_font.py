@@ -6,9 +6,15 @@ from pydantic import JsonValue
 import pytest
 
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
+from app.document_transform.executor import list_font_anchors
 from app.document_transform.gateway import NativeDocumentSnapshot
 from app.document_transform.google_gateway import GoogleDocumentGateway
 from app.document_transform.ir import parse_google_document
+from app.document_transform.native_font_proof import (
+    NativeFontVerificationPolicy,
+    capture_native_font_proof,
+    verify_native_font_proof,
+)
 from app.document_transform.native_table_font import (
     TableFontPlan,
     plan_table_fonts,
@@ -29,6 +35,11 @@ TAB = DocsTabId("tab-a")
 NUNITO: Json = {"fontFamily": "Nunito", "weight": 400}
 ARIAL: Json = {"fontFamily": "Arial", "weight": 400}
 MONO: Json = {"fontFamily": "Roboto Mono", "weight": 400}
+LINK: Json = {
+    "link": {"url": "https://example.com/faq"},
+    "underline": True,
+    "foregroundColor": {"color": {"rgbColor": {"blue": 0.93333334}}},
+}
 
 type Run = tuple[str, Json]
 
@@ -290,27 +301,35 @@ def test_terminator_written_by_docs_with_the_last_run_still_verifies() -> None:
     assert table_font_proof_matches(styled.document, styled.plan, applied=True)
 
 
-async def test_public_gateway_verifies_list_font_only_with_the_plan() -> None:
-    source = _document(
-        [("Staff login for the interviewer.", {})],
-        [("Decline this:", {"bold": True}), (" a pop-up with a reason.", {})],
-    )
-    gateway = GoogleDocumentGateway(
-        user=bulk_user(),
-        files=GoogleFilesService(user=bulk_user(), drive=BulkDrive()),
-        logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
-    )
-    styled = _styled(source)
-    snapshot = NativeDocumentSnapshot(
-        title="Decision",
+def _snapshot(source: Json, title: str) -> NativeDocumentSnapshot:
+    return NativeDocumentSnapshot(
+        title=title,
         parent_folder_id=FileId("folder"),
         modified_time="now",
         revision_id=DocsRevisionId("revision-1"),
         google_document=source,
         access=NativeSourceAccess(owned_by_me=True, can_edit=True, location=PersonalDrive()),
     )
+
+
+def _decision_source() -> Json:
+    return _document(
+        [("Staff login for the interviewer.", {})],
+        [("Decline this:", {"bold": True}), (" a pop-up with a reason.", {})],
+    )
+
+
+@pytest.mark.parametrize("linked", [False, True])
+async def test_public_gateway_verifies_list_font_only_with_the_plan(*, linked: bool) -> None:
+    gateway = GoogleDocumentGateway(
+        user=bulk_user(),
+        files=GoogleFilesService(user=bulk_user(), drive=BulkDrive()),
+        logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+    )
+    source = _market_source() if linked else _decision_source()
+    styled = _market_styled() if linked else _styled(source)
     inspection = await gateway.inspect_in_place(
-        snapshot=snapshot, title="Decision", table_font_plan=styled.plan
+        snapshot=_snapshot(source, "Decision"), title="Decision", table_font_plan=styled.plan
     )
     expected = parse_google_document(source, title="Decision")
     unproven = await gateway.verify_in_place(
@@ -333,3 +352,64 @@ async def test_public_gateway_verifies_list_font_only_with_the_plan() -> None:
     )
     assert verification.content_preserved
     assert verification.structure_preserved
+
+
+def _market_source() -> Json:
+    return _document(
+        [("Staff login for the interviewer.", {})],
+        [
+            ("Candidate side:", {"bold": True}),
+            (" ", {}),
+            ("picks a time by email", LINK),
+            (", can reschedule later.", {}),
+        ],
+        [("The data law calls for ", {}), ("explicit consent", LINK), (". Keep a person.", {})],
+        [("Price: ", {"bold": True}), ("a listing", {"italic": True}), (" shows 89.", {})],
+    )
+
+
+def _market_styled() -> _Styled:
+    source = _market_source()
+    plan = plan_table_fonts(source, list_font_anchors(parse_google_document(source, title="M")))
+    return _Styled(plan, _apply(source, table_font_requests(plan)))
+
+
+def test_linked_and_mixed_emphasis_list_items_take_the_brand_font() -> None:
+    styled = _market_styled()
+    assert len(styled.plan.lists) == 4
+    _, mixed, linked, italic = _items(styled.document)
+    assert _visible(mixed) == [
+        ("Candidate side:", {"bold": True, "weightedFontFamily": NUNITO}),
+        (" ", {"weightedFontFamily": NUNITO}),
+        ("picks a time by email", {**LINK, "weightedFontFamily": NUNITO}),
+        (", can reschedule later.", {"weightedFontFamily": NUNITO}),
+    ]
+    assert _visible(linked)[1] == ("explicit consent", {**LINK, "weightedFontFamily": NUNITO})
+    assert _visible(italic)[1] == ("a listing", {"italic": True, "weightedFontFamily": NUNITO})
+    assert all(
+        obj(item["paragraph"])["bullet"] == {"listId": "kix.list.1", "textStyle": {}}
+        for item in _items(styled.document)
+    )
+    assert table_font_proof_matches(styled.document, styled.plan, applied=True)
+
+
+def test_native_font_proof_binds_linked_list_items_after_the_brand_font() -> None:
+    source = _market_source()
+    expected = parse_google_document(source, title="M")
+    proofs = capture_native_font_proof(
+        source, expected, transformed=expected, target_font_family="Nunito"
+    )
+    policy = NativeFontVerificationPolicy(require_target_family=True)
+    actual = _market_styled().document
+    tampered = deepcopy(actual)
+    run_style(paragraph_parts(_items(tampered)[2])[1])["foregroundColor"] = {
+        "color": {"rgbColor": {"blue": 0.8}}
+    }
+    assert len(proofs) == 2
+    assert verify_native_font_proof(actual, proofs, diagnostic_stage="content", font_policy=policy)
+    assert not verify_native_font_proof(
+        source, proofs, diagnostic_stage="content", font_policy=policy
+    )
+    assert not verify_native_font_proof(
+        tampered, proofs, diagnostic_stage="content", font_policy=policy
+    )
