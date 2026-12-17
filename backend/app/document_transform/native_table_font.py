@@ -1,6 +1,7 @@
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
+from itertools import pairwise
 import json
 from typing import Literal, NamedTuple
 import unicodedata
@@ -120,12 +121,24 @@ class TableStyleTarget(BaseModel):
     header_rows: NonNegativeInt = Field(strict=True)
 
 
+class ListFontTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tab_id: DocsTabId
+    body_ordinal: NonNegativeInt = Field(strict=True)
+    start: NonNegativeInt = Field(strict=True)
+    end: PositiveInt = Field(strict=True)
+    weight: int = Field(ge=100, le=900, multiple_of=100, strict=True)
+    runs: tuple[TableRunRange, ...] = Field(min_length=1, max_length=_MAX_RUNS)
+
+
 class TableFontPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     version: Literal[2] = 2
     tables: tuple[TableStyleTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
     targets: tuple[TableFontTarget, ...] = Field(max_length=_MAX_TARGETS)
+    lists: tuple[ListFontTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
     inventory_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     parents_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     skipped_paragraphs: NonNegativeInt = Field(le=100_000, strict=True)
@@ -152,7 +165,9 @@ class _Segment(NamedTuple):
     terminator: bool
 
 
-def plan_table_fonts(document: _Json) -> TableFontPlan:
+def plan_table_fonts(
+    document: _Json, list_starts: frozenset[tuple[DocsTabId, int]] = frozenset()
+) -> TableFontPlan:
     tables: list[TableStyleTarget] = []
     targets: list[TableFontTarget] = []
     skipped = 0
@@ -171,10 +186,14 @@ def plan_table_fonts(document: _Json) -> TableFontPlan:
             targets.extend(planned.targets)
             skipped += count - sum(1 for target in planned.targets if target.font)
     proof_tables, proof_targets = tuple(tables), tuple(targets)
+    proof_lists = _list_targets(document, list_starts)
+    projected = _project(document, proof_tables, proof_targets, applied=False)
+    _project_lists(projected, proof_lists, applied=False)
     return TableFontPlan(
         tables=proof_tables,
         targets=proof_targets,
-        inventory_sha256=_inventory(_project(document, proof_tables, proof_targets, applied=False)),
+        lists=proof_lists,
+        inventory_sha256=_inventory(projected, proof_lists),
         parents_sha256=_parents(document),
         skipped_paragraphs=skipped,
     )
@@ -185,10 +204,12 @@ def project_table_fonts(
 ) -> _Json | None:
     try:
         result = _project(document, plan.tables, plan.targets, applied=applied)
+        _project_lists(result, plan.lists, applied=applied)
         parents = _parents(document)
+        inventory = _inventory(result, plan.lists)
     except _PROOF_ERRORS:
         return None
-    if parents != plan.parents_sha256 or _inventory(result) != plan.inventory_sha256:
+    if parents != plan.parents_sha256 or inventory != plan.inventory_sha256:
         return None
     return result
 
@@ -217,7 +238,24 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
             )
     for target in plan.targets:
         requests.extend(_run_request(target, run) for run in target.runs)
+    for item in plan.lists:
+        requests.extend(_list_run_request(item, run) for run in item.runs)
     return requests
+
+
+def _list_run_request(target: ListFontTarget, run: TableRunRange) -> _Json:
+    text_style: _Json = {
+        "weightedFontFamily": {"fontFamily": TABLE_FONT_FAMILY, "weight": target.weight}
+    }
+    if run.bold is not None:
+        text_style["bold"] = run.bold
+    return {
+        "updateTextStyle": {
+            "range": {"tabId": target.tab_id, "startIndex": run.start, "endIndex": run.end},
+            "textStyle": text_style,
+            "fields": ",".join(text_style),
+        }
+    }
 
 
 def table_font_proof_matches(document: _Json | None, plan: TableFontPlan, *, applied: bool) -> bool:
@@ -392,13 +430,15 @@ def _target(
     )
 
 
-def _styleable_segments(element: _Json) -> list[_Segment] | None:
+def _styleable_segments(
+    element: _Json, paragraph_keys: frozenset[str] = frozenset({"elements", "paragraphStyle"})
+) -> list[_Segment] | None:
     try:
         paragraph = obj(element["paragraph"])
-        if set(element) - {"startIndex", "endIndex", "paragraph"} or set(paragraph) - {
-            "elements",
-            "paragraphStyle",
-        }:
+        if (
+            set(element) - {"startIndex", "endIndex", "paragraph"}
+            or set(paragraph) - paragraph_keys
+        ):
             return None
         segments = _segments(element)
     except _PLAN_ERRORS:
@@ -823,10 +863,167 @@ def _at(tabs: dict[DocsTabId, _Json], target: TableFontTarget) -> _Json:
     return obj(array(obj(cells[target.cell])["content"])[target.paragraph])
 
 
-def _inventory(document: _Json) -> str:
+def _inventory(document: _Json, lists: tuple[ListFontTarget, ...] = ()) -> str:
     tables: list[JsonValue] = []
-    for tab_id, tab in _tabs(document).items():
+    tabs = _tabs(document)
+    for tab_id, tab in tabs.items():
         for ordinal, element in enumerate(array(obj(tab.get("body", {})).get("content", []))):
             if "table" in obj(element):
                 tables.append([tab_id, ordinal, element])
-    return _sha(tables)
+    if not lists:
+        return _sha(tables)
+    paragraphs: list[JsonValue] = []
+    for target in lists:
+        paragraph = obj(_list_element(tabs, target)["paragraph"])
+        paragraphs.append(
+            [target.tab_id, target.body_ordinal, paragraph["bullet"], paragraph["elements"]]
+        )
+    return _sha({"tables": tables, "lists": paragraphs})
+
+
+_LIST_PARAGRAPH_KEYS = frozenset({"elements", "paragraphStyle", "bullet"})
+
+
+def _list_targets(
+    document: _Json, list_starts: frozenset[tuple[DocsTabId, int]]
+) -> tuple[ListFontTarget, ...]:
+    if not list_starts:
+        return ()
+    targets: list[ListFontTarget] = []
+    for tab_id, tab in _tabs(document).items():
+        content = array(obj(tab.get("body", {})).get("content", []))
+        for ordinal, value in enumerate(content):
+            if (tab_id, obj(value).get("startIndex")) not in list_starts:
+                continue
+            try:
+                target = _plan_list(document, tab_id, content, ordinal)
+            except _PLAN_ERRORS:
+                target = None
+            if target is not None:
+                targets.append(target)
+    return tuple(targets)
+
+
+def _plan_list(
+    document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
+) -> ListFontTarget | None:
+    element = obj(content[ordinal])
+    paragraph = obj(element["paragraph"])
+    if not isinstance(paragraph.get("bullet"), dict) or not _table_position_known(content, ordinal):
+        return None
+    if (segments := _styleable_segments(element, _LIST_PARAGRAPH_KEYS)) is None:
+        return None
+    visible = [segment for segment in segments if not segment.terminator]
+    weight = _uniform_weight(document, tab_id, obj(paragraph.get("paragraphStyle", {})), segments)
+    if weight is None or _non_latin("".join(segment.content for segment in visible)):
+        return None
+    wanted: _Json = {"fontFamily": TABLE_FONT_FAMILY, "weight": weight}
+    if all(
+        segment.style.get("weightedFontFamily") == wanted
+        for segment in visible
+        if not _code_style(segment.style)
+    ):
+        return None
+    start, end = integer(element["startIndex"]), integer(element["endIndex"]) - 1
+    runs = _split_whole_paragraph_run(
+        _run_ranges(segments, font=True, header=False), visible, start=start, end=end
+    )
+    if not runs:
+        return None
+    return ListFontTarget(
+        tab_id=tab_id, body_ordinal=ordinal, start=start, end=end, weight=weight, runs=runs
+    )
+
+
+def _split_whole_paragraph_run(
+    runs: tuple[TableRunRange, ...], visible: list[_Segment], *, start: int, end: int
+) -> tuple[TableRunRange, ...]:
+    whole_paragraph = len(runs) == 1 and (runs[0].start, runs[0].end) == (start, end)
+    if not whole_paragraph:
+        return runs
+    text = "".join(segment.content for segment in visible)
+    middle = start + utf16_length(text[: len(text) // 2])
+    if not start < middle < end:
+        return ()
+    (run,) = runs
+    return (run.model_copy(update={"end": middle}), run.model_copy(update={"start": middle}))
+
+
+def _list_element(tabs: dict[DocsTabId, _Json], target: ListFontTarget) -> _Json:
+    return obj(array(obj(tabs[target.tab_id]["body"])["content"])[target.body_ordinal])
+
+
+def _project_lists(document: _Json, lists: tuple[ListFontTarget, ...], *, applied: bool) -> None:
+    tabs = _tabs(document)
+    if len({(target.tab_id, target.body_ordinal) for target in lists}) != len(lists):
+        raise ValueError
+    for target in lists:
+        element = _list_element(tabs, target)
+        paragraph = obj(element["paragraph"])
+        if (
+            element.get("startIndex") != target.start
+            or element.get("endIndex") != target.end + 1
+            or not isinstance(paragraph.get("bullet"), dict)
+        ):
+            raise ValueError
+        paragraph["elements"] = _canonical_list_runs(element, target, applied=applied)
+
+
+def _canonical_list_runs(
+    element: _Json, target: ListFontTarget, *, applied: bool
+) -> list[JsonValue]:
+    merged: list[_Segment] = []
+    for segment in _segments(element):
+        style = deepcopy(segment.style)
+        if segment.terminator:
+            _project_list_terminator(style, target)
+        else:
+            _project_list_segment(style, segment, target, check=applied)
+        if merged and merged[-1].style == style:
+            previous = merged[-1]
+            merged[-1] = previous._replace(
+                end=segment.end, content=previous.content + segment.content
+            )
+        else:
+            merged.append(segment._replace(style=style))
+    return [
+        {
+            "startIndex": item.start,
+            "endIndex": item.end,
+            "textRun": {"content": item.content, "textStyle": item.style},
+        }
+        for item in merged
+    ]
+
+
+def _project_list_segment(
+    style: _Json, segment: _Segment, target: ListFontTarget, *, check: bool
+) -> None:
+    covering = [run for run in target.runs if run.start < segment.end and segment.start < run.end]
+    if not covering:
+        return
+    contiguous = all(left.end == right.start for left, right in pairwise(covering))
+    if (
+        not contiguous
+        or covering[0].start > segment.start
+        or covering[-1].end < segment.end
+        or len({run.bold for run in covering}) != 1
+    ):
+        raise ValueError
+    bold = covering[0].bold
+    if check and (
+        style.get("weightedFontFamily")
+        != {"fontFamily": TABLE_FONT_FAMILY, "weight": target.weight}
+        or (bold is not None and style.get("bold") is not bold)
+    ):
+        raise ValueError
+    style.pop("weightedFontFamily", None)
+
+
+def _project_list_terminator(style: _Json, target: ListFontTarget) -> None:
+    last = target.runs[-1]
+    if last.end != target.end:
+        return
+    style.pop("weightedFontFamily", None)
+    if last.bold is not None:
+        style.pop("bold", None)

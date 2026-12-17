@@ -190,7 +190,7 @@ from app.document_transform.unslop import (
 )
 from app.document_transform.verification import BrandVerification
 from app.document_transform.versions import DOCUMENT_PIPELINE_VERSION
-from app.identifiers import DocsRevisionId, DocsSegmentId, FileId, ModelId, TaskId
+from app.identifiers import DocsRevisionId, DocsSegmentId, DocsTabId, FileId, ModelId, TaskId
 
 
 class _TableFontScope(NamedTuple):
@@ -203,7 +203,9 @@ class _TableFontScope(NamedTuple):
 PIPELINE_VERSION = DOCUMENT_PIPELINE_VERSION
 REQUEST_BUILDER_VERSION = "google-docs-requests-v30"
 _MAX_TABLE_STYLE_REQUESTS = 2000
-IN_PLACE_REQUEST_BUILDER_VERSION = f"{REQUEST_BUILDER_VERSION}-header-title-v2-table-style-v1"
+IN_PLACE_REQUEST_BUILDER_VERSION = (
+    f"{REQUEST_BUILDER_VERSION}-header-title-v2-table-style-v1-list-font-v1"
+)
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
 _OUTPUT_SUFFIX = MappingProxyType(
@@ -2472,10 +2474,10 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             ]
         )
         try:
-            candidate = plan_table_fonts(snapshot.google_document)
+            candidate = plan_table_fonts(snapshot.google_document, _list_font_starts(original))
         except KeyError, IndexError, TypeError, ValueError, AttributeError, SourceTooLargeError:
             return preserved
-        if not candidate.tables:
+        if not candidate.tables and not candidate.lists:
             return preserved if candidate.skipped_paragraphs else empty
         if _body_edit_moves_table_indexes(original, transformed):
             return preserved
@@ -2489,7 +2491,13 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             )
         except SourceTooLargeError, InPlaceNeedsReviewError:
             return preserved
-        detail = "Tables were restyled with Sarj typography, borders, padding and header shading; wording, links and column widths were preserved."
+        detail = (
+            "Tables were restyled with Sarj typography, borders, padding and header shading; wording, links and column widths were preserved."
+            if candidate.tables
+            else "List items were set in the Sarj font; wording, emphasis, links and bullets were preserved."
+        )
+        if candidate.tables and candidate.lists:
+            detail += " List items were set in the Sarj font."
         if candidate.skipped_paragraphs:
             detail += " Code, non-Latin script and rich table content kept their original fonts."
         return _TableFontScope(
@@ -3984,6 +3992,21 @@ def _in_place_preservation_findings(
             and inspection.brand is not BrandVerification.FULL
             else []
         )
+    )
+
+
+def _list_font_starts(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
+    return frozenset(
+        (block.source_range.tab_id, block.source_range.start_index)
+        for block in document.blocks
+        if block.source_range is not None
+        and block.source_range.segment_id is None
+        and block.native_bullet_json is not None
+        and block.editable
+        and not block.requires_font_only_format
+        and not block.preserved_font_family
+        and not block.preserved_visual_authority
+        and block.preserved_paragraph_style_sha256 is None
     )
 
 
