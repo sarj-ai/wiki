@@ -1,4 +1,5 @@
 from copy import deepcopy
+from dataclasses import dataclass
 from typing import Any, Literal
 
 import pytest
@@ -9,9 +10,25 @@ from app.document_transform.native_table_font import (
     TableFontPlan,
     plan_table_fonts,
     project_table_fonts,
+    table_font_proof_matches,
     table_font_requests,
 )
+from app.document_transform.readability_json import array, obj
 from app.document_transform.verification import BrandVerification
+from tests.native_table_style_support import (
+    Json,
+    apply_table_requests,
+    cell_paragraph,
+    cell_style,
+    html_import_table_document,
+    paragraph_parts,
+    paragraph_text,
+    run_style,
+    table,
+    table_cell,
+    table_rows,
+    text_run,
+)
 from tests.test_document_transform import _branded_google_document
 from tests.test_document_transform_repeat import _inspection_snapshot
 
@@ -82,208 +99,358 @@ def _paragraph(document: dict[str, Any]) -> dict[str, Any]:
     ][0]["content"][0]
 
 
-def _formatted(document: dict[str, Any]) -> dict[str, Any]:
-    result = deepcopy(document)
-    paragraph = _paragraph(result)
-    run = paragraph["paragraph"]["elements"][0]
-    terminator = deepcopy(run)
-    run["endIndex"] -= 1
-    run["textRun"]["content"] = run["textRun"]["content"].removesuffix("\n")
-    run["textRun"]["textStyle"]["weightedFontFamily"]["fontFamily"] = "Nunito"
-    terminator["startIndex"] = run["endIndex"]
-    terminator["textRun"]["content"] = "\n"
-    paragraph["paragraph"]["elements"].append(terminator)
-    return result
+_NUNITO_400: Json = {"fontFamily": "Nunito", "weight": 400}
+_TINT_FOREGROUND = {"red": 0x4D / 255, "green": 0x3D / 255, "blue": 0x80 / 255}
+_TABLE_SIZE: Json = {"magnitude": 10, "unit": "PT"}
+
+
+def imported_document(
+    rows: tuple[tuple[str, ...], ...] = (("Name", "Value"), ("Alpha", "Beta")),
+    *,
+    header_rows: int = 1,
+    text_style: Json | None = None,
+) -> Json:
+    return html_import_table_document(
+        _branded_google_document(), rows, header_rows=header_rows, text_style=text_style
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Styled:
+    plan: TableFontPlan
+    document: Json
+
+
+def _styled(source: Json) -> _Styled:
+    plan = plan_table_fonts(source)
+    return _Styled(plan, apply_table_requests(source, table_font_requests(plan)))
+
+
+def _visible_styles(document: Json, row: int, cell: int) -> list[Json]:
+    return [
+        run_style(part)
+        for part in paragraph_parts(cell_paragraph(document, row, cell))
+        if text_run(part)["content"] != "\n"
+    ]
+
+
+def _rgb(style: Json, key: str) -> Json:
+    return obj(obj(obj(style[key])["color"])["rgbColor"])
 
 
 @pytest.mark.parametrize("text", ["Alpha", "A", "😀A", "e\u0301x", "👩‍💻A"])
-def test_table_family_only_projection_and_request_utf16_bounds(text: str) -> None:
-    source = _document(text)
-    plan = plan_table_fonts(source)
-    assert len(plan.targets) == 1
+def test_imported_table_is_restyled_within_utf16_bounds(text: str) -> None:
+    source = imported_document((("Name", "Value"), (text, "Beta")))
+    styled = _styled(source)
+    plan, actual = styled.plan, styled.document
+    assert len(plan.tables) == 1
+    assert plan.tables[0].header_rows == 1
+    assert len(plan.targets) == 4
+    assert plan.skipped_paragraphs == 0
     assert TableFontPlan.model_validate(plan.model_dump(mode="json")) == plan
     assert text not in plan.model_dump_json()
-    assert "https://example.test/private" not in plan.model_dump_json()
-    requests = table_font_requests(plan)
-    assert requests[0]["updateTextStyle"]["range"]["startIndex"] == 103
-    assert (
-        requests[-1]["updateTextStyle"]["range"]["endIndex"] == _paragraph(source)["endIndex"] - 1
+    body = next(target for target in plan.targets if (target.row, target.cell) == (1, 0))
+    assert [(run.start, run.end) for run in body.runs] == [(body.start, body.end)]
+    assert body.weight == 400
+    assert not body.header
+    assert _visible_styles(actual, 1, 0) == [
+        {"weightedFontFamily": _NUNITO_400, "fontSize": _TABLE_SIZE}
+    ]
+    for style in _visible_styles(actual, 0, 1):
+        assert style["bold"] is True
+        assert style["weightedFontFamily"] == _NUNITO_400
+        assert _rgb(style, "foregroundColor") == pytest.approx(_TINT_FOREGROUND)
+    header_cell, body_cell = cell_style(actual, 0, 0), cell_style(actual, 1, 0)
+    assert _rgb(header_cell, "backgroundColor")["red"] == pytest.approx(0xEE / 255)
+    assert body_cell["backgroundColor"] == {}
+    for style in (header_cell, body_cell):
+        assert style["paddingLeft"] == {"magnitude": 6, "unit": "PT"}
+        assert obj(style["borderTop"])["width"] == {"magnitude": 0.5, "unit": "PT"}
+    unwritten_terminator = text_run(paragraph_parts(cell_paragraph(actual, 1, 0))[-1])
+    assert unwritten_terminator == {"content": "\n", "textStyle": {}}
+    projected_source = project_table_fonts(source, plan)
+    assert projected_source is not None
+    assert project_table_fonts(actual, plan, applied=True) == projected_source
+    assert table_font_proof_matches(actual, plan, applied=False)
+    assert not table_font_proof_matches(source, plan, applied=True)
+    assert not plan_table_fonts(actual).tables
+
+
+def test_explicit_weight_and_authored_emphasis_are_preserved() -> None:
+    source = imported_document(
+        text_style={"weightedFontFamily": {"fontFamily": "Arial", "weight": 300}, "bold": True}
     )
-    for request in requests:
-        assert request["updateTextStyle"]["fields"] == "weightedFontFamily.fontFamily"
-    actual = _formatted(source)
-    assert project_table_fonts(actual, plan, applied=True) == project_table_fonts(source, plan)
-    assert not table_font_requests(plan_table_fonts(actual))
+    styled = _styled(source)
+    plan, actual = styled.plan, styled.document
+    body = next(target for target in plan.targets if (target.row, target.cell) == (1, 1))
+    assert body.weight == 300
+    (style,) = _visible_styles(actual, 1, 1)
+    assert style["bold"] is True
+    assert style["weightedFontFamily"] == {"fontFamily": "Nunito", "weight": 300}
+    assert table_font_proof_matches(actual, plan, applied=True)
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        "bold",
-        "link",
-        "size",
-        "weight",
-        "unknown",
-        "text",
-        "index",
-        "terminator",
-        "merge",
-        "parent",
-        "missing",
-        "duplicate",
-    ],
+def test_code_runs_keep_their_family_inside_restyled_paragraphs() -> None:
+    source = imported_document((("Name", "Value"), ("Run x", "Beta")), header_rows=0)
+    element = cell_paragraph(source, 1, 0)
+    start = int(str(element["startIndex"]))
+    obj(element["paragraph"])["elements"] = [
+        {
+            "startIndex": start,
+            "endIndex": start + 4,
+            "textRun": {"content": "Run ", "textStyle": {}},
+        },
+        {
+            "startIndex": start + 4,
+            "endIndex": start + 6,
+            "textRun": {
+                "content": "x\n",
+                "textStyle": {"weightedFontFamily": {"fontFamily": "Roboto Mono", "weight": 400}},
+            },
+        },
+    ]
+    styled = _styled(source)
+    plan, actual = styled.plan, styled.document
+    target = next(target for target in plan.targets if (target.row, target.cell) == (1, 0))
+    assert [(run.start, run.end, run.font) for run in target.runs] == [(start, start + 4, True)]
+    assert [
+        obj(style["weightedFontFamily"])["fontFamily"] for style in _visible_styles(actual, 1, 0)
+    ] == ["Nunito", "Roboto Mono"]
+    assert table_font_proof_matches(actual, plan, applied=True)
+
+
+_PROOF_CHANGES = (
+    "body_bold",
+    "link",
+    "size",
+    "weight",
+    "family",
+    "unknown",
+    "text",
+    "index",
+    "header_bold",
+    "header_color",
+    "terminator",
+    "border",
+    "padding",
+    "body_background",
+    "parent",
+    "missing",
+    "duplicate",
 )
-def test_table_proof_rejects_every_non_font_change_and_incomplete_proof(
-    change: Literal[
-        "bold",
-        "link",
-        "size",
-        "weight",
-        "unknown",
-        "text",
-        "index",
-        "terminator",
-        "merge",
-        "parent",
-        "missing",
-        "duplicate",
-    ],
-) -> None:
-    source = _document()
-    plan = plan_table_fonts(source)
-    actual = _formatted(source)
-    element = _paragraph(actual)
-    run = element["paragraph"]["elements"][0]
-    style = run["textRun"]["textStyle"]
+
+
+@pytest.mark.parametrize("change", _PROOF_CHANGES)
+def test_table_proof_rejects_every_unplanned_change_and_incomplete_proof(change: str) -> None:
+    source = imported_document()
+    styled = _styled(source)
+    plan, actual = styled.plan, styled.document
+    part = paragraph_parts(cell_paragraph(actual, 1, 0))[0]
+    style = run_style(part)
+    header_style = run_style(paragraph_parts(cell_paragraph(actual, 0, 0))[0])
+    body_cell = cell_style(actual, 1, 0)
     match change:
-        case "bold":
-            style["bold"] = False
+        case "body_bold":
+            style["bold"] = True
         case "link":
             style["link"] = {"url": "https://example.test/changed"}
         case "size":
             style["fontSize"] = {"unit": "PT", "magnitude": 48}
         case "weight":
-            style["weightedFontFamily"]["weight"] = 700
+            obj(style["weightedFontFamily"])["weight"] = 700
+        case "family":
+            obj(style["weightedFontFamily"])["fontFamily"] = "Arial"
         case "unknown":
             style["unknown"] = True
         case "text":
-            run["textRun"]["content"] = "Other"
+            text_run(part)["content"] = "Other"
         case "index":
-            run["startIndex"] += 1
+            part["startIndex"] = int(str(part["startIndex"])) + 1
+        case "header_bold":
+            header_style["bold"] = False
+        case "header_color":
+            header_style["foregroundColor"] = {"color": {"rgbColor": {"red": 1}}}
         case "terminator":
-            element["paragraph"]["elements"][-1]["textRun"]["textStyle"]["weightedFontFamily"][
-                "fontFamily"
-            ] = "Nunito"
-        case "merge":
-            actual["tabs"][0]["documentTab"]["body"]["content"][-1]["table"]["tableRows"][0][
-                "tableCells"
-            ][0]["tableCellStyle"]["columnSpan"] = 1
+            run_style(paragraph_parts(cell_paragraph(actual, 1, 0))[-1])["italic"] = True
+        case "border":
+            body_cell.pop("borderLeft")
+        case "padding":
+            body_cell["paddingTop"] = {"magnitude": 9, "unit": "PT"}
+        case "body_background":
+            body_cell["backgroundColor"] = {"color": {"rgbColor": {"red": 1}}}
         case "parent":
             actual["namedStyles"] = {"styles": []}
         case "missing":
-            plan = plan.model_copy(update={"targets": ()})
-        case "duplicate":
+            plan = plan.model_copy(update={"targets": plan.targets[1:]})
+        case _:
             plan = plan.model_copy(update={"targets": (*plan.targets, *plan.targets)})
-    with pytest.raises(ValueError, match=r"^$"):
-        project_table_fonts(actual, plan, applied=True)
+    assert project_table_fonts(actual, plan, applied=True) is None
 
 
-@pytest.mark.parametrize(
-    "change", ["bullet", "image", "suggestion", "unknown", "mono", "missing_font", "arabic"]
+_UNSUPPORTED = (
+    "bullet",
+    "image",
+    "suggestion",
+    "unknown",
+    "mono",
+    "family_without_weight",
+    "arabic",
+    "mixed",
 )
-def test_unsupported_table_paragraphs_are_preserved_without_requests(
-    change: Literal["bullet", "image", "suggestion", "unknown", "mono", "missing_font", "arabic"],
-) -> None:
-    source = _document("Arabic" if change != "arabic" else "مرحبا")
-    paragraph = _paragraph(source)["paragraph"]
-    run = paragraph["elements"][0]
+
+
+@pytest.mark.parametrize("change", _UNSUPPORTED)
+def test_unsupported_table_paragraphs_keep_their_font(change: str) -> None:
+    text = "مرحبا" if change == "arabic" else "Alpha"
+    source = imported_document((("Name", "Value"), (text, "Beta")))
+    element = cell_paragraph(source, 1, 0)
+    paragraph = obj(element["paragraph"])
+    part = paragraph_parts(element)[0]
     match change:
         case "bullet":
             paragraph["bullet"] = {"listId": "list-1"}
         case "image":
-            run.pop("textRun")
-            run["inlineObjectElement"] = {"inlineObjectId": "image-1"}
+            paragraph["elements"] = [
+                {
+                    "startIndex": part["startIndex"],
+                    "endIndex": part["endIndex"],
+                    "inlineObjectElement": {"inlineObjectId": "image-1"},
+                }
+            ]
         case "suggestion":
-            run["suggestedInsertionIds"] = ["suggestion-1"]
+            part["suggestedInsertionIds"] = ["suggestion-1"]
         case "unknown":
             paragraph["unknown"] = {}
         case "mono":
-            run["textRun"]["textStyle"]["weightedFontFamily"]["fontFamily"] = "Courier New"
-        case "missing_font":
-            run["textRun"]["textStyle"].pop("weightedFontFamily")
-        case "arabic":
+            run_style(part)["weightedFontFamily"] = {"fontFamily": "Courier New"}
+        case "family_without_weight":
+            run_style(part)["weightedFontFamily"] = {"fontFamily": "Arial"}
+        case "mixed":
+            start = int(str(element["startIndex"]))
+            paragraph["elements"] = [
+                {"startIndex": start, "endIndex": start + 2, "textRun": {"content": "Al"}},
+                {
+                    "startIndex": start + 2,
+                    "endIndex": element["endIndex"],
+                    "textRun": {
+                        "content": "pha\n",
+                        "textStyle": {"weightedFontFamily": {"fontFamily": "Arial", "weight": 700}},
+                    },
+                },
+            ]
+        case _:
             pass
-    plan = plan_table_fonts(source)
-    assert not plan.targets
+    before = deepcopy(element)
+    styled = _styled(source)
+    plan, actual = styled.plan, styled.document
+    assert len(plan.tables) == 1
+    assert not any((t.row, t.cell) == (1, 0) and t.font for t in plan.targets)
     assert plan.skipped_paragraphs == 1
+    assert cell_paragraph(actual, 1, 0) == before
+    assert table_font_proof_matches(actual, plan, applied=True)
+
+
+@pytest.mark.parametrize(
+    "change", ["background", "border", "padding", "merged", "nested", "late_header"]
+)
+def test_authored_table_design_is_preserved(change: str) -> None:
+    source = imported_document()
+    rows = table_rows(source)
+    cell = table_cell(source, 1, 0)
+    style = cell_style(source, 1, 0)
+    match change:
+        case "background":
+            style["backgroundColor"] = {"color": {"rgbColor": {"red": 1}}}
+        case "border":
+            style["borderTop"] = {"width": {"magnitude": 2, "unit": "PT"}}
+        case "padding":
+            style["paddingTop"] = {"magnitude": 3, "unit": "PT"}
+        case "merged":
+            style["columnSpan"] = 2
+        case "nested":
+            cell["content"] = [table(imported_document())]
+        case _:
+            rows[0]["tableRowStyle"] = {}
+            obj(rows[1]["tableRowStyle"])["tableHeader"] = True
+    plan = plan_table_fonts(source)
+    assert not plan.tables
+    assert not plan.targets
+    assert plan.skipped_paragraphs > 0
     assert not table_font_requests(plan)
     assert project_table_fonts(source, plan) == source
 
 
-async def test_public_gateway_requires_explicit_table_proof_without_weakening_default() -> None:
+def test_authored_fixture_table_is_preserved() -> None:
     source = _document()
+    plan = plan_table_fonts(source)
+    assert not plan.tables
+    assert plan.skipped_paragraphs == 1
+    assert project_table_fonts(source, plan) == source
+
+
+async def test_public_gateway_requires_explicit_table_proof_without_weakening_default() -> None:
+    source = imported_document()
     gateway = object.__new__(GoogleDocumentGateway)
     gateway._logo_uri = "https://example.test/logo.png"
-    plan = plan_table_fonts(source)
+    styled = _styled(source)
+    plan, actual = styled.plan, styled.document
     inspection = await gateway.inspect_in_place(
         snapshot=_inspection_snapshot(source), title="Decision", table_font_plan=plan
     )
-    actual = _formatted(source)
     expected = parse_google_document(source, title="Decision")
-    kwargs: dict[str, Any] = {
-        "document": actual,
-        "title": "Decision",
-        "expected": expected,
-        "structural_sha256": inspection.structural_sha256,
-        "protected_structure_sha256": inspection.protected_structure_sha256,
-        "verify_brand": True,
-    }
-    assert not (await gateway.verify_in_place(**kwargs)).structure_preserved
-    verification = await gateway.verify_in_place(**kwargs, table_font_plan=plan)
+    unproven = await gateway.verify_in_place(
+        document=actual,
+        title="Decision",
+        expected=expected,
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+    assert not unproven.structure_preserved
+    verification = await gateway.verify_in_place(
+        document=actual,
+        title="Decision",
+        expected=expected,
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+        table_font_plan=plan,
+    )
     assert verification.content_preserved
     assert verification.structure_preserved
     assert verification.brand is BrandVerification.FULL
+    assert paragraph_text(cell_paragraph(actual, 1, 0)) == "Alpha\n"
 
 
 @pytest.mark.parametrize(
     "change",
     ["cell_bounds", "row_bounds", "unknown_table", "unknown_cell", "boolean_index", "overlap"],
 )
-def test_ambiguous_enclosing_topology_is_not_a_font_target(
+def test_ambiguous_enclosing_topology_is_not_a_style_target(
     change: Literal[
         "cell_bounds", "row_bounds", "unknown_table", "unknown_cell", "boolean_index", "overlap"
     ],
 ) -> None:
-    source = _document()
-    table = source["tabs"][0]["documentTab"]["body"]["content"][-1]
-    row = table["table"]["tableRows"][0]
-    cell = row["tableCells"][0]
+    source = imported_document()
+    element = table(source)
+    row = table_rows(source)[0]
+    cell = table_cell(source, 0, 0)
     match change:
         case "cell_bounds":
-            cell["endIndex"] = 104
+            cell["endIndex"] = int(str(cell["startIndex"])) + 1
         case "row_bounds":
-            row["startIndex"] = 200
+            row["startIndex"] = 900
         case "unknown_table":
-            table["suggestedInsertionIds"] = ["private-suggestion"]
+            element["suggestedInsertionIds"] = ["private-suggestion"]
         case "unknown_cell":
             cell["unknown"] = {}
         case "boolean_index":
             cell["startIndex"] = True
         case "overlap":
-            cell["content"].append(deepcopy(cell["content"][0]))
+            content = array(cell["content"])
+            content.append(deepcopy(content[0]))
     plan = plan_table_fonts(source)
+    assert not plan.tables
     assert not plan.targets
     assert plan.skipped_paragraphs > 0
-    assert project_table_fonts(source, plan) == source
-
-
-def test_preserved_nested_table_paragraphs_are_counted_without_flattening() -> None:
-    source = _document()
-    outer = source["tabs"][0]["documentTab"]["body"]["content"][-1]
-    nested = deepcopy(outer)
-    cell = outer["table"]["tableRows"][0]["tableCells"][0]
-    cell["content"] = [nested]
-    plan = plan_table_fonts(source)
-    assert not plan.targets
-    assert plan.skipped_paragraphs == 1
     assert project_table_fonts(source, plan) == source

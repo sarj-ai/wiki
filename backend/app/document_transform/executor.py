@@ -202,7 +202,8 @@ class _TableFontScope(NamedTuple):
 
 PIPELINE_VERSION = DOCUMENT_PIPELINE_VERSION
 REQUEST_BUILDER_VERSION = "google-docs-requests-v30"
-IN_PLACE_REQUEST_BUILDER_VERSION = f"{REQUEST_BUILDER_VERSION}-header-title-v2"
+_MAX_TABLE_STYLE_REQUESTS = 2000
+IN_PLACE_REQUEST_BUILDER_VERSION = f"{REQUEST_BUILDER_VERSION}-header-title-v2-table-style-v1"
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
 _OUTPUT_SUFFIX = MappingProxyType(
@@ -2449,8 +2450,8 @@ class DocumentTransformExecutor(DocumentTransformRunner):
         )
         return await self._save_checkpoint(checkpoint)
 
-    @staticmethod
     async def _table_font_scope(
+        self,
         *,
         request: DocumentTransformRequest,
         snapshot: NativeDocumentSnapshot,
@@ -2458,33 +2459,51 @@ class DocumentTransformExecutor(DocumentTransformRunner):
         transformed: DocumentIR,
         inspection: InPlaceInspection,
     ) -> _TableFontScope:
-        del original, transformed
         empty = _TableFontScope(None, inspection.protected_structure_sha256, [], [])
-        if request.mode is TransformMode.UNSLOP:
+        if request.mode is not TransformMode.FORMAT:
             return empty
+        preserved = empty._replace(
+            findings=[
+                TransformFinding(
+                    code="table_font_preserved",
+                    detail="Table typography and geometry were preserved unchanged because a safe, bounded table restyle could not be proved.",
+                    severity=FindingSeverity.INFORMATIONAL,
+                )
+            ]
+        )
         try:
             candidate = plan_table_fonts(snapshot.google_document)
         except KeyError, IndexError, TypeError, ValueError, AttributeError, SourceTooLargeError:
-            return empty._replace(
-                findings=[
-                    TransformFinding(
-                        code="table_font_preserved",
-                        detail="Table typography was preserved unchanged because its safety proof or operation budget could not be established.",
-                        severity=FindingSeverity.INFORMATIONAL,
-                    )
-                ]
+            return preserved
+        if not candidate.tables:
+            return preserved if candidate.skipped_paragraphs else empty
+        if _body_edit_moves_table_indexes(original, transformed):
+            return preserved
+        requests = table_font_requests(candidate)
+        if len(requests) > _MAX_TABLE_STYLE_REQUESTS:
+            return preserved
+        try:
+            mutation_sha256(requests)
+            planned = await self._gateway.inspect_in_place(
+                snapshot=snapshot, title=snapshot.title, table_font_plan=candidate
             )
-        if candidate.targets or candidate.skipped_paragraphs:
-            return empty._replace(
-                findings=[
-                    TransformFinding(
-                        code="table_font_preserved",
-                        detail="Table typography and geometry were preserved unchanged because bold and weight preservation for native table font updates has not been verified.",
-                        severity=FindingSeverity.INFORMATIONAL,
-                    )
-                ]
-            )
-        return empty
+        except SourceTooLargeError, InPlaceNeedsReviewError:
+            return preserved
+        detail = "Tables were restyled with Sarj typography, borders, padding and header shading; wording, links and column widths were preserved."
+        if candidate.skipped_paragraphs:
+            detail += " Code, non-Latin script and rich table content kept their original fonts."
+        return _TableFontScope(
+            candidate,
+            planned.protected_structure_sha256,
+            requests,
+            [
+                TransformFinding(
+                    code="table_font_scope",
+                    detail=detail,
+                    severity=FindingSeverity.INFORMATIONAL,
+                )
+            ],
+        )
 
     def _content_requests(
         self,
@@ -3768,15 +3787,16 @@ def _validate_in_place_table_scope(
     if checkpoint.table_font_plan is not None:
         if request.mode is not TransformMode.FORMAT or checkpoint.replacements:
             raise InPlaceNeedsReviewError
-        try:
+        if (
             project_table_fonts(
                 snapshot.google_document,
                 checkpoint.table_font_plan,
                 applied=checkpoint.stage
                 in {InPlaceCheckpointStage.METADATA, InPlaceCheckpointStage.COMPLETE},
             )
-        except (KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
-            raise InPlaceNeedsReviewError from error
+            is None
+        ):
+            raise InPlaceNeedsReviewError
     elif any(finding.code == "table_font_scope" for finding in checkpoint.findings):
         raise InPlaceNeedsReviewError
 
@@ -3965,3 +3985,9 @@ def _in_place_preservation_findings(
             else []
         )
     )
+
+
+def _body_edit_moves_table_indexes(original: DocumentIR, transformed: DocumentIR) -> bool:
+    return original.tab_ids != transformed.tab_ids or [
+        (block.id, block.text, block.source_range) for block in original.blocks
+    ] != [(block.id, block.text, block.source_range) for block in transformed.blocks]

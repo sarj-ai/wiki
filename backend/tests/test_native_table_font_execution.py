@@ -1,25 +1,42 @@
 from copy import deepcopy
 from dataclasses import replace
-from typing import Any
+from typing import Any, override
 import uuid
 
 import pytest
 
+from app.document_transform.brand import DocsRequest
+from app.document_transform.custom_furniture import CustomFurnitureBinding, CustomHeaderTitleTarget
 from app.document_transform.errors import (
     DocumentGatewayError,
     OutputConflictError,
 )
 from app.document_transform.executor import DocumentTransformExecutor
-from app.document_transform.gateway import InPlaceStageResult, SourceSnapshot
+from app.document_transform.gateway import (
+    InPlaceInspection,
+    InPlaceStageResult,
+    OutputVerification,
+    SourceSnapshot,
+)
 from app.document_transform.google_gateway import GoogleDocumentGateway
-from app.document_transform.ir import parse_google_document
+from app.document_transform.ir import DocumentIR, parse_google_document
+from app.document_transform.native_table_font import TableFontPlan
+from app.document_transform.readability_json import array, integer, obj
 from app.document_transform.schemas import (
+    DocumentTransformCheckpoint,
     DocumentTransformRequest,
     DriveFileSource,
     OutputStrategy,
     TransformMode,
 )
 from app.identifiers import DocsRevisionId, FileId, TaskId
+from tests.native_table_style_support import (
+    TABLE_START,
+    Json,
+    apply_table_requests,
+    paragraph_text,
+    table_rows,
+)
 from tests.test_document_transform import (
     _branded_google_document,
     _CheckpointStore,
@@ -27,15 +44,29 @@ from tests.test_document_transform import (
     _Generator,
 )
 from tests.test_document_transform_repeat import _inspection_snapshot
-from tests.test_native_table_font import _document, _paragraph
+from tests.test_native_table_font import _document, _paragraph, imported_document
+
+
+def _table_request(request: Json) -> bool:
+    update = request.get("updateTextStyle")
+    return "updateTableCellStyle" in request or (
+        isinstance(update, dict) and integer(obj(update["range"])["startIndex"]) >= TABLE_START
+    )
+
+
+def _native_gateway() -> GoogleDocumentGateway:
+    native = object.__new__(GoogleDocumentGateway)
+    native._logo_uri = "https://example.test/logo.png"
+    return native
 
 
 @pytest.mark.parametrize("change", ["text", "range", "tab"])
 async def test_table_scope_declines_before_write_when_preceding_body_changes(change: str) -> None:
     document = _document()
+    document.clear()
+    document.update(imported_document())
     snapshot = _inspection_snapshot(document)
-    native = object.__new__(GoogleDocumentGateway)
-    native._logo_uri = "https://example.test/logo.png"
+    native = _native_gateway()
     original = parse_google_document(document, title=snapshot.title)
     first = original.blocks[0]
     assert first.source_range is not None
@@ -78,7 +109,7 @@ async def test_table_scope_declines_before_write_when_preceding_body_changes(cha
     assert scope.requests == []
     assert [finding.code for finding in scope.findings] == ["table_font_preserved"]
     assert "preserved" in scope.findings[0].detail
-    assert document == _document()
+    assert document == imported_document()
 
 
 @pytest.mark.parametrize("preserve_alignment", [False, True])
@@ -91,8 +122,7 @@ async def test_table_format_preserves_exact_styles_and_repeat_noop(
         document["tabs"][0]["documentTab"]["body"]["content"][0]["paragraph"]["paragraphStyle"][
             "alignment"
         ] = "CENTER"
-    native = object.__new__(GoogleDocumentGateway)
-    native._logo_uri = "https://example.test/logo.png"
+    native = _native_gateway()
     gateway = _Gateway(_inspection_snapshot(document))
     store = _CheckpointStore([])
     events: list[str] = []
@@ -179,8 +209,7 @@ async def test_table_font_budget_preserves_table_before_any_write(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     document = _document()
-    native = object.__new__(GoogleDocumentGateway)
-    native._logo_uri = "https://example.test/logo.png"
+    native = _native_gateway()
     gateway = _Gateway(_inspection_snapshot(document))
     monkeypatch.setattr(gateway, "inspect_in_place", native.inspect_in_place)
     monkeypatch.setattr(
@@ -209,16 +238,19 @@ async def test_table_font_budget_preserves_table_before_any_write(
     assert document == _document()
 
 
+@pytest.mark.parametrize("imported", [False, True])
 @pytest.mark.parametrize("outage", [False, True])
 async def test_table_plan_survives_header_stage_without_replanning(
-    monkeypatch: pytest.MonkeyPatch, *, outage: bool
+    monkeypatch: pytest.MonkeyPatch, *, outage: bool, imported: bool
 ) -> None:
     document = _document()
+    if imported:
+        document.clear()
+        document.update(imported_document())
     tab = document["tabs"][0]["documentTab"]
     tab["headers"] = {}
     tab["documentStyle"].pop("defaultHeaderId")
-    native = object.__new__(GoogleDocumentGateway)
-    native._logo_uri = "https://example.test/logo.png"
+    native = _native_gateway()
     gateway = _Gateway(_inspection_snapshot(document))
     store = _CheckpointStore([])
     events: list[str] = []
@@ -230,9 +262,20 @@ async def test_table_plan_survives_header_stage_without_replanning(
             _inspection_snapshot(document), revision_id=DocsRevisionId(document["revisionId"])
         )
 
-    async def apply(**kwargs: Any) -> InPlaceStageResult:
-        assert store.checkpoints[-1].table_font_plan is None
-        if "createHeader" in kwargs["requests"][0]:
+    async def apply(
+        *,
+        document_id: FileId,
+        required_revision_id: DocsRevisionId,
+        marker_name: str,
+        marker_range: DocsRequest,
+        requests: list[DocsRequest],
+    ) -> InPlaceStageResult:
+        assert document_id == FileId("source")
+        assert required_revision_id
+        assert marker_name
+        assert marker_range
+        assert (store.checkpoints[-1].table_font_plan is not None) is imported
+        if "createHeader" in requests[0]:
             if not events:
                 tab["headers"] = {"header-a": {"content": []}}
                 tab["documentStyle"]["defaultHeaderId"] = "header-a"
@@ -241,11 +284,11 @@ async def test_table_plan_survives_header_stage_without_replanning(
                 if outage:
                     raise DocumentGatewayError
         else:
-            assert all(
-                request.get("updateTextStyle", {}).get("range", {}).get("startIndex", 0) < 103
-                for request in kwargs["requests"]
-            )
+            table_requests = [request for request in requests if _table_request(request)]
+            assert bool(table_requests) is imported
             formatted = deepcopy(document)
+            formatted.clear()
+            formatted.update(apply_table_requests(document, table_requests))
             formatted["tabs"][0]["documentTab"]["headers"] = deepcopy(
                 _branded_google_document()["tabs"][0]["documentTab"]["headers"]
             )
@@ -300,8 +343,7 @@ async def test_table_over_budget_scope_is_declined_before_header_creation(
     tab = document["tabs"][0]["documentTab"]
     tab["headers"] = {}
     tab["documentStyle"].pop("defaultHeaderId")
-    native = object.__new__(GoogleDocumentGateway)
-    native._logo_uri = "https://example.test/logo.png"
+    native = _native_gateway()
     gateway = _Gateway(_inspection_snapshot(document))
     store = _CheckpointStore([])
     monkeypatch.setattr(gateway, "inspect_in_place", native.inspect_in_place)
@@ -337,3 +379,137 @@ async def test_table_over_budget_scope_is_declined_before_header_creation(
             ),
         )
     assert not tab["headers"]
+
+
+class _TableStyleGateway(_Gateway):
+    def __init__(self, document: Json) -> None:
+        super().__init__(_inspection_snapshot(document))
+        self.document = document
+        self.native = _native_gateway()
+        self.writes: list[list[DocsRequest]] = []
+
+    @override
+    async def load_drive_source(self, source: DriveFileSource) -> SourceSnapshot:
+        assert source.file_id == FileId("source")
+        return replace(
+            _inspection_snapshot(self.document),
+            revision_id=DocsRevisionId(str(self.document["revisionId"])),
+        )
+
+    @override
+    async def inspect_in_place(
+        self,
+        *,
+        snapshot: SourceSnapshot,
+        title: str,
+        table_font_plan: TableFontPlan | None = None,
+    ) -> InPlaceInspection:
+        return await self.native.inspect_in_place(
+            snapshot=snapshot, title=title, table_font_plan=table_font_plan
+        )
+
+    @override
+    async def verify_in_place(
+        self,
+        *,
+        document: DocsRequest,
+        title: str,
+        expected: DocumentIR,
+        structural_sha256: str,
+        protected_structure_sha256: str,
+        verify_brand: bool,
+        custom_furniture: tuple[CustomFurnitureBinding, ...] = (),
+        custom_header_titles: tuple[CustomHeaderTitleTarget, ...] = (),
+        table_font_plan: TableFontPlan | None = None,
+    ) -> OutputVerification:
+        return await self.native.verify_in_place(
+            document=document,
+            title=title,
+            expected=expected,
+            structural_sha256=structural_sha256,
+            protected_structure_sha256=protected_structure_sha256,
+            verify_brand=verify_brand,
+            custom_furniture=custom_furniture,
+            custom_header_titles=custom_header_titles,
+            table_font_plan=table_font_plan,
+        )
+
+    @override
+    async def apply_in_place_stage(
+        self,
+        *,
+        document_id: FileId,
+        required_revision_id: DocsRevisionId,
+        marker_name: str,
+        marker_range: DocsRequest,
+        requests: list[DocsRequest],
+    ) -> InPlaceStageResult:
+        assert document_id == FileId("source")
+        assert required_revision_id == self.document["revisionId"]
+        assert marker_name
+        assert marker_range
+        assert all(
+            set(request) <= {"updateTableCellStyle", "updateTextStyle"} for request in requests
+        )
+        formatted = apply_table_requests(self.document, requests)
+        self.document.clear()
+        self.document.update(formatted)
+        revision = DocsRevisionId(f"formatted-{len(self.writes)}")
+        self.document["revisionId"] = revision
+        self.writes.append(requests)
+        return InPlaceStageResult(revision, deepcopy(self.document))
+
+
+async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop() -> None:
+    document: Json = imported_document()
+    gateway = _TableStyleGateway(document)
+    writes = gateway.writes
+    store = _CheckpointStore([])
+    operation = uuid.uuid7()
+    task_id = TaskId(uuid.uuid7())
+    request = DocumentTransformRequest(
+        source=DriveFileSource(
+            kind="drive_file", file_id=FileId("source"), expected_modified_time="now"
+        ),
+        mode=TransformMode.FORMAT,
+        output_strategy=OutputStrategy.IN_PLACE,
+    )
+
+    def executor(
+        checkpoint: DocumentTransformCheckpoint | None = None,
+    ) -> DocumentTransformExecutor:
+        return DocumentTransformExecutor(
+            gateway=gateway,
+            generator=_Generator(),
+            checkpoint_store=store,
+            task_id=task_id,
+            lease_token=uuid.uuid7(),
+            checkpoint=checkpoint,
+            checkpoint_generation=store.generation,
+        )
+
+    def cell_text() -> list[str]:
+        return [
+            paragraph_text(obj(array(obj(cell)["content"])[0]))
+            for row in table_rows(document)
+            for cell in array(row["tableCells"])
+        ]
+
+    source_text = cell_text()
+    result = await executor().execute(operation_id=operation, request=request)
+    assert result.changed
+    assert not result.needs_review
+    assert result.validation.structure_preserved
+    assert "table_font_scope" in [finding.code for finding in result.findings]
+    assert len(writes) == 1
+    assert store.checkpoints[-1].table_font_plan is not None
+    assert cell_text() == source_text
+    assert (
+        await executor(store.checkpoints[-1]).execute(operation_id=operation, request=request)
+        == result
+    )
+    assert len(writes) == 1
+    again = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    assert not again.changed
+    assert not again.needs_review
+    assert len(writes) == 1

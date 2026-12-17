@@ -202,7 +202,6 @@
   "backend/app/document_transform/executor.py": {
     "SARJ432": 1,
     "SARJ434": 10,
-    "SARJ442": 1,
     "SARJ447": 8,
     "SARJ554": 12,
     "SARJ570": 2,
@@ -227,7 +226,7 @@
   "backend/app/document_transform/google_gateway.py": {
     "SARJ430": 1,
     "SARJ432": 11,
-    "SARJ434": 20,
+    "SARJ434": 19,
     "SARJ442": 4,
     "SARJ447": 110,
     "SARJ477": 2,
@@ -472,12 +471,7 @@
     "SARJ794": 1
   },
   "backend/app/document_transform/native_table_font.py": {
-    "SARJ444": 1,
-    "SARJ447": 24,
-    "SARJ530": 8,
-    "SARJ592": 1,
-    "SARJ702": 3,
-    "SARJ788": 1
+    "SARJ702": 3
   },
   "backend/app/document_transform/native_terminal.py": {
     "SARJ434": 2,
@@ -1486,11 +1480,11 @@
     "SARJ477": 1
   },
   "backend/tests/test_native_table_font.py": {
-    "SARJ447": 6
+    "SARJ447": 3
   },
   "backend/tests/test_native_table_font_execution.py": {
     "SARJ445": 13,
-    "SARJ477": 3
+    "SARJ477": 2
   },
   "backend/tests/test_native_visual_authority.py": {
     "SARJ445": 1,

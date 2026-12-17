@@ -611,15 +611,15 @@ class GoogleDocumentGateway(DocumentGateway):
         inspection = await asyncio.to_thread(self._inspect_in_place_sync, snapshot, title)
         if table_font_plan is None:
             return inspection
-        if not isinstance(snapshot, NativeDocumentSnapshot):
+        if (
+            not isinstance(snapshot, NativeDocumentSnapshot)
+            or (projected := project_table_fonts(snapshot.google_document, table_font_plan)) is None
+        ):
             raise InPlaceNeedsReviewError
         return replace(
             inspection,
             protected_structure_sha256=_inventory_sha256(
-                _protected_structure_inventory(
-                    project_table_fonts(snapshot.google_document, table_font_plan),
-                    include_native_list_text_styles=True,
-                )
+                _protected_structure_inventory(projected, include_native_list_text_styles=True)
             ),
         )
 
@@ -886,19 +886,14 @@ class GoogleDocumentGateway(DocumentGateway):
         content_preserved = _typography_content_preserved(
             parsed, expected, verify_brand=verify_brand
         )
-        # In-place native-list typography is never written. Keep the protected
-        # inventory exact instead of projecting COPY-only bullet side effects.
-        structure_document = document
-        table_preserved = True
-        if table_font_plan is not None:
-            try:
-                structure_document = project_table_fonts(
-                    structure_document, table_font_plan, applied=verify_brand
-                )
-            except KeyError, IndexError, TypeError, ValueError, AttributeError:
-                table_preserved = False
+        projected = (
+            document
+            if table_font_plan is None
+            else project_table_fonts(document, table_font_plan, applied=verify_brand)
+        )
+        structure_document = document if projected is None else projected
         structure_preserved = (
-            table_preserved
+            projected is not None
             and _authored_label_bold_preserved(document, parsed, expected)
             and _inventory_sha256(_structural_inventory(document)) == structural_sha256
             and _inventory_sha256(
