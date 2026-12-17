@@ -85,6 +85,7 @@ class TableRunRange(BaseModel):
     font: bool = Field(strict=True)
     header: bool = Field(strict=True)
     color: bool = Field(strict=True)
+    bold: bool | None = Field(default=None, strict=True)
 
 
 class TableFontTarget(BaseModel):
@@ -233,6 +234,8 @@ def _run_request(target: TableFontTarget, run: TableRunRange) -> _Json:
         text_style["fontSize"] = {"magnitude": TABLE_FONT_SIZE_PT, "unit": "PT"}
     if run.header:
         text_style["bold"] = True
+    elif run.font and run.bold is not None:
+        text_style["bold"] = run.bold
     if run.color:
         text_style["foregroundColor"] = _rgb_color(_COLORS.tint_foreground)
     return {
@@ -473,6 +476,7 @@ def _run_ranges(segments: list[_Segment], *, font: bool, header: bool) -> tuple[
             font=font and not _code_style(segment.style),
             header=header,
             color=header and "link" not in segment.style,
+            bold=_authored_bold(segment.style) if font and not header else None,
         )
         if not (item.font or item.header or item.color):
             continue
@@ -480,13 +484,18 @@ def _run_ranges(segments: list[_Segment], *, font: bool, header: bool) -> tuple[
         if (
             previous is not None
             and previous.end == item.start
-            and (previous.font, previous.header, previous.color)
-            == (item.font, item.header, item.color)
+            and (previous.font, previous.header, previous.color, previous.bold)
+            == (item.font, item.header, item.color, item.bold)
         ):
             ranges[-1] = previous.model_copy(update={"end": item.end})
         else:
             ranges.append(item)
     return tuple(ranges)
+
+
+def _authored_bold(style: _Json) -> bool | None:
+    bold = style.get("bold")
+    return bold if isinstance(bold, bool) else None
 
 
 def _paragraph_contrast(
