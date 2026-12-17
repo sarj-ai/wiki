@@ -1,4 +1,3 @@
-from copy import deepcopy
 from dataclasses import replace
 from typing import Any
 
@@ -19,20 +18,8 @@ from app.document_transform.native_font_proof import (
     native_paragraph_font_sha256,
 )
 from app.document_transform.native_prose import _Element
-from app.document_transform.readability_json import bodies, content, obj
+from app.document_transform.readability_json import obj
 from app.identifiers import DocsTabId
-
-
-def bulletless_document(document: dict[str, JsonValue] | None) -> dict[str, JsonValue] | None:
-    if document is None:
-        return None
-    result = deepcopy(document)
-    for _tab_id, tab in bodies(result):
-        for element in content(tab):
-            paragraph = obj(element).get("paragraph")
-            if isinstance(paragraph, dict):
-                paragraph.pop("bullet", None)
-    return result
 
 
 def preserved_native_font_blocks(

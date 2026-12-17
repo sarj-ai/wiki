@@ -11,7 +11,6 @@ from app.document_transform.gateway import NativeDocumentSnapshot
 from app.document_transform.google_gateway import GoogleDocumentGateway
 from app.document_transform.ir import parse_google_document
 from app.document_transform.native_font_defense import (
-    bulletless_document,
     defend_native_font_requests,
     preserved_native_font_blocks,
 )
@@ -27,7 +26,7 @@ from app.document_transform.native_table_font import (
     table_font_proof_matches,
     table_font_requests,
 )
-from app.document_transform.readability_json import array, integer, obj
+from app.document_transform.readability_json import array, bulletless_document, integer, obj
 from app.document_transform.source_access import NativeSourceAccess, PersonalDrive
 from app.files.service import GoogleFilesService
 from app.identifiers import DocsRevisionId, DocsTabId, FileId

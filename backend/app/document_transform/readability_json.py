@@ -150,3 +150,15 @@ def rgb_color(value: str) -> dict[str, JsonValue]:
         key: int(color[index : index + 2], 16) / 255
         for index, key in zip((0, 2, 4), ("red", "green", "blue"), strict=True)
     }
+
+
+def bulletless_document(document: dict[str, JsonValue] | None) -> dict[str, JsonValue] | None:
+    if document is None:
+        return None
+    result = deepcopy(document)
+    for _tab_id, tab in bodies(result):
+        for element in content(tab):
+            paragraph = obj(element).get("paragraph")
+            if isinstance(paragraph, dict):
+                paragraph.pop("bullet", None)
+    return result
