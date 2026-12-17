@@ -459,9 +459,7 @@ def _style_requests(
         )
         if block.requires_font_only_format:
             if branded:
-                requests.extend(
-                    _branded_font_only_requests(document, block, paragraph_request, profile)
-                )
+                requests.extend(_branded_font_only_requests(document, block, range_value, profile))
             continue
         requests.extend(_bullet_requests(block, range_value))
         if block.preserved_paragraph_style_sha256 is None:
@@ -659,16 +657,26 @@ def font_only_pagination_style(block: TextBlock) -> dict[str, bool]:
 def _branded_font_only_requests(
     document: DocumentIR,
     block: TextBlock,
-    paragraph_request: DocsRequest,
+    range_value: DocsRequest,
     profile: SarjBrandProfile,
 ) -> list[DocsRequest]:
+    named_style_already_matches = block.source_named_style == _named_style(block)
     editable_prose_keeps_brand_layout = (
         not document.copy_font_defended
         and block.editable
+        and named_style_already_matches
         and block.preserved_paragraph_style_sha256 is None
         and not font_only_pagination_style(block)
     )
-    layout = [paragraph_request] if editable_prose_keeps_brand_layout else []
+    layout = (
+        [
+            _paragraph_style_request(
+                block, range_value, profile=profile, branded=True, preserve_native_style=True
+            )
+        ]
+        if editable_prose_keeps_brand_layout
+        else []
+    )
     return [*layout, *_font_only_requests(block, profile)]
 
 
