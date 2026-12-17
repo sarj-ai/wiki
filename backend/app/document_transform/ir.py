@@ -98,6 +98,7 @@ class TextBlock:
     protected_suffix_links_sha256: str | None = None
     native_prefix_style_json: str | None = None
     closes_list: bool = False
+    follows_unstyled_paragraph: bool = False
 
     @property
     def requires_font_only_format(self) -> bool:

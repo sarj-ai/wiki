@@ -875,3 +875,73 @@ async def test_in_place_linked_prose_is_verified_as_font_only(
         and verification.structure_preserved
         and verification.brand is BrandVerification.FULL
     ) is accepted
+
+
+def _with_prose_after_link(document: JsonObject, *, space_above: int) -> JsonObject:
+    content = array(obj(_tab(document)["body"])["content"])
+    start = obj(content[0])["endIndex"]
+    assert isinstance(start, int)
+    follower = obj(deepcopy(array(obj(_body())["content"])[0]))
+    paragraph = obj(follower["paragraph"])
+    obj(paragraph["paragraphStyle"])["spaceAbove"] = {"magnitude": space_above, "unit": "PT"}
+    paragraph["elements"] = [_branded_body_run("Approved.\n", start, bold=False)]
+    follower["startIndex"] = start
+    follower["endIndex"] = start + len("Approved.\n")
+    content.append(follower)
+    return document
+
+
+def _linked_source() -> JsonObject:
+    return _with_prose_after_link(_with_linked_paragraph(_title_only(f"{_TITLE}\n")), space_above=0)
+
+
+async def test_prose_after_unstyled_linked_prose_is_written_with_body_spacing_above() -> None:
+    source = _linked_source()
+    inspection = await _inspect(source)
+    parsed = parse_google_document(source, title=_TITLE)
+
+    styles = _body_paragraph_style_requests(
+        [
+            *build_copy_mutations(
+                parsed,
+                parsed,
+                profile=SarjBrandProfile(),
+                headers=inspection.headers,
+                logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+            )
+        ]
+    )
+
+    assert [obj(style["spaceAbove"])["magnitude"] for style in styles] == [6]
+
+
+@pytest.mark.parametrize(
+    ("space_above", "expected"),
+    [
+        pytest.param(6, BrandVerification.FULL, id="gap-written"),
+        pytest.param(0, BrandVerification.MISMATCH, id="flush-under-linked-prose"),
+    ],
+)
+async def test_prose_after_unstyled_linked_prose_must_read_back_its_gap(
+    space_above: int, expected: BrandVerification
+) -> None:
+    source = _linked_source()
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    _apply_body_font_family_writes(output, await _linked_prose_mutations(copy_font_defended=False))
+    content = array(obj(_tab(output)["body"])["content"])
+    follower = obj(obj(content[1])["paragraph"])
+    obj(follower["paragraphStyle"])["spaceAbove"] = {"magnitude": space_above, "unit": "PT"}
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected
