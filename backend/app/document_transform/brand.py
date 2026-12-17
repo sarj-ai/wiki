@@ -827,7 +827,7 @@ def _role_paragraph_spacing(block: TextBlock, profile: SarjBrandProfile) -> Para
     if block.native_named_style == "SUBTITLE":
         return ParagraphSpacing(0, below * 2)
     if block.kind == BlockKind.HEADING:
-        return ParagraphSpacing(above + below * (2 if block.level in {1, 2} else 1), below)
+        return ParagraphSpacing(above + below * 2, below)
     if block.kind in LISTED_BLOCK_KINDS:
         return ParagraphSpacing(0, CURRENT_BRAND_MANIFEST.document.list_space_below_pt or above)
     return ParagraphSpacing(above, below)
