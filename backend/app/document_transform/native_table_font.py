@@ -1,17 +1,37 @@
 from copy import deepcopy
+from dataclasses import dataclass
 import hashlib
 import json
-from typing import Any, Literal, NamedTuple
+from typing import Literal, NamedTuple
 import unicodedata
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, NonNegativeInt, PositiveInt
 
+from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.ir import MAX_DOC_TABS, utf16_length
-from app.document_transform.native_font_proof import native_paragraph_font_sha256
+from app.document_transform.native_font_context import resolve_native_font_values
+from app.document_transform.readability_json import array, integer, obj
+from app.document_transform.table_contrast import table_text_has_readable_contrast
 from app.identifiers import DocsTabId
 
 
-TABLE_FONT_FAMILY = "Nunito"
+type _Json = dict[str, JsonValue]
+
+TABLE_FONT_FAMILY = CURRENT_BRAND_MANIFEST.document.font_family
+TABLE_FONT_SIZE_PT = CURRENT_BRAND_MANIFEST.document.table_size_pt or 10
+_COLORS = CURRENT_BRAND_MANIFEST.colors
+_BORDER_WIDTH_PT = 0.5
+_PADDING_VERTICAL_PT = 4
+_PADDING_HORIZONTAL_PT = 6
+_MAX_COLUMNS = 20
+_MAX_TARGETS = 2500
+_MAX_RUNS = 20_000
+_COLOR_TOLERANCE = 0.0005
+_HEX_BASE = 16
+_CHANNEL_MAX = 255
+_DIMENSION_TOLERANCE = 0.05
+_PLAN_ERRORS = (KeyError, IndexError, TypeError, ValueError)
+_PROOF_ERRORS = (*_PLAN_ERRORS, AttributeError)
 _STYLE_KEYS = frozenset(
     {
         "backgroundColor",
@@ -27,310 +47,511 @@ _STYLE_KEYS = frozenset(
         "weightedFontFamily",
     }
 )
+_CELL_KEYS = frozenset(
+    {
+        "backgroundColor",
+        "columnSpan",
+        "contentAlignment",
+        "paddingBottom",
+        "paddingLeft",
+        "paddingRight",
+        "paddingTop",
+        "rowSpan",
+    }
+)
+_PADDING_KEYS = ("paddingTop", "paddingBottom", "paddingLeft", "paddingRight")
+_BORDER_KEYS = ("borderTop", "borderBottom", "borderLeft", "borderRight")
+_CODE_TOKENS = (
+    "mono",
+    "courier",
+    "consolas",
+    "menlo",
+    "code",
+    "math",
+    "symbol",
+    "monaco",
+    "andale",
+    "cascadia",
+    "inconsolata",
+    "lucida console",
+)
+
+
+class TableRunRange(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    start: NonNegativeInt = Field(strict=True)
+    end: PositiveInt = Field(strict=True)
+    font: bool = Field(strict=True)
+    header: bool = Field(strict=True)
+    color: bool = Field(strict=True)
 
 
 class TableFontTarget(BaseModel):
+    """One table paragraph whose visible text receives planned text styles."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     tab_id: DocsTabId
-    body_ordinal: int = Field(ge=0, strict=True)
-    row: int = Field(ge=0, strict=True)
-    cell: int = Field(ge=0, strict=True)
-    paragraph: int = Field(ge=0, strict=True)
-    start: int = Field(ge=0, strict=True)
-    split: int = Field(ge=0, strict=True)
-    end: int = Field(ge=0, strict=True)
+    body_ordinal: NonNegativeInt = Field(strict=True)
+    row: NonNegativeInt = Field(strict=True)
+    cell: NonNegativeInt = Field(strict=True)
+    paragraph: NonNegativeInt = Field(strict=True)
+    start: NonNegativeInt = Field(strict=True)
+    end: NonNegativeInt = Field(strict=True)
+    font: bool = Field(strict=True)
+    weight: int | None = Field(default=None, ge=100, le=900, multiple_of=100, strict=True)
+    header: bool = Field(strict=True)
+    runs: tuple[TableRunRange, ...] = Field(max_length=_MAX_RUNS)
     residual_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    needs_change: bool = Field(strict=True)
+
+
+class TableStyleTarget(BaseModel):
+    """One table whose cells receive brand borders, padding and header shading."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tab_id: DocsTabId
+    body_ordinal: NonNegativeInt = Field(strict=True)
+    start: NonNegativeInt = Field(strict=True)
+    rows: PositiveInt = Field(strict=True)
+    columns: PositiveInt = Field(le=_MAX_COLUMNS, strict=True)
+    header_rows: NonNegativeInt = Field(strict=True)
 
 
 class TableFontPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    version: Literal[1] = 1
-    targets: tuple[TableFontTarget, ...] = Field(max_length=2500)
+    version: Literal[2] = 2
+    tables: tuple[TableStyleTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
+    targets: tuple[TableFontTarget, ...] = Field(max_length=_MAX_TARGETS)
     inventory_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     parents_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    skipped_paragraphs: int = Field(ge=0, le=100_000, strict=True)
+    skipped_paragraphs: NonNegativeInt = Field(le=100_000, strict=True)
 
 
 class _CellParagraph(NamedTuple):
     row: int
     cell: int
     ordinal: int
-    element: dict[str, Any]
+    element: _Json
 
 
-def plan_table_fonts(document: dict[str, Any]) -> TableFontPlan:
-    targets = []
+@dataclass(frozen=True, slots=True)
+class _PlannedTable:
+    table: TableStyleTarget
+    targets: tuple[TableFontTarget, ...]
+
+
+class _Segment(NamedTuple):
+    start: NonNegativeInt
+    end: PositiveInt
+    content: str
+    style: _Json
+    terminator: bool
+
+
+def plan_table_fonts(document: _Json) -> TableFontPlan:
+    tables: list[TableStyleTarget] = []
+    targets: list[TableFontTarget] = []
     skipped = 0
     for tab_id, tab in _tabs(document).items():
-        content = tab.get("body", {}).get("content", [])
-        for ordinal, table in enumerate(content):
-            if "table" not in table:
+        content = array(obj(tab.get("body", {})).get("content", []))
+        for ordinal, value in enumerate(content):
+            element = obj(value)
+            if "table" not in element:
                 continue
-            skipped += _paragraph_count(table)
-            if not _table_position_known(content, ordinal) or not _safe_table(table):
+            count = _paragraph_count(element)
+            planned = _plan_table(document, tab_id, content, ordinal)
+            if planned is None:
+                skipped += count
                 continue
-            for row, cell, paragraph, element in _paragraphs(table):
-                if not _candidate(element):
-                    continue
-                skipped -= 1
-                first = element["paragraph"]["elements"][0]["textRun"]["content"][0]
-                targets.append(
-                    TableFontTarget(
-                        tab_id=tab_id,
-                        body_ordinal=ordinal,
-                        row=row,
-                        cell=cell,
-                        paragraph=paragraph,
-                        start=element["startIndex"],
-                        split=element["startIndex"] + utf16_length(first),
-                        end=element["endIndex"] - 1,
-                        residual_sha256=native_paragraph_font_sha256(element),
-                        needs_change=not _has_font(element),
-                    )
-                )
-    proof = tuple(targets)
+            tables.append(planned.table)
+            targets.extend(planned.targets)
+            skipped += count - sum(1 for target in planned.targets if target.font)
+    proof_tables, proof_targets = tuple(tables), tuple(targets)
     return TableFontPlan(
-        targets=proof,
-        inventory_sha256=_inventory(_project(document, proof, applied=False)),
+        tables=proof_tables,
+        targets=proof_targets,
+        inventory_sha256=_inventory(_project(document, proof_tables, proof_targets, applied=False)),
         parents_sha256=_parents(document),
         skipped_paragraphs=skipped,
     )
 
 
 def project_table_fonts(
-    document: dict[str, Any], plan: TableFontPlan, *, applied: bool = False
-) -> dict[str, Any]:
-    if _parents(document) != plan.parents_sha256:
-        raise ValueError
-    result = _project(document, plan.targets, applied=applied)
-    if _inventory(result) != plan.inventory_sha256:
-        raise ValueError
+    document: _Json, plan: TableFontPlan, *, applied: bool = False
+) -> _Json | None:
+    try:
+        result = _project(document, plan.tables, plan.targets, applied=applied)
+        parents = _parents(document)
+    except _PROOF_ERRORS:
+        return None
+    if parents != plan.parents_sha256 or _inventory(result) != plan.inventory_sha256:
+        return None
     return result
 
 
-def table_font_requests(plan: TableFontPlan) -> list[dict[str, Any]]:
-    requests: list[dict[str, Any]] = []
-    for target in plan.targets:
-        if not target.needs_change:
-            continue
-        ranges = (
-            [(target.start, target.split), (target.split, target.end)]
-            if target.split < target.end
-            else [(target.start, target.end)]
-        )
-        requests.extend(
-            {
-                "updateTextStyle": {
-                    "range": {"tabId": target.tab_id, "startIndex": left, "endIndex": right},
-                    "textStyle": {"weightedFontFamily": {"fontFamily": TABLE_FONT_FAMILY}},
-                    "fields": "weightedFontFamily.fontFamily",
+def table_font_requests(plan: TableFontPlan) -> list[_Json]:
+    requests: list[_Json] = []
+    for table in plan.tables:
+        for row in range(table.rows):
+            style = _cell_style(header=row < table.header_rows)
+            requests.append(
+                {
+                    "updateTableCellStyle": {
+                        "tableRange": {
+                            "tableCellLocation": {
+                                "tableStartLocation": {"index": table.start, "tabId": table.tab_id},
+                                "rowIndex": row,
+                                "columnIndex": 0,
+                            },
+                            "rowSpan": 1,
+                            "columnSpan": table.columns,
+                        },
+                        "tableCellStyle": style,
+                        "fields": ",".join(style),
+                    }
                 }
-            }
-            for left, right in ranges
-        )
+            )
+    for target in plan.targets:
+        requests.extend(_run_request(target, run) for run in target.runs)
     return requests
 
 
-def table_font_proof_matches(
-    document: dict[str, Any] | None, plan: TableFontPlan, *, applied: bool
-) -> bool:
-    if document is None:
-        return False
+def table_font_proof_matches(document: _Json | None, plan: TableFontPlan, *, applied: bool) -> bool:
+    return document is not None and project_table_fonts(document, plan, applied=applied) is not None
+
+
+def _run_request(target: TableFontTarget, run: TableRunRange) -> _Json:
+    text_style: _Json = {}
+    if run.font:
+        text_style["weightedFontFamily"] = {
+            "fontFamily": TABLE_FONT_FAMILY,
+            "weight": target.weight,
+        }
+        text_style["fontSize"] = {"magnitude": TABLE_FONT_SIZE_PT, "unit": "PT"}
+    if run.header:
+        text_style["bold"] = True
+    if run.color:
+        text_style["foregroundColor"] = _rgb_color(_COLORS.tint_foreground)
+    return {
+        "updateTextStyle": {
+            "range": {"tabId": target.tab_id, "startIndex": run.start, "endIndex": run.end},
+            "textStyle": text_style,
+            "fields": ",".join(text_style),
+        }
+    }
+
+
+def _plan_table(
+    document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
+) -> _PlannedTable | None:
     try:
-        project_table_fonts(document, plan, applied=applied)
-    except KeyError, IndexError, TypeError, ValueError, AttributeError:
-        return False
-    return True
+        table = _table_target(tab_id, content, ordinal)
+        targets = (
+            None if table is None else _paragraph_targets(document, table, obj(content[ordinal]))
+        )
+    except _PLAN_ERRORS:
+        return None
+    if table is None or targets is None:
+        return None
+    return _PlannedTable(table, tuple(targets))
 
 
-def _sha(value: object) -> str:
-    return hashlib.sha256(
-        json.dumps(
-            value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
-        ).encode()
-    ).hexdigest()
-
-
-def _tabs(document: dict[str, Any]) -> dict[DocsTabId, dict[str, Any]]:
-    result: dict[DocsTabId, dict[str, Any]] = {}
-    pending = list(document["tabs"])
-    while pending:
-        tab = pending.pop(0)
-        identifier = tab["tabProperties"]["tabId"]
-        if not isinstance(identifier, str) or not identifier or identifier in result:
-            raise ValueError
-        result[DocsTabId(identifier)] = tab["documentTab"]
-        if len(result) > MAX_DOC_TABS:
-            raise ValueError
-        pending.extend(tab.get("childTabs", []))
-    return result
-
-
-def _parents(document: dict[str, Any]) -> str:
-    return _sha(
-        [
-            document.get("namedStyles"),
-            {key: tab.get("namedStyles") for key, tab in _tabs(document).items()},
-        ]
+def _table_target(
+    tab_id: DocsTabId, content: list[JsonValue], ordinal: int
+) -> TableStyleTarget | None:
+    element = obj(content[ordinal])
+    if not _table_position_known(content, ordinal) or not _safe_table(element):
+        return None
+    table = obj(element["table"])
+    rows, columns = integer(table["rows"]), integer(table["columns"])
+    table_rows = [obj(row) for row in array(table["tableRows"])]
+    if not 0 < columns <= _MAX_COLUMNS or len(table_rows) != rows:
+        return None
+    if not all(_plain_row(row, columns) for row in table_rows):
+        return None
+    if (header_rows := _leading_header_rows(table_rows)) is None:
+        return None
+    return TableStyleTarget(
+        tab_id=tab_id,
+        body_ordinal=ordinal,
+        start=integer(element["startIndex"]),
+        rows=rows,
+        columns=columns,
+        header_rows=header_rows,
     )
 
 
-def _paragraphs(table: dict[str, Any]) -> list[_CellParagraph]:
-    result = []
-    for row_index, row in enumerate(table["table"]["tableRows"]):
-        for cell_index, cell in enumerate(row["tableCells"]):
-            for paragraph_index, element in enumerate(cell["content"]):
-                if "paragraph" in element:
-                    result.append(_CellParagraph(row_index, cell_index, paragraph_index, element))
-    return result
+def _plain_row(row: _Json, columns: int) -> bool:
+    cells = [obj(cell) for cell in array(row["tableCells"])]
+    return len(cells) == columns and all(
+        _unstyled_cell(cell) and _paragraph_only(cell) for cell in cells
+    )
 
 
-def _safe_table(table: dict[str, Any]) -> bool:
-    if set(table) - {"startIndex", "endIndex", "table"}:
+def _paragraph_only(cell: _Json) -> bool:
+    items = array(cell["content"])
+    return bool(items) and all("paragraph" in obj(item) for item in items)
+
+
+def _leading_header_rows(rows: list[_Json]) -> int | None:
+    headers = [obj(row.get("tableRowStyle", {})).get("tableHeader") is True for row in rows]
+    count = headers.index(False) if False in headers else len(headers)
+    return None if any(headers[count:]) else count
+
+
+def _unstyled_cell(cell: _Json) -> bool:
+    style = obj(cell.get("tableCellStyle", {}))
+    if set(style) - _CELL_KEYS:
         return False
-    value = table["table"]
-    if set(value) - {"rows", "columns", "tableRows", "tableStyle"}:
+    if style.get("rowSpan", 1) != 1 or style.get("columnSpan", 1) != 1:
         return False
-    previous_row_end = table["startIndex"]
-    for row in value["tableRows"]:
-        if (
-            set(row) - {"startIndex", "endIndex", "tableCells", "tableRowStyle"}
-            or not _contains(table, row)
-            or row["startIndex"] < previous_row_end
+    if style.get("backgroundColor", {}) not in ({}, {"color": {}}):
+        return False
+    return all(not obj(style.get(key, {})).get("magnitude") for key in _PADDING_KEYS)
+
+
+def _paragraph_targets(
+    document: _Json, table: TableStyleTarget, element: _Json
+) -> list[TableFontTarget] | None:
+    targets: list[TableFontTarget] = []
+    background = _cell_style(header=True)["backgroundColor"]
+    for row, cell, paragraph, item in _paragraphs(element):
+        header = row < table.header_rows
+        segments = _styleable_segments(item)
+        if segments is None:
+            if header and not _paragraph_contrast(document, table.tab_id, item, background):
+                return None
+            continue
+        paragraph_style = obj(obj(item["paragraph"]).get("paragraphStyle", {}))
+        if header and not _links_readable(
+            document, table.tab_id, paragraph_style, segments, background
         ):
-            return False
-        previous_row_end = row["endIndex"]
-        previous_cell_end = row["startIndex"]
-        for cell in row["tableCells"]:
-            if (
-                set(cell) - {"startIndex", "endIndex", "content", "tableCellStyle"}
-                or not _contains(row, cell)
-                or cell["startIndex"] < previous_cell_end
-            ):
-                return False
-            previous_cell_end = cell["endIndex"]
-            previous_end = cell["startIndex"]
-            for element in cell["content"]:
-                if not _contains(cell, element) or element["startIndex"] < previous_end:
-                    return False
-                previous_end = element["endIndex"]
-    return True
-
-
-def _contains(parent: dict[str, Any], child: dict[str, Any]) -> bool:
-    bounds = [
-        parent.get("startIndex"),
-        parent.get("endIndex"),
-        child.get("startIndex"),
-        child.get("endIndex"),
-    ]
-    return all(type(value) is int for value in bounds) and bool(
-        parent["startIndex"] <= child["startIndex"] < child["endIndex"] <= parent["endIndex"]
-    )
-
-
-def _paragraph_count(value: object) -> int:
-    match value:
-        case dict() as mapping:
-            return int("paragraph" in mapping) + sum(
-                _paragraph_count(child) for child in mapping.values()
-            )
-        case list() as values:
-            return sum(_paragraph_count(child) for child in values)
-        case _:
-            return 0
-
-
-def _table_position_known(content: list[dict[str, Any]], ordinal: int) -> bool:
-    table = content[ordinal]
-    if type(table.get("startIndex")) is not int or type(table.get("endIndex")) is not int:
-        return False
-    return all(
-        type(element.get("endIndex")) is int and element["endIndex"] <= table["startIndex"]
-        for element in content[:ordinal]
-    ) and all(
-        type(element.get("startIndex")) is int and element["startIndex"] >= table["endIndex"]
-        for element in content[ordinal + 1 :]
-    )
-
-
-def _candidate(element: dict[str, Any]) -> bool:
-    paragraph = element["paragraph"]
-    if set(element) - {"startIndex", "endIndex", "paragraph"} or set(paragraph) - {
-        "elements",
-        "paragraphStyle",
-    }:
-        return False
-    parts = paragraph.get("elements", [])
-    if not parts:
-        return False
-    for part in parts:
-        if set(part) - {"startIndex", "endIndex", "textRun"} or "textRun" not in part:
-            return False
-        run = part["textRun"]
-        if set(run) - {"content", "textStyle"}:
-            return False
-        style = run.get("textStyle", {})
-        if not isinstance(style, dict) or set(style) - _STYLE_KEYS:
-            return False
-        text = run.get("content")
-        if not isinstance(text, str) or any(
-            c.isalpha() and "LATIN" not in unicodedata.name(c, "") for c in text
-        ):
-            return False
-        if text != "\n":
-            family = style.get("weightedFontFamily", {})
-            font = family.get("fontFamily") if isinstance(family, dict) else None
-            if (
-                not isinstance(font, str)
-                or not font
-                or any(
-                    token in font.casefold()
-                    for token in (
-                        "mono",
-                        "courier",
-                        "consolas",
-                        "menlo",
-                        "code",
-                        "math",
-                        "symbol",
-                        "monaco",
-                        "andale",
-                        "cascadia",
-                    )
+            return None
+        weight = _uniform_weight(document, table.tab_id, paragraph_style, segments)
+        font = weight is not None and not _non_latin("".join(s.content for s in segments))
+        runs = _run_ranges(segments, font=font, header=header)
+        if runs:
+            targets.append(
+                _target(
+                    table,
+                    _CellParagraph(row, cell, paragraph, item),
+                    runs,
+                    weight=weight if font else None,
+                    header=header,
                 )
-            ):
-                return False
-            if style.get("baselineOffset", "NONE") != "NONE":
-                return False
-    if not "".join(part["textRun"]["content"] for part in parts).strip():
-        return False
-    native_paragraph_font_sha256(element)
+            )
+    return targets
+
+
+def _links_readable(
+    document: _Json,
+    tab_id: DocsTabId,
+    paragraph_style: _Json,
+    segments: list[_Segment],
+    background: JsonValue,
+) -> bool:
+    return all(
+        table_text_has_readable_contrast(
+            _resolved_colors(document, tab_id, paragraph_style, segment.style), background
+        )
+        for segment in segments
+        if not segment.terminator and "link" in segment.style
+    )
+
+
+def _target(
+    table: TableStyleTarget,
+    located: _CellParagraph,
+    runs: tuple[TableRunRange, ...],
+    *,
+    weight: int | None,
+    header: bool,
+) -> TableFontTarget:
+    target = TableFontTarget(
+        tab_id=table.tab_id,
+        body_ordinal=table.body_ordinal,
+        row=located.row,
+        cell=located.cell,
+        paragraph=located.ordinal,
+        start=integer(located.element["startIndex"]),
+        end=integer(located.element["endIndex"]) - 1,
+        font=weight is not None,
+        weight=weight,
+        header=header,
+        runs=runs,
+        residual_sha256="0" * 64,
+    )
+    return target.model_copy(
+        update={"residual_sha256": _residual_sha256(located.element, target, applied=False)}
+    )
+
+
+def _styleable_segments(element: _Json) -> list[_Segment] | None:
+    try:
+        paragraph = obj(element["paragraph"])
+        if set(element) - {"startIndex", "endIndex", "paragraph"} or set(paragraph) - {
+            "elements",
+            "paragraphStyle",
+        }:
+            return None
+        segments = _segments(element)
+    except _PLAN_ERRORS:
+        return None
+    for segment in segments:
+        style = segment.style
+        family = style.get("weightedFontFamily", {})
+        if (
+            set(style) - _STYLE_KEYS
+            or not isinstance(family, dict)
+            or set(family) - {"fontFamily", "weight"}
+            or style.get("baselineOffset", "NONE") != "NONE"
+        ):
+            return None
+    if not "".join(segment.content for segment in segments).strip():
+        return None
+    return segments
+
+
+def _segments(element: _Json) -> list[_Segment]:
+    start, end = integer(element["startIndex"]), integer(element["endIndex"])
+    parts = array(obj(element["paragraph"])["elements"])
+    if not 0 <= start < end or not parts:
+        raise ValueError
+    result: list[_Segment] = []
+    cursor = start
+    for value in parts:
+        part = obj(value)
+        result.extend(_part_segments(part, cursor, end))
+        cursor = integer(part["endIndex"])
+    if cursor != end:
+        raise ValueError
+    return result
+
+
+def _part_segments(part: _Json, cursor: int, end: int) -> list[_Segment]:
+    if set(part) - {"startIndex", "endIndex", "textRun"}:
+        raise ValueError
+    run = obj(part["textRun"])
+    text, style = run.get("content"), obj(run.get("textStyle", {}))
+    if set(run) - {"content", "textStyle"} or not isinstance(text, str) or not text:
+        raise ValueError
+    right = integer(part["endIndex"])
+    if integer(part["startIndex"]) != cursor or right != cursor + utf16_length(text):
+        raise ValueError
+    if right != end:
+        return [_Segment(cursor, right, text, style, terminator=False)]
+    if not text.endswith("\n"):
+        raise ValueError
+    terminator = _Segment(right - 1, right, "\n", style, terminator=True)
+    if not text[:-1]:
+        return [terminator]
+    return [_Segment(cursor, right - 1, text[:-1], style, terminator=False), terminator]
+
+
+def _uniform_weight(
+    document: _Json, tab_id: DocsTabId, paragraph_style: _Json, segments: list[_Segment]
+) -> int | None:
+    weights = {
+        resolve_native_font_values(document, tab_id, paragraph_style, segment.style).weight
+        for segment in segments
+        if not segment.terminator and not _code_style(segment.style)
+    }
+    return next(iter(weights)) if len(weights) == 1 else None
+
+
+def _run_ranges(segments: list[_Segment], *, font: bool, header: bool) -> tuple[TableRunRange, ...]:
+    ranges: list[TableRunRange] = []
+    for segment in segments:
+        if segment.terminator:
+            continue
+        item = TableRunRange(
+            start=segment.start,
+            end=segment.end,
+            font=font and not _code_style(segment.style),
+            header=header,
+            color=header and "link" not in segment.style,
+        )
+        if not (item.font or item.header or item.color):
+            continue
+        previous = ranges[-1] if ranges else None
+        if (
+            previous is not None
+            and previous.end == item.start
+            and (previous.font, previous.header, previous.color)
+            == (item.font, item.header, item.color)
+        ):
+            ranges[-1] = previous.model_copy(update={"end": item.end})
+        else:
+            ranges.append(item)
+    return tuple(ranges)
+
+
+def _paragraph_contrast(
+    document: _Json, tab_id: DocsTabId, element: _Json, background: JsonValue
+) -> bool:
+    paragraph = obj(element.get("paragraph", {}))
+    paragraph_style = obj(paragraph.get("paragraphStyle", {}))
+    for value in array(paragraph.get("elements", [])):
+        run = obj(value).get("textRun")
+        if not isinstance(run, dict) or not str(run.get("content", "")).strip():
+            continue
+        colors = _resolved_colors(document, tab_id, paragraph_style, obj(run.get("textStyle", {})))
+        if not table_text_has_readable_contrast(colors, background):
+            return False
     return True
+
+
+def _resolved_colors(
+    document: _Json, tab_id: DocsTabId, paragraph_style: _Json, style: _Json
+) -> _Json:
+    named = _named_text_styles(document, tab_id)
+    result: _Json = {}
+    for value in (
+        named.get("NORMAL_TEXT", {}),
+        named.get(str(paragraph_style.get("namedStyleType", "NORMAL_TEXT")), {}),
+        style,
+    ):
+        for key in ("foregroundColor", "backgroundColor"):
+            if key in value:
+                result[key] = value[key]
+    return result
+
+
+def _named_text_styles(document: _Json, tab_id: DocsTabId) -> dict[str, _Json]:
+    named = obj(
+        _tabs(document).get(tab_id, {}).get("namedStyles") or document.get("namedStyles") or {}
+    )
+    result: dict[str, _Json] = {}
+    for value in array(named.get("styles", [])):
+        style = obj(value)
+        result[str(style.get("namedStyleType"))] = obj(style.get("textStyle", {}))
+    return result
 
 
 def _project(
-    document: dict[str, Any], targets: tuple[TableFontTarget, ...], *, applied: bool
-) -> dict[str, Any]:
+    document: _Json,
+    tables: tuple[TableStyleTarget, ...],
+    targets: tuple[TableFontTarget, ...],
+    *,
+    applied: bool,
+) -> _Json:
     result = deepcopy(document)
     tabs = _tabs(result)
+    table_identities = {(table.tab_id, table.body_ordinal) for table in tables}
     identities = {(t.tab_id, t.body_ordinal, t.row, t.cell, t.paragraph) for t in targets}
-    if len(identities) != len(targets):
+    if len(table_identities) != len(tables) or len(identities) != len(targets):
+        raise ValueError
+    if any((target.tab_id, target.body_ordinal) not in table_identities for target in targets):
         raise ValueError
     for target in targets:
         element = _at(tabs, target)
-        text = "".join(part["textRun"]["content"] for part in element["paragraph"]["elements"])
-        if applied and not _has_font(element):
-            raise ValueError
         if (
-            element["startIndex"] != target.start
-            or element["endIndex"] != target.end + 1
-            or not target.start < target.split <= target.end
-            or target.split != target.start + utf16_length(text[0])
-            or native_paragraph_font_sha256(element) != target.residual_sha256
+            element.get("startIndex") != target.start
+            or element.get("endIndex") != target.end + 1
+            or _residual_sha256(element, target, applied=applied) != target.residual_sha256
         ):
             raise ValueError
         element.clear()
@@ -338,34 +559,265 @@ def _project(
             {
                 "startIndex": target.start,
                 "endIndex": target.end + 1,
-                "fontResidualSha256": target.residual_sha256,
+                "tableStyleResidualSha256": target.residual_sha256,
             }
         )
+    for table in tables:
+        _project_cells(tabs, table, applied=applied)
     return result
 
 
-def _at(tabs: dict[DocsTabId, dict[str, Any]], target: TableFontTarget) -> dict[str, Any]:
-    element: dict[str, Any] = tabs[target.tab_id]["body"]["content"][target.body_ordinal]["table"][
-        "tableRows"
-    ][target.row]["tableCells"][target.cell]["content"][target.paragraph]
-    return element
+def _project_cells(tabs: dict[DocsTabId, _Json], table: TableStyleTarget, *, applied: bool) -> None:
+    element = obj(array(obj(tabs[table.tab_id]["body"])["content"])[table.body_ordinal])
+    value = obj(element["table"])
+    rows = array(value["tableRows"])
+    if (
+        element.get("startIndex") != table.start
+        or value.get("rows") != table.rows
+        or value.get("columns") != table.columns
+        or len(rows) != table.rows
+    ):
+        raise ValueError
+    for index, row in enumerate(rows):
+        expected = _cell_style(header=index < table.header_rows)
+        cells = array(obj(row)["tableCells"])
+        if len(cells) != table.columns:
+            raise ValueError
+        for cell_value in cells:
+            cell = obj(cell_value)
+            style = obj(cell.get("tableCellStyle", {}))
+            for key, wanted in expected.items():
+                if applied and not _matches(style.get(key), wanted):
+                    raise ValueError
+                style.pop(key, None)
+            if "tableCellStyle" in cell and not style:
+                cell.pop("tableCellStyle")
 
 
-def _has_font(element: dict[str, Any]) -> bool:
-    return all(
-        part["textRun"].get("textStyle", {}).get("weightedFontFamily", {}).get("fontFamily")
-        == TABLE_FONT_FAMILY
-        for part in element["paragraph"]["elements"]
-        if part["textRun"]["content"] != "\n"
+def _residual_sha256(element: _Json, target: TableFontTarget, *, applied: bool) -> str:
+    segments = _segments(element)
+    paragraph = deepcopy(obj(element["paragraph"]))
+    paragraph.pop("elements")
+    canonical: list[JsonValue] = []
+    previous: _Json | None = None
+    for segment in segments:
+        style = deepcopy(segment.style)
+        check = applied and not segment.terminator
+        if target.font and not _code_style(style):
+            _project_font(style, target, check=check)
+        if target.header:
+            _project_header(style, check=check)
+        if previous is not None and previous["style"] == style:
+            previous["content"] = str(previous["content"]) + segment.content
+        else:
+            previous = {"content": segment.content, "style": style}
+            canonical.append(previous)
+    return _sha({"paragraph": paragraph, "runs": canonical})
+
+
+def _project_font(style: _Json, target: TableFontTarget, *, check: bool) -> None:
+    family = obj(style.get("weightedFontFamily", {}))
+    if check and (
+        family.get("fontFamily") != TABLE_FONT_FAMILY
+        or family.get("weight") != target.weight
+        or not _matches(style.get("fontSize"), {"magnitude": TABLE_FONT_SIZE_PT, "unit": "PT"})
+    ):
+        raise ValueError
+    style.pop("weightedFontFamily", None)
+    style.pop("fontSize", None)
+
+
+def _project_header(style: _Json, *, check: bool) -> None:
+    if check and style.get("bold") is not True:
+        raise ValueError
+    style.pop("bold", None)
+    if "link" in style:
+        return
+    if check and not _matches(style.get("foregroundColor"), _rgb_color(_COLORS.tint_foreground)):
+        raise ValueError
+    style.pop("foregroundColor", None)
+
+
+def _cell_style(*, header: bool) -> _Json:
+    border: _Json = {
+        "color": _rgb_color(_COLORS.border),
+        "width": {"magnitude": _BORDER_WIDTH_PT, "unit": "PT"},
+        "dashStyle": "SOLID",
+    }
+    style: _Json = {key: deepcopy(border) for key in _BORDER_KEYS}
+    style.update(
+        {
+            "paddingTop": {"magnitude": _PADDING_VERTICAL_PT, "unit": "PT"},
+            "paddingBottom": {"magnitude": _PADDING_VERTICAL_PT, "unit": "PT"},
+            "paddingLeft": {"magnitude": _PADDING_HORIZONTAL_PT, "unit": "PT"},
+            "paddingRight": {"magnitude": _PADDING_HORIZONTAL_PT, "unit": "PT"},
+        }
+    )
+    if header:
+        style["backgroundColor"] = _rgb_color(_COLORS.primary_tint)
+    return style
+
+
+def _rgb_color(value: str) -> _Json:
+    normalized = value.removeprefix("#")
+    rgb: _Json = {
+        key: int(normalized[index : index + 2], _HEX_BASE) / _CHANNEL_MAX
+        for index, key in zip((0, 2, 4), ("red", "green", "blue"), strict=True)
+    }
+    return {"color": {"rgbColor": rgb}}
+
+
+def _matches(observed: JsonValue, expected: JsonValue) -> bool:
+    if isinstance(expected, dict):
+        if not isinstance(observed, dict):
+            return False
+        return all(
+            _matches(observed.get(key, 0.0 if isinstance(value, float) else None), value)
+            for key, value in expected.items()
+        )
+    if isinstance(expected, bool) or not isinstance(expected, (int, float)):
+        return observed == expected
+    if isinstance(observed, bool) or not isinstance(observed, (int, float)):
+        return False
+    tolerance = _COLOR_TOLERANCE if isinstance(expected, float) else _DIMENSION_TOLERANCE
+    return abs(observed - expected) < tolerance
+
+
+def _code_style(style: _Json) -> bool:
+    family = style.get("weightedFontFamily", {})
+    font = family.get("fontFamily", "") if isinstance(family, dict) else ""
+    return isinstance(font, str) and any(token in font.casefold() for token in _CODE_TOKENS)
+
+
+def _non_latin(text: str) -> bool:
+    return any(
+        character.isalpha() and "LATIN" not in unicodedata.name(character, "") for character in text
     )
 
 
-def _inventory(document: dict[str, Any]) -> str:
-    return _sha(
-        [
-            (tab_id, ordinal, element)
-            for tab_id, tab in _tabs(document).items()
-            for ordinal, element in enumerate(tab.get("body", {}).get("content", []))
-            if "table" in element
-        ]
+def _sha(value: JsonValue) -> str:
+    return hashlib.sha256(
+        json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode()
+    ).hexdigest()
+
+
+def _tabs(document: _Json) -> dict[DocsTabId, _Json]:
+    result: dict[DocsTabId, _Json] = {}
+    pending = list(array(document["tabs"]))
+    while pending:
+        tab = obj(pending.pop(0))
+        identifier = obj(tab["tabProperties"])["tabId"]
+        if not isinstance(identifier, str) or not identifier or identifier in result:
+            raise ValueError
+        result[DocsTabId(identifier)] = obj(tab["documentTab"])
+        if len(result) > MAX_DOC_TABS:
+            raise ValueError
+        pending.extend(array(tab.get("childTabs", [])))
+    return result
+
+
+def _parents(document: _Json) -> str:
+    named: _Json = {key: tab.get("namedStyles") for key, tab in _tabs(document).items()}
+    return _sha([document.get("namedStyles"), named])
+
+
+def _paragraphs(table: _Json) -> list[_CellParagraph]:
+    result: list[_CellParagraph] = []
+    for row_index, row in enumerate(array(obj(table["table"])["tableRows"])):
+        for cell_index, cell in enumerate(array(obj(row)["tableCells"])):
+            for paragraph_index, value in enumerate(array(obj(cell)["content"])):
+                element = obj(value)
+                if "paragraph" in element:
+                    result.append(_CellParagraph(row_index, cell_index, paragraph_index, element))
+    return result
+
+
+def _safe_table(table: _Json) -> bool:
+    if set(table) - {"startIndex", "endIndex", "table"}:
+        return False
+    value = obj(table["table"])
+    if set(value) - {"rows", "columns", "tableRows", "tableStyle"}:
+        return False
+    previous_row_end = table["startIndex"]
+    for row_value in array(value["tableRows"]):
+        row = obj(row_value)
+        if (
+            set(row) - {"startIndex", "endIndex", "tableCells", "tableRowStyle"}
+            or not _contains(table, row)
+            or integer(row["startIndex"]) < integer(previous_row_end)
+        ):
+            return False
+        previous_row_end = row["endIndex"]
+        previous_cell_end = row["startIndex"]
+        for cell_value in array(row["tableCells"]):
+            cell = obj(cell_value)
+            if (
+                set(cell) - {"startIndex", "endIndex", "content", "tableCellStyle"}
+                or not _contains(row, cell)
+                or integer(cell["startIndex"]) < integer(previous_cell_end)
+            ):
+                return False
+            previous_cell_end = cell["endIndex"]
+            previous_end = cell["startIndex"]
+            for item in array(cell["content"]):
+                element = obj(item)
+                if not _contains(cell, element) or integer(element["startIndex"]) < integer(
+                    previous_end
+                ):
+                    return False
+                previous_end = element["endIndex"]
+    return True
+
+
+def _contains(parent: _Json, child: _Json) -> bool:
+    bounds = [
+        parent.get("startIndex"),
+        parent.get("endIndex"),
+        child.get("startIndex"),
+        child.get("endIndex"),
+    ]
+    if not all(type(value) is int for value in bounds):
+        return False
+    parent_start, parent_end, child_start, child_end = (integer(value) for value in bounds)
+    return parent_start <= child_start < child_end <= parent_end
+
+
+def _paragraph_count(value: JsonValue) -> int:
+    match value:
+        case dict():
+            return int("paragraph" in value) + sum(
+                _paragraph_count(child) for child in value.values()
+            )
+        case list():
+            return sum(_paragraph_count(child) for child in value)
+        case _:
+            return 0
+
+
+def _table_position_known(content: list[JsonValue], ordinal: int) -> bool:
+    table = obj(content[ordinal])
+    start, end = table.get("startIndex"), table.get("endIndex")
+    if type(start) is not int or type(end) is not int:
+        return False
+    before = [obj(element).get("endIndex") for element in content[:ordinal]]
+    after = [obj(element).get("startIndex") for element in content[ordinal + 1 :]]
+    return all(type(value) is int and value <= start for value in before) and all(
+        type(value) is int and value >= end for value in after
     )
+
+
+def _at(tabs: dict[DocsTabId, _Json], target: TableFontTarget) -> _Json:
+    table = obj(array(obj(tabs[target.tab_id]["body"])["content"])[target.body_ordinal])
+    cells = array(obj(array(obj(table["table"])["tableRows"])[target.row])["tableCells"])
+    return obj(array(obj(cells[target.cell])["content"])[target.paragraph])
+
+
+def _inventory(document: _Json) -> str:
+    tables: list[JsonValue] = []
+    for tab_id, tab in _tabs(document).items():
+        for ordinal, element in enumerate(array(obj(tab.get("body", {})).get("content", []))):
+            if "table" in obj(element):
+                tables.append([tab_id, ordinal, element])
+    return _sha(tables)

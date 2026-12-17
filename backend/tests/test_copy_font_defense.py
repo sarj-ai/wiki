@@ -72,6 +72,9 @@ def readback_gateway_factory() -> type[_ReadbackGateway]:
     return _ReadbackGateway
 
 
+_AMBIGUOUS_FAMILY_WITHOUT_WEIGHT: dict[str, JsonValue] = {"fontFamily": "Arial"}
+
+
 def document(*, known: bool = True, formatted: bool = False) -> dict[str, Any]:
     value = legacy._source()
     value["tabs"][0]["documentTab"]["body"]["content"][0]["paragraph"]["paragraphStyle"] = {}
@@ -81,6 +84,9 @@ def document(*, known: bool = True, formatted: bool = False) -> dict[str, Any]:
                 "fontFamily": "Nunito" if formatted else "Arial",
                 "weight": 700 if part["textRun"]["textStyle"]["bold"] else 400,
             }
+    else:
+        for part in parts(value):
+            part["textRun"]["textStyle"]["weightedFontFamily"] = _AMBIGUOUS_FAMILY_WITHOUT_WEIGHT
     if formatted:
         for part in parts(value)[:-1]:
             part["textRun"]["textStyle"].update(
