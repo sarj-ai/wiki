@@ -13,7 +13,11 @@ from app.document_transform.copy_draft_state import (
     IncompleteDraft,
     UnmodifiedDraft,
 )
-from app.document_transform.custom_furniture import CustomFurnitureBinding, CustomHeaderTitleTarget
+from app.document_transform.custom_furniture import (
+    CustomFurnitureBinding,
+    CustomHeaderTitleTarget,
+    TitleOnlyHeader,
+)
 from app.document_transform.header_provenance import HeaderIdentityEvidence
 from app.document_transform.ir import DocumentIR
 from app.document_transform.native_date_flow import NativeDateCheckpoint
@@ -113,6 +117,7 @@ class InPlaceInspection:
     custom_furniture: tuple[CustomFurnitureBinding, ...] = ()
     custom_header_title_targets: tuple[CustomHeaderTitleTarget, ...] = ()
     custom_header_titles_present: tuple[CustomHeaderTitleTarget, ...] = ()
+    title_only_headers: tuple[TitleOnlyHeader, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

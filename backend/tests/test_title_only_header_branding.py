@@ -1,0 +1,597 @@
+from copy import deepcopy
+from typing import NamedTuple, override
+import uuid
+
+from pydantic import JsonValue
+import pytest
+
+from app.document_transform.brand import SarjBrandProfile, build_copy_mutations
+from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST, HEADER_TITLE_SEPARATOR
+from app.document_transform.custom_furniture import (
+    TitleOnlyHeader,
+    title_only_header_clear_requests,
+)
+from app.document_transform.errors import DocumentGatewayError
+from app.document_transform.executor import (
+    DocumentTransformCheckpointStore,
+    DocumentTransformExecutor,
+)
+from app.document_transform.gateway import (
+    InPlaceInspection,
+    InPlaceStageResult,
+    NativeDocumentSnapshot,
+    SourceSnapshot,
+)
+from app.document_transform.google_gateway import GoogleDocumentGateway
+from app.document_transform.ir import DocumentIR, parse_google_document
+from app.document_transform.models import PatchGenerator
+from app.document_transform.readability_json import array, obj
+from app.document_transform.schemas import (
+    DocumentTransformCheckpoint,
+    DocumentTransformRequest,
+    DocumentTransformResult,
+    DriveFileSource,
+    OutputStrategy,
+    TabNamingCheckpoint,
+    TextPatch,
+    TransformMode,
+    TransformPhase,
+)
+from app.document_transform.source_access import NativeSourceAccess, PersonalDrive
+from app.document_transform.verification import BrandVerification
+from app.files.service import GoogleFilesService
+from app.identifiers import DocsRevisionId, DocsSegmentId, DocsTabId, FileId, TaskId
+from tests.bulk_round6_support import BulkDrive, bulk_user
+
+
+type JsonObject = dict[str, JsonValue]
+
+_TITLE = "Decision"
+_GREY = 115 / 255
+_INK = 10 / 255
+_HEADER = (DocsTabId("tab-a"), DocsSegmentId("header-a"))
+
+
+def _rgb(level: float) -> JsonObject:
+    return {"color": {"rgbColor": {"red": level, "green": level, "blue": level}}}
+
+
+def _authored_style() -> JsonObject:
+    return {
+        "weightedFontFamily": {"fontFamily": "Arial"},
+        "fontSize": {"magnitude": 11, "unit": "PT"},
+    }
+
+
+def _authored(text: str, style: JsonObject | None = None) -> JsonObject:
+    return {"textRun": {"content": text, "textStyle": style or _authored_style()}}
+
+
+def _brand_title_run() -> JsonObject:
+    return {
+        "textRun": {
+            "content": f"{_TITLE}{HEADER_TITLE_SEPARATOR}",
+            "textStyle": {
+                "weightedFontFamily": {"fontFamily": "Nunito"},
+                "fontSize": {"magnitude": 9, "unit": "PT"},
+                "foregroundColor": _rgb(_GREY),
+                "bold": True,
+            },
+        }
+    }
+
+
+def _logo() -> JsonObject:
+    return {
+        "inlineObjectProperties": {
+            "embeddedObject": {
+                "imageProperties": {"sourceUri": CURRENT_BRAND_MANIFEST.assets.logo_uri},
+                "size": {
+                    "width": {"magnitude": 52, "unit": "PT"},
+                    "height": {"magnitude": 28, "unit": "PT"},
+                },
+            }
+        }
+    }
+
+
+def _margin() -> JsonObject:
+    return {"magnitude": 72, "unit": "PT"}
+
+
+def _body() -> JsonObject:
+    return {
+        "content": [
+            {
+                "startIndex": 1,
+                "endIndex": 11,
+                "paragraph": {
+                    "paragraphStyle": {
+                        "namedStyleType": "NORMAL_TEXT",
+                        "alignment": "JUSTIFIED",
+                        "lineSpacing": 115,
+                        "spaceAbove": {"magnitude": 0, "unit": "PT"},
+                        "spaceBelow": {"magnitude": 6, "unit": "PT"},
+                        "keepWithNext": False,
+                    },
+                    "elements": [
+                        {
+                            "startIndex": 1,
+                            "endIndex": 11,
+                            "textRun": {
+                                "content": "Approved.\n",
+                                "textStyle": {
+                                    "weightedFontFamily": {"fontFamily": "Nunito"},
+                                    "fontSize": {"magnitude": 11, "unit": "PT"},
+                                    "foregroundColor": _rgb(_INK),
+                                },
+                            },
+                        }
+                    ],
+                },
+            }
+        ]
+    }
+
+
+def _document(header_elements: list[JsonValue]) -> JsonObject:
+    header: JsonObject = {
+        "content": [
+            {
+                "paragraph": {
+                    "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"},
+                    "elements": header_elements,
+                }
+            }
+        ]
+    }
+    named_text: JsonObject = {
+        "fontSize": {"magnitude": 11, "unit": "PT"},
+        "foregroundColor": _rgb(_INK),
+    }
+    tab: JsonObject = {
+        "namedStyles": {"styles": [{"namedStyleType": "NORMAL_TEXT", "textStyle": named_text}]},
+        "inlineObjects": {"logo-1": _logo()},
+        "documentStyle": {
+            "marginLeft": _margin(),
+            "marginRight": _margin(),
+            "marginTop": _margin(),
+            "marginBottom": _margin(),
+            "defaultHeaderId": "header-a",
+        },
+        "headers": {"header-a": header},
+        "body": _body(),
+    }
+    return {
+        "documentId": "source",
+        "revisionId": "revision-1",
+        "tabs": [{"tabProperties": {"tabId": "tab-a"}, "documentTab": tab, "childTabs": []}],
+    }
+
+
+def _title_only(text: str) -> JsonObject:
+    return _document([_authored(text)])
+
+
+def _post_first_pass() -> JsonObject:
+    return _document([_brand_title_run(), _authored(f"{_TITLE}\n")])
+
+
+def _tab(document: JsonObject) -> JsonObject:
+    return obj(obj(array(document["tabs"])[0])["documentTab"])
+
+
+def _header_paragraph(document: JsonObject) -> JsonObject:
+    header = obj(obj(_tab(document)["headers"])["header-a"])
+    return obj(obj(array(header["content"])[0])["paragraph"])
+
+
+def _with_footer(document: JsonObject) -> JsonObject:
+    tab = _tab(document)
+    obj(tab["documentStyle"])["defaultFooterId"] = "footer-a"
+    tab["footers"] = {"footer-a": {"content": [{"paragraph": {"elements": [_authored("\n")]}}]}}
+    return document
+
+
+def _with_first_page_header(document: JsonObject) -> JsonObject:
+    tab = _tab(document)
+    headers = obj(tab["headers"])
+    obj(tab["documentStyle"])["firstPageHeaderId"] = "header-first"
+    headers["header-first"] = deepcopy(headers["header-a"])
+    return document
+
+
+def _with_second_paragraph(document: JsonObject) -> JsonObject:
+    content = array(obj(obj(_tab(document)["headers"])["header-a"])["content"])
+    content.append(deepcopy(content[0]))
+    return document
+
+
+def _gateway() -> GoogleDocumentGateway:
+    return GoogleDocumentGateway(
+        user=bulk_user(),
+        files=GoogleFilesService(user=bulk_user(), drive=BulkDrive()),
+        logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+    )
+
+
+def _snapshot(document: JsonObject, *, title: str = _TITLE) -> NativeDocumentSnapshot:
+    revision = document["revisionId"]
+    assert isinstance(revision, str)
+    return NativeDocumentSnapshot(
+        title=title,
+        parent_folder_id=FileId("folder"),
+        modified_time="now",
+        revision_id=DocsRevisionId(revision),
+        google_document=document,
+        access=NativeSourceAccess(owned_by_me=True, can_edit=True, location=PersonalDrive()),
+    )
+
+
+async def _inspect(document: JsonObject, *, title: str = _TITLE) -> InPlaceInspection:
+    return await _gateway().inspect_in_place(snapshot=_snapshot(document, title=title), title=title)
+
+
+def _segment_id(request: JsonValue) -> str | None:
+    for body in obj(request).values():
+        if not isinstance(body, dict):
+            continue
+        for field in ("endOfSegmentLocation", "range", "location"):
+            location = body.get(field)
+            if isinstance(location, dict) and isinstance(segment := location.get("segmentId"), str):
+                return segment
+    return None
+
+
+def _apply_header_requests(document: JsonObject, requests: list[JsonValue]) -> None:
+    paragraph = _header_paragraph(document)
+    elements = array(paragraph["elements"])
+    for raw in requests:
+        request = obj(raw)
+        if "deleteContentRange" in request:
+            span = obj(obj(request["deleteContentRange"])["range"])
+            text = "".join(str(obj(obj(item)["textRun"])["content"]) for item in elements)
+            assert (span["startIndex"], span["endIndex"]) == (0, len(text) - 1)
+            newline = obj(obj(elements[-1])["textRun"])
+            kept: JsonObject = {"content": "\n", "textStyle": newline.get("textStyle", {})}
+            elements[:] = [{"textRun": kept}]
+        elif "insertText" in request:
+            newline = obj(obj(elements[-1])["textRun"])
+            inserted: JsonObject = {
+                "content": obj(request["insertText"])["text"],
+                "textStyle": deepcopy(newline.get("textStyle", {})),
+            }
+            elements.insert(len(elements) - 1, {"textRun": inserted})
+        elif "insertInlineImage" in request:
+            image: JsonObject = {"inlineObjectElement": {"inlineObjectId": "logo-1"}}
+            elements.insert(len(elements) - 1, image)
+        elif "updateParagraphStyle" in request:
+            update = obj(obj(request["updateParagraphStyle"])["paragraphStyle"])
+            obj(paragraph["paragraphStyle"]).update(update)
+        elif "updateTextStyle" in request:
+            update = obj(obj(request["updateTextStyle"])["textStyle"])
+            for element in elements[:-1]:
+                run = obj(element).get("textRun")
+                if isinstance(run, dict):
+                    obj(run["textStyle"]).update(update)
+
+
+def _brand_requests(document: JsonObject, inspection: InPlaceInspection) -> list[JsonValue]:
+    ir = parse_google_document(document, title=_TITLE)
+    shell = build_copy_mutations(
+        ir,
+        ir,
+        profile=SarjBrandProfile(),
+        headers=inspection.headers,
+        logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+    )
+    requests: list[JsonValue] = [*title_only_header_clear_requests(inspection.title_only_headers)]
+    for request in shell:
+        value: JsonValue = request
+        if _segment_id(value) == "header-a":
+            requests.append(value)
+    return requests
+
+
+@pytest.mark.parametrize(
+    ("document", "end_index"),
+    [
+        pytest.param(_title_only(f"{_TITLE}\n"), 8, id="title-only"),
+        pytest.param(_title_only(" \tDECISION \u00a0\n"), 12, id="case-and-whitespace"),
+        pytest.param(_post_first_pass(), 21, id="post-first-pass-doubled"),
+    ],
+)
+async def test_title_only_header_is_classified_for_replacement(
+    document: JsonObject, end_index: int
+) -> None:
+    inspection = await _inspect(document)
+
+    assert not inspection.custom_furniture
+    assert not inspection.custom_header_title_targets
+    assert not inspection.unknown_header_tab_ids
+    assert inspection.brand is BrandVerification.MISMATCH
+    assert [(item.tab_id, item.header_id) for item in inspection.headers] == [_HEADER]
+    assert inspection.title_only_headers == (
+        TitleOnlyHeader(tab_id=_HEADER[0], header_id=_HEADER[1], terminal_newline_index=end_index),
+    )
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        pytest.param(_title_only(f"{_TITLE}\n"), id="title-only"),
+        pytest.param(_title_only(" \tDECISION \u00a0\n"), id="case-and-whitespace"),
+        pytest.param(_post_first_pass(), id="post-first-pass-doubled"),
+    ],
+)
+async def test_title_only_header_is_replaced_by_the_sarj_brand(document: JsonObject) -> None:
+    inspection = await _inspect(document)
+    before = deepcopy(document)
+    _apply_header_requests(document, _brand_requests(document, inspection))
+
+    after = await _inspect(document)
+    assert after.brand is BrandVerification.FULL
+    assert not after.custom_furniture
+    assert not after.title_only_headers
+    verification = await _gateway().verify_in_place(
+        document=document,
+        title=_TITLE,
+        expected=parse_google_document(before, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+    assert verification.content_preserved
+    assert verification.structure_preserved
+    assert verification.brand is BrandVerification.FULL
+
+
+async def test_case_variant_title_only_header_matches_the_document_title() -> None:
+    inspection = await _inspect(_title_only("Mobile APP PRD\n"), title="Mobile App PRD")
+
+    assert not inspection.custom_furniture
+    assert [item.terminal_newline_index for item in inspection.title_only_headers] == [14]
+
+
+async def test_title_only_header_requires_a_nonblank_document_title() -> None:
+    inspection = await _inspect(_title_only("Untitled\n"), title="  ")
+
+    assert inspection.custom_furniture
+    assert not inspection.title_only_headers
+
+
+def _linked_title() -> JsonObject:
+    style = _authored_style()
+    style["link"] = {"url": "https://example.test"}
+    return _document([_authored(f"{_TITLE}\n", style)])
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        pytest.param(_title_only("Decision draft\n"), id="extra-text"),
+        pytest.param(_title_only("Confidential\n"), id="other-text"),
+        pytest.param(_title_only("DecisionDecision\n"), id="unseparated-repeat"),
+        pytest.param(
+            _document(
+                [
+                    _authored(f"{_TITLE} "),
+                    {"inlineObjectElement": {"inlineObjectId": "logo-1"}},
+                    _authored("\n"),
+                ]
+            ),
+            id="image",
+        ),
+        pytest.param(
+            _document(
+                [_authored(f"{_TITLE} "), {"autoText": {"type": "PAGE_NUMBER"}}, _authored("\n")]
+            ),
+            id="page-number",
+        ),
+        pytest.param(_linked_title(), id="link"),
+        pytest.param(_with_footer(_title_only(f"{_TITLE}\n")), id="footer"),
+        pytest.param(_with_footer(_post_first_pass()), id="doubled-with-footer"),
+        pytest.param(_with_first_page_header(_title_only(f"{_TITLE}\n")), id="first-page-header"),
+        pytest.param(_with_second_paragraph(_title_only(f"{_TITLE}\n")), id="two-paragraphs"),
+    ],
+)
+async def test_other_custom_headers_remain_preserved_custom_furniture(
+    document: JsonObject,
+) -> None:
+    before = deepcopy(document)
+    inspection = await _inspect(document)
+
+    assert inspection.custom_furniture
+    assert not inspection.title_only_headers
+    assert not inspection.headers
+    assert inspection.brand is not BrandVerification.FULL
+    assert document == before
+
+
+class _Store(DocumentTransformCheckpointStore):
+    def __init__(self) -> None:
+        self.generation = 0
+        self.checkpoints: list[DocumentTransformCheckpoint] = []
+
+    @override
+    async def save_document_transform_checkpoint(
+        self,
+        task_id: TaskId,
+        *,
+        lease_token: uuid.UUID,
+        expected_generation: int,
+        checkpoint: DocumentTransformCheckpoint,
+    ) -> int:
+        assert expected_generation == self.generation
+        self.checkpoints.append(checkpoint)
+        self.generation += 1
+        return self.generation
+
+    @override
+    async def record_resource(
+        self, task_id: TaskId, *, lease_token: uuid.UUID, resource_id: FileId
+    ) -> None:
+        return None
+
+
+class _NoPatches(PatchGenerator):
+    @property
+    @override
+    def model_ids(self) -> tuple[str, ...]:
+        return ("test-model",)
+
+    @override
+    async def generate(self, document: DocumentIR, *, phase: TransformPhase) -> list[TextPatch]:
+        return []
+
+
+def _prefix_brand_title_to_preserved_header(document: JsonObject) -> None:
+    array(_header_paragraph(document)["elements"]).insert(0, _brand_title_run())
+
+
+def _header_segment_requests(requests: list[dict[str, JsonValue]]) -> list[JsonValue]:
+    header: list[JsonValue] = []
+    for request in requests:
+        value: JsonValue = request
+        if _segment_id(value) == "header-a":
+            header.append(value)
+    return header
+
+
+class _InMemoryInPlaceDocs(GoogleDocumentGateway):
+    def __init__(self, document: JsonObject, *, outage: bool) -> None:
+        super().__init__(
+            user=bulk_user(),
+            files=GoogleFilesService(user=bulk_user(), drive=BulkDrive()),
+            logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+        )
+        self.readability_provider = None
+        self.native_chip_provider = None
+        self.document = document
+        self.outage = outage
+        self.header_requests: list[JsonValue] = []
+        self.writes = 0
+
+    @override
+    async def load_drive_source(self, source: DriveFileSource) -> SourceSnapshot:
+        return _snapshot(self.document)
+
+    @override
+    async def plan_tab_naming(
+        self,
+        *,
+        document_id: FileId,
+        title: str,
+        operation_id: uuid.UUID,
+        required_revision_id: DocsRevisionId,
+        prefer_document_title: bool = False,
+    ) -> TabNamingCheckpoint | None:
+        return None
+
+    @override
+    async def apply_in_place_stage(
+        self,
+        *,
+        document_id: FileId,
+        required_revision_id: DocsRevisionId,
+        marker_name: str,
+        marker_range: dict[str, JsonValue],
+        requests: list[dict[str, JsonValue]],
+    ) -> InPlaceStageResult:
+        if self.writes == 0:
+            assert required_revision_id == self.document["revisionId"]
+            self.header_requests = _header_segment_requests(requests)
+            if any("deleteContentRange" in obj(item) for item in self.header_requests):
+                _apply_header_requests(self.document, self.header_requests)
+            else:
+                _prefix_brand_title_to_preserved_header(self.document)
+            self.document["revisionId"] = "formatted"
+            self.writes += 1
+            if self.outage:
+                raise DocumentGatewayError
+        return InPlaceStageResult(
+            DocsRevisionId(str(self.document["revisionId"])), deepcopy(self.document)
+        )
+
+
+class _InPlaceRun(NamedTuple):
+    gateway: _InMemoryInPlaceDocs
+    first: DocumentTransformResult
+    repeat: DocumentTransformResult
+    after: InPlaceInspection
+
+
+async def _format_in_place(document: JsonObject, *, outage: bool) -> _InPlaceRun:
+    gateway = _InMemoryInPlaceDocs(document, outage=outage)
+    store = _Store()
+    task_id = TaskId(uuid.uuid7())
+    request = DocumentTransformRequest(
+        source=DriveFileSource(
+            kind="drive_file", file_id=FileId("source"), expected_modified_time="now"
+        ),
+        mode=TransformMode.FORMAT,
+        output_strategy=OutputStrategy.IN_PLACE,
+    )
+
+    def executor(
+        checkpoint: DocumentTransformCheckpoint | None = None,
+    ) -> DocumentTransformExecutor:
+        return DocumentTransformExecutor(
+            gateway=gateway,
+            generator=_NoPatches(),
+            checkpoint_store=store,
+            task_id=task_id,
+            lease_token=uuid.uuid7(),
+            checkpoint=checkpoint,
+            checkpoint_generation=store.generation,
+        )
+
+    resume: DocumentTransformCheckpoint | None = None
+    if outage:
+        with pytest.raises(DocumentGatewayError):
+            await executor().execute(operation_id=task_id, request=request)
+        resume = store.checkpoints[-1]
+    first = await executor(resume).execute(operation_id=task_id, request=request)
+    repeat = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    return _InPlaceRun(gateway, first, repeat, await _inspect(gateway.document))
+
+
+_OUTAGE = pytest.mark.parametrize("outage", [False, True], ids=["direct", "commit-then-outage"])
+
+
+@_OUTAGE
+@pytest.mark.parametrize(
+    "header",
+    [
+        pytest.param(f"{_TITLE}\n", id="title-only"),
+        pytest.param("DECISION\n", id="case-variant"),
+        pytest.param(None, id="post-first-pass-doubled"),
+    ],
+)
+async def test_in_place_format_brands_title_only_header(
+    *, header: str | None, outage: bool
+) -> None:
+    run = await _format_in_place(
+        _post_first_pass() if header is None else _title_only(header), outage=outage
+    )
+
+    assert "deleteContentRange" in obj(run.gateway.header_requests[0])
+    assert run.first.changed
+    assert not run.first.needs_review
+    assert "custom_furniture_preserved" not in {finding.code for finding in run.first.findings}
+    assert run.after.brand is BrandVerification.FULL
+    assert not run.after.custom_furniture
+    assert not run.repeat.changed
+    assert run.gateway.writes == 1
+
+
+@_OUTAGE
+async def test_in_place_format_still_preserves_custom_header(*, outage: bool) -> None:
+    run = await _format_in_place(_title_only(f"{_TITLE} draft\n"), outage=outage)
+
+    assert not any("deleteContentRange" in obj(item) for item in run.gateway.header_requests)
+    assert [finding.code for finding in run.first.findings] == ["custom_furniture_preserved"]
+    assert run.after.brand is BrandVerification.SUPPORTED
+    assert run.after.custom_furniture
+    assert not run.repeat.changed
+    assert run.gateway.writes == 1

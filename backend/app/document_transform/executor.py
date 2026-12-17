@@ -36,7 +36,10 @@ from app.document_transform.copy_font_defense import (
     copy_preserved_font_ids,
     defend_copy_fonts,
 )
-from app.document_transform.custom_furniture import custom_furniture_requests_safe
+from app.document_transform.custom_furniture import (
+    custom_furniture_requests_safe,
+    title_only_header_clear_requests,
+)
 from app.document_transform.docx_renderer import markdown_import_manifest, render_markdown_docx
 from app.document_transform.errors import (
     BrandAssetUnavailableError,
@@ -199,7 +202,7 @@ class _TableFontScope(NamedTuple):
 
 PIPELINE_VERSION = DOCUMENT_PIPELINE_VERSION
 REQUEST_BUILDER_VERSION = "google-docs-requests-v30"
-IN_PLACE_REQUEST_BUILDER_VERSION = f"{REQUEST_BUILDER_VERSION}-header-title-v1"
+IN_PLACE_REQUEST_BUILDER_VERSION = f"{REQUEST_BUILDER_VERSION}-header-title-v2"
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
 _OUTPUT_SUFFIX = MappingProxyType(
@@ -2501,6 +2504,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             headers=inspection.headers,
             logo_uri=inspection.logo_uri,
         )
+        requests[:0] = title_only_header_clear_requests(inspection.title_only_headers)
         requests.extend(
             build_custom_header_title_requests(
                 snapshot.title,

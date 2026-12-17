@@ -1,13 +1,18 @@
 import json
+import re
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, model_validator
 
-from app.document_transform.ir import MAX_DOC_TABS
+from app.document_transform.brand_manifest import normalize_header_title
+from app.document_transform.ir import MAX_DOC_TABS, utf16_length
 from app.identifiers import DocsSegmentId, DocsTabId
 
 
 MAX_FURNITURE_BYTES = 1_048_576
+_MAX_TITLE_ONLY_HEADER_CHARS = 2_048
+
+type HeaderClearRequest = dict[str, JsonValue]
 
 
 def furniture_context_values(value: object, keys: frozenset[str]) -> tuple[object, ...]:
@@ -181,3 +186,100 @@ def _header_scope_safe(
             binding.tab_id != tab_id or not binding.header_ids for binding in bindings
         )
     return True
+
+
+class TitleOnlyHeader(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tab_id: DocsTabId
+    header_id: DocsSegmentId
+    terminal_newline_index: PositiveInt
+
+
+def title_only_header_text_end(
+    header: JsonValue, title: str, *, max_title_chars: int
+) -> int | None:
+    if not title.strip():
+        return None
+    text = _plain_single_paragraph_text(header)
+    if text is None or not text.endswith("\n") or len(text) > _MAX_TITLE_ONLY_HEADER_CHARS:
+        return None
+    candidates = sorted(
+        {
+            candidate
+            for value in (title, normalize_header_title(title, max_chars=max_title_chars))
+            if (candidate := " ".join(value.split()).casefold())
+        },
+        key=len,
+        reverse=True,
+    )
+    pattern = "|".join(re.escape(candidate) for candidate in candidates)
+    if re.fullmatch(f"(?:{pattern})(?: (?:{pattern}))*", " ".join(text.split()).casefold()) is None:
+        return None
+    end_index = utf16_length(text) - 1
+    return end_index if end_index > 0 else None
+
+
+def _plain_single_paragraph_text(header: JsonValue) -> str | None:
+    if not isinstance(header, dict) or not set(header) <= {"headerId", "content"}:
+        return None
+    content = header.get("content")
+    if not isinstance(content, list) or len(content) != 1:
+        return None
+    structural = content[0]
+    if not isinstance(structural, dict) or set(structural) - {
+        "startIndex",
+        "endIndex",
+        "paragraph",
+    }:
+        return None
+    paragraph = structural.get("paragraph")
+    if not isinstance(paragraph, dict) or set(paragraph) - {"elements", "paragraphStyle"}:
+        return None
+    elements = paragraph.get("elements")
+    if not isinstance(elements, list) or not elements:
+        return None
+    parts: list[str] = []
+    for element in elements:
+        if (part := _plain_text_run(element)) is None:
+            return None
+        parts.append(part)
+    text = "".join(parts)
+    if not _provider_indexes_match(structural, utf16_length(text)):
+        return None
+    return text
+
+
+def _plain_text_run(element: JsonValue) -> str | None:
+    if not isinstance(element, dict) or set(element) - {"startIndex", "endIndex", "textRun"}:
+        return None
+    run = element.get("textRun")
+    if not isinstance(run, dict) or set(run) - {"content", "textStyle"}:
+        return None
+    content, style = run.get("content"), run.get("textStyle", {})
+    if not isinstance(content, str) or not isinstance(style, dict) or "link" in style:
+        return None
+    return content
+
+
+def _provider_indexes_match(structural: dict[str, JsonValue], length: int) -> bool:
+    start, end = structural.get("startIndex", 0), structural.get("endIndex", length)
+    return type(start) is int and type(end) is int and (start, end) == (0, length)
+
+
+def title_only_header_clear_requests(
+    headers: tuple[TitleOnlyHeader, ...],
+) -> list[HeaderClearRequest]:
+    return [
+        {
+            "deleteContentRange": {
+                "range": {
+                    "segmentId": header.header_id,
+                    "tabId": header.tab_id,
+                    "startIndex": 0,
+                    "endIndex": header.terminal_newline_index,
+                }
+            }
+        }
+        for header in headers
+    ]
