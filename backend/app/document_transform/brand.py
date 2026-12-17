@@ -778,13 +778,27 @@ def paragraph_spacing(block: TextBlock, profile: SarjBrandProfile) -> ParagraphS
 
 
 def with_list_closers(document: DocumentIR) -> DocumentIR:
-    blocks = list(document.blocks)
+    blocks = [
+        replace(block, follows_unstyled_paragraph=True)
+        if _styled_prose_after_table(block)
+        else block
+        for block in document.blocks
+    ]
     for index, (block, following) in enumerate(pairwise(document.blocks)):
         if _closes_list_before_prose(block, following):
             blocks[index] = replace(blocks[index], closes_list=True)
         if _unstyled_before_styled_prose(block, following):
-            blocks[index + 1] = replace(following, follows_unstyled_paragraph=True)
+            blocks[index + 1] = replace(blocks[index + 1], follows_unstyled_paragraph=True)
     return replace(document, blocks=tuple(blocks))
+
+
+def _styled_prose_after_table(block: TextBlock) -> bool:
+    return (
+        block.follows_table
+        and block.kind is BlockKind.PARAGRAPH
+        and block.source_range is not None
+        and not _keeps_source_layout(block)
+    )
 
 
 def _unstyled_before_styled_prose(block: TextBlock, following: TextBlock) -> bool:

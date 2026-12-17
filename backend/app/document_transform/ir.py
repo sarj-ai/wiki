@@ -108,6 +108,7 @@ class TextBlock:
     native_prefix_style_json: str | None = None
     closes_list: bool = False
     follows_unstyled_paragraph: bool = False
+    follows_table: bool = False
 
     @property
     def requires_font_only_format(self) -> bool:
@@ -426,10 +427,15 @@ def parse_google_document(document: dict[str, Any], *, title: str) -> DocumentIR
         content = body.get("content", []) if isinstance(body, dict) else []
         if not isinstance(content, list):
             raise UnsupportedSourceError
+        after_table = False
         for element in content:
             parsed = _parse_structural_element(element, tab_id, len(blocks))
+            follows_table = after_table
+            after_table = isinstance(element, dict) and "table" in element
             if parsed is None:
                 continue
+            if follows_table:
+                parsed = replace(parsed, follows_table=True)
             total_units = _append_google_block(blocks, parsed, total_units)
     return protect_native_code(
         DocumentIR(

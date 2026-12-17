@@ -117,3 +117,52 @@ def test_body_text_after_an_unstyled_code_paragraph_gets_body_spacing_above() ->
 def test_heading_after_an_unstyled_code_paragraph_keeps_heading_spacing() -> None:
     document = _code_then("HEADING_2")
     assert not any(block.follows_unstyled_paragraph for block in with_list_closers(document).blocks)
+
+
+def _table(start: int) -> Json:
+    cell = _paragraph(start + 3, "Vendor", {"namedStyleType": "NORMAL_TEXT"}, bullet=False)
+    end = integer(cell["endIndex"]) + 1
+    return {
+        "startIndex": start,
+        "endIndex": end,
+        "table": {
+            "rows": 1,
+            "columns": 1,
+            "tableRows": [
+                {
+                    "startIndex": start + 1,
+                    "endIndex": end,
+                    "tableCells": [{"startIndex": start + 2, "endIndex": end, "content": [cell]}],
+                }
+            ],
+        },
+    }
+
+
+def _table_then(following_style: str) -> DocumentIR:
+    lead = _paragraph(1, "At a glance.", {"namedStyleType": "NORMAL_TEXT"}, bullet=False)
+    table = _table(integer(lead["endIndex"]))
+    after = _paragraph(
+        integer(table["endIndex"]),
+        "Based on public pages.",
+        {"namedStyleType": following_style},
+        bullet=False,
+    )
+    document = _document("NORMAL_TEXT")
+    obj(obj(array(document["tabs"])[0])["documentTab"])["body"] = {"content": [lead, table, after]}
+    return parse_google_document(document, title="Market")
+
+
+def test_body_text_right_after_a_table_gets_body_spacing_above() -> None:
+    document = _table_then("NORMAL_TEXT")
+    body = [block for block in document.blocks if block.text != "Vendor"]
+    assert [block.follows_table for block in body] == [False, True]
+    marked = {block.text: block for block in with_list_closers(document).blocks}
+    assert not marked["At a glance."].follows_unstyled_paragraph
+    assert marked["Based on public pages."].follows_unstyled_paragraph
+    assert paragraph_spacing(marked["Based on public pages."], SarjBrandProfile()).above == 6
+
+
+def test_heading_right_after_a_table_keeps_heading_spacing() -> None:
+    document = _table_then("HEADING_2")
+    assert not any(block.follows_unstyled_paragraph for block in with_list_closers(document).blocks)
