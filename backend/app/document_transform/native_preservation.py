@@ -106,8 +106,6 @@ def _preservation_is_verified(block: TextBlock, document: dict[str, Any]) -> boo
         return False
     plain = all(isinstance(part, dict) and isinstance(part.get("textRun"), dict) for part in parts)
     if not block.font_style_ranges:
-        # This is exactly the non-plain paragraph branch of the existing protected
-        # inventory: its complete native payload is hashed before and after.
         return not plain or block.preserved_font_family
     if not plain:
         return False
