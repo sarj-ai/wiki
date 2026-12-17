@@ -1,8 +1,9 @@
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any, override
 import uuid
 
+from pydantic import JsonValue
 import pytest
 
 from app.document_transform.brand import SarjBrandProfile, build_copy_mutations
@@ -11,7 +12,17 @@ from app.document_transform.executor import DocumentTransformExecutor
 from app.document_transform.gateway import InPlaceStageResult
 from app.document_transform.google_gateway import GoogleDocumentGateway
 from app.document_transform.ir import DocumentIR, parse_google_document
-from app.document_transform.native_preservation import preserved_native_findings
+from app.document_transform.native_font_defense import apply_native_font_preservation
+from app.document_transform.native_font_proof import (
+    NativeFontVerificationPolicy,
+    capture_native_font_proof,
+    verify_native_font_proof,
+)
+from app.document_transform.native_preservation import (
+    exactly_preserved_plain_blocks,
+    preserved_native_findings,
+)
+from app.document_transform.readability_json import array, bodies, content, obj
 from app.document_transform.schemas import (
     DocumentTransformCheckpoint,
     FindingSeverity,
@@ -422,3 +433,200 @@ async def test_persisted_font_proof_rejects_provider_style_loss_even_when_gatewa
             operation_id=uuid.uuid7(), request=_in_place_request(TransformMode.FORMAT)
         )
     assert store.checkpoints[-1].stage.value != "complete"
+
+
+def _code_native(text: str = "make deploy \u000b  --canary 10\n") -> dict[str, JsonValue]:
+    end = 1 + len(text)
+    run: dict[str, JsonValue] = {
+        "startIndex": 1,
+        "endIndex": end,
+        "textRun": {
+            "content": text,
+            "textStyle": {"weightedFontFamily": {"fontFamily": "Courier New", "weight": 400}},
+        },
+    }
+    paragraph: dict[str, JsonValue] = {
+        "elements": [run],
+        "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"},
+    }
+    return {
+        "documentId": "source",
+        "revisionId": "revision-1",
+        "tabs": [
+            {
+                "tabProperties": {"tabId": "tab"},
+                "documentTab": {
+                    "body": {
+                        "content": [{"startIndex": 1, "endIndex": end, "paragraph": paragraph}]
+                    }
+                },
+            }
+        ],
+    }
+
+
+def _code_paragraph(native: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    _tab_id, tab = next(bodies(native))
+    return obj(obj(content(tab)[0])["paragraph"])
+
+
+def _code_style(native: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    return obj(obj(obj(array(_code_paragraph(native)["elements"])[0])["textRun"])["textStyle"])
+
+
+@dataclass(frozen=True, slots=True)
+class _ExactSelection:
+    document: DocumentIR
+    block_ids: tuple[str, ...]
+
+
+def _exactly_preserved(native: dict[str, JsonValue]) -> _ExactSelection:
+    original = parse_google_document(native, title="Source")
+    selected = exactly_preserved_plain_blocks(original, native)
+    return _ExactSelection(apply_native_font_preservation(original, selected), selected)
+
+
+@pytest.mark.parametrize("text", ["make deploy \u000b  --canary 10\n", "uv run pytest\n"])
+def test_code_font_paragraph_is_preserved_only_with_an_exact_family_proof(text: str) -> None:
+    native = _code_native(text)
+    original = parse_google_document(native, title="Source")
+    assert not original.blocks[0].editable
+    assert not original.blocks[0].font_style_ranges
+    assert (
+        preserved_native_findings(
+            original=original,
+            transformed=original,
+            findings=(_finding(),),
+            native_document=native,
+            mode=TransformMode.FORMAT,
+        )
+        is None
+    )
+    selection = _exactly_preserved(native)
+    preserved, selected = selection.document, selection.block_ids
+    assert selected == ("b0",)
+    result = preserved_native_findings(
+        original=preserved,
+        transformed=preserved,
+        findings=(_finding(),),
+        native_document=native,
+        mode=TransformMode.FORMAT,
+    )
+    assert result is not None
+    assert result[0].code == "native_rich_text_preserved"
+    assert result[0].detail == (
+        "Text and protected native elements in this paragraph were preserved without modification"
+    )
+    proofs = capture_native_font_proof(
+        native,
+        preserved,
+        transformed=preserved,
+        target_font_family="Nunito",
+        preserved_family_block_ids=selected,
+    )
+    assert len(proofs) == 1
+
+
+def test_editable_and_rich_paragraphs_are_not_selected_for_exact_preservation() -> None:
+    plain = _code_native()
+    _code_style(plain).clear()
+    assert exactly_preserved_plain_blocks(parse_google_document(plain, title="S"), plain) == ()
+    rich = _native(protected=True)
+    assert exactly_preserved_plain_blocks(parse_google_document(rich, title="S"), rich) == ()
+    styled = _native()
+    assert exactly_preserved_plain_blocks(parse_google_document(styled, title="S"), styled) == ()
+
+
+def _split_code_run(paragraph: dict[str, JsonValue]) -> None:
+    whole = obj(array(paragraph["elements"])[0])
+    text = obj(whole["textRun"])["content"]
+    assert isinstance(text, str)
+    first: dict[str, JsonValue] = {
+        "startIndex": 1,
+        "endIndex": 5,
+        "textRun": {"content": text[:4], "textStyle": {}},
+    }
+    second: dict[str, JsonValue] = {
+        **whole,
+        "startIndex": 5,
+        "textRun": {**obj(whole["textRun"]), "content": text[4:]},
+    }
+    split: list[JsonValue] = [first, second]
+    paragraph["elements"] = split
+
+
+@pytest.mark.parametrize("change", ["none", "family", "bold", "alignment", "text_split"])
+def test_exact_code_paragraph_proof_rejects_any_native_change(change: str) -> None:
+    native = _code_native()
+    selection = _exactly_preserved(native)
+    preserved, selected = selection.document, selection.block_ids
+    proofs = capture_native_font_proof(
+        native,
+        preserved,
+        transformed=preserved,
+        target_font_family="Nunito",
+        preserved_family_block_ids=selected,
+    )
+    after = deepcopy(native)
+    paragraph = _code_paragraph(after)
+    match change:
+        case "none":
+            pass
+        case "family":
+            _code_style(after)["weightedFontFamily"] = {"fontFamily": "Nunito", "weight": 400}
+        case "bold":
+            _code_style(after)["bold"] = True
+        case "alignment":
+            obj(paragraph["paragraphStyle"])["alignment"] = "JUSTIFIED"
+        case "text_split":
+            _split_code_run(paragraph)
+        case _:
+            raise AssertionError(change)
+    assert verify_native_font_proof(
+        after,
+        proofs,
+        font_policy=NativeFontVerificationPolicy(
+            preserved_family_block_ids=selected, require_target_family=True
+        ),
+    ) is (change == "none")
+
+
+class _FixedOutputGateway(_InPlaceGateway):
+    def __init__(self, output: dict[str, JsonValue]) -> None:
+        super().__init__("Source")
+        self.output = output
+
+    @override
+    async def apply_in_place_stage(self, **_kwargs: object) -> InPlaceStageResult:
+        return InPlaceStageResult(
+            revision_id=DocsRevisionId("revision-1"), document=deepcopy(self.output)
+        )
+
+
+@pytest.mark.parametrize("tampered", [False, True])
+async def test_in_place_format_keeps_code_font_paragraph_exactly(*, tampered: bool) -> None:
+    document = _code_native()
+    output = deepcopy(document)
+    if tampered:
+        _code_style(output)["weightedFontFamily"] = {"fontFamily": "Nunito", "weight": 400}
+    gateway = _FixedOutputGateway(output)
+    gateway.document = document
+    assert gateway.snapshot is not None
+    gateway.snapshot = replace(gateway.snapshot, google_document=document, web_url=None)
+    store = _CheckpointStore(gateway.events)
+    executor = DocumentTransformExecutor(
+        gateway=gateway,
+        generator=_Generator(),
+        checkpoint_store=store,
+        task_id=TaskId(uuid.uuid7()),
+        lease_token=uuid.uuid7(),
+    )
+    request = _in_place_request(TransformMode.FORMAT)
+    if tampered:
+        with pytest.raises(InPlaceNeedsReviewError):
+            await executor.execute(operation_id=uuid.uuid7(), request=request)
+        return
+    result = await executor.execute(operation_id=uuid.uuid7(), request=request)
+    assert not result.needs_review
+    assert "native_rich_text_preserved" in {finding.code for finding in result.findings}
+    assert store.checkpoints[-1].preserved_font_block_ids == ("b0",)

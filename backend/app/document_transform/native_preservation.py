@@ -1,6 +1,9 @@
 from typing import Any
 
-from app.document_transform.ir import DocumentIR, TextBlock
+from pydantic import JsonValue
+
+from app.document_transform.ir import BlockKind, DocumentIR, TextBlock
+from app.document_transform.readability_json import array, bodies, content, integer, obj
 from app.document_transform.safety import REPAIRABLE_REWRITE_CODES
 from app.document_transform.schemas import FindingSeverity, TransformFinding, TransformMode
 
@@ -105,7 +108,7 @@ def _preservation_is_verified(block: TextBlock, document: dict[str, Any]) -> boo
     if not block.font_style_ranges:
         # This is exactly the non-plain paragraph branch of the existing protected
         # inventory: its complete native payload is hashed before and after.
-        return not plain
+        return not plain or block.preserved_font_family
     if not plain:
         return False
     cursor = source.start_index
@@ -122,3 +125,44 @@ def _preservation_is_verified(block: TextBlock, document: dict[str, Any]) -> boo
             return False
         cursor = span.end_index
     return cursor == source.end_index
+
+
+def exactly_preserved_plain_blocks(
+    original: DocumentIR, native_document: dict[str, JsonValue] | None
+) -> tuple[str, ...]:
+    if original.source_format != "google_doc" or native_document is None:
+        return ()
+    plain_ranges = _plain_paragraph_ranges(native_document)
+    return tuple(
+        block.id
+        for block in original.blocks
+        if not block.editable
+        and not block.font_style_ranges
+        and not block.preserved_visual_authority
+        and block.kind is not BlockKind.BLANK
+        and block.text.strip()
+        and block.source_range is not None
+        and block.source_range.segment_id is None
+        and (
+            block.source_range.tab_id,
+            block.source_range.start_index,
+            block.source_range.end_index + 1,
+        )
+        in plain_ranges
+    )
+
+
+def _plain_paragraph_ranges(document: dict[str, JsonValue]) -> frozenset[tuple[str, int, int]]:
+    try:
+        return frozenset(
+            (str(tab_id), integer(element["startIndex"]), integer(element["endIndex"]))
+            for tab_id, tab in bodies(document)
+            for element in map(obj, content(tab))
+            if isinstance(element.get("paragraph"), dict)
+            and all(
+                isinstance(part, dict) and isinstance(part.get("textRun"), dict)
+                for part in array(obj(element["paragraph"]).get("elements", []))
+            )
+        )
+    except KeyError, TypeError, ValueError:
+        return frozenset()
