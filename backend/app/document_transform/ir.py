@@ -28,6 +28,7 @@ _MIN_TABLE_COLUMNS = 2
 _MAX_AUTHORED_LEAD_IN_LENGTH = 160
 _MAX_AUTHORED_LABEL_LENGTH = 80
 _MIN_TERMINAL_TEXT_RUN_COUNT = 2
+_RGB_CHANNEL_MAX = 255
 _NUMERIC_MICROSECOND_UNIT_PATTERN = re.compile(r"(?<![\w.,])([0-9]+(?:\.[0-9]+)?[ \t]*)µs(?!\w)")
 
 
@@ -64,6 +65,13 @@ class NativeContent:
 
 
 @dataclass(frozen=True, slots=True)
+class TextHighlight:
+    start: int
+    end: int
+    color: str
+
+
+@dataclass(frozen=True, slots=True)
 class TextBlock:
     id: str
     kind: BlockKind
@@ -86,6 +94,7 @@ class TextBlock:
     # Uniform authored emphasis is independent of the document's heading tree.
     authored_emphasis: tuple[tuple[str, bool], ...] = ()
     authored_label_end: int | None = None
+    authored_highlights: tuple[TextHighlight, ...] = ()
     # Copy-only, durably attested layout expectation; never a semantic role.
     pagination_keep_with_next: bool | None = None
     suppress_space_above: bool = False
@@ -641,6 +650,7 @@ def _parse_structural_element(
         native_content=tuple(captured.native_content),
         authored_emphasis=uniform_authored_emphasis(elements),
         authored_label_end=leading_bold_label_end(paragraph_data),
+        authored_highlights=authored_highlight_ranges(paragraph_data),
         source_named_style=(
             paragraph_style["namedStyleType"]
             if isinstance(paragraph_style.get("namedStyleType"), str)
@@ -735,6 +745,46 @@ def leading_bold_label_end(paragraph: dict[str, JsonValue]) -> int | None:
     ):
         return None
     return utf16_length(text)
+
+
+def authored_highlight_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextHighlight, ...]:
+    match paragraph.get("elements"):
+        case list() as elements:
+            pass
+        case _:
+            return ()
+    ranges: list[TextHighlight] = []
+    cursor = 0
+    for part in elements:
+        run = part.get("textRun") if isinstance(part, dict) else None
+        content = run.get("content") if isinstance(run, dict) else None
+        if not isinstance(run, dict) or not isinstance(content, str):
+            return ()
+        start = cursor
+        visible_end = start + utf16_length(content.removesuffix("\n"))
+        cursor = start + utf16_length(content)
+        color = highlight_hex(run.get("textStyle"))
+        if color is None or visible_end == start:
+            continue
+        if ranges and ranges[-1].end == start and ranges[-1].color == color:
+            start = ranges.pop().start
+        ranges.append(TextHighlight(start, visible_end, color))
+    return tuple(ranges)
+
+
+def highlight_hex(style: JsonValue) -> str | None:
+    match style:
+        case {"backgroundColor": {"color": {"rgbColor": dict() as rgb}}}:
+            pass
+        case _:
+            return None
+    channels: list[float] = []
+    for name in ("red", "green", "blue"):
+        value = rgb.get(name, 0)
+        if not isinstance(value, int | float) or isinstance(value, bool):
+            return None
+        channels.append(float(value))
+    return "#" + "".join(f"{round(channel * _RGB_CHANNEL_MAX):02x}" for channel in channels)
 
 
 def _append_paragraph_run(
