@@ -10,6 +10,10 @@ from app.document_transform.executor import list_font_anchors
 from app.document_transform.gateway import NativeDocumentSnapshot
 from app.document_transform.google_gateway import GoogleDocumentGateway
 from app.document_transform.ir import parse_google_document
+from app.document_transform.native_font_defense import (
+    defend_native_font_requests,
+    preserved_native_font_blocks,
+)
 from app.document_transform.native_font_proof import (
     NativeFontVerificationPolicy,
     capture_native_font_proof,
@@ -22,7 +26,7 @@ from app.document_transform.native_table_font import (
     table_font_proof_matches,
     table_font_requests,
 )
-from app.document_transform.readability_json import array, integer, obj
+from app.document_transform.readability_json import array, bulletless_document, integer, obj
 from app.document_transform.source_access import NativeSourceAccess, PersonalDrive
 from app.files.service import GoogleFilesService
 from app.identifiers import DocsRevisionId, DocsTabId, FileId
@@ -413,3 +417,42 @@ def test_native_font_proof_binds_linked_list_items_after_the_brand_font() -> Non
     assert not verify_native_font_proof(
         tampered, proofs, diagnostic_stage="content", font_policy=policy
     )
+
+
+def test_in_place_font_defense_reads_list_items_without_their_bullets() -> None:
+    source = _market_source()
+    before = deepcopy(source)
+    document = parse_google_document(source, title="M")
+    rich_ids = tuple(
+        block.id for block in document.blocks if not block.editable and block.font_style_ranges
+    )
+    assert rich_ids
+    assert preserved_native_font_blocks(source, document, document) == rich_ids
+    view = bulletless_document(source)
+    assert view is not None
+    assert preserved_native_font_blocks(view, document, document) == ()
+    assert source == before
+    assert all("bullet" not in obj(item["paragraph"]) for item in _items(view))
+    brand_writes: list[Json] = [
+        {
+            "updateTextStyle": {
+                "range": {"tabId": TAB, "startIndex": span.start_index, "endIndex": span.end_index},
+                "textStyle": {"weightedFontFamily": {"fontFamily": "Nunito"}},
+                "fields": "weightedFontFamily.fontFamily",
+            }
+        }
+        for block in document.blocks
+        if block.id in rich_ids
+        for span in block.font_style_ranges
+    ]
+    defended = defend_native_font_requests(brand_writes, document=view, original=document)
+    assert all(
+        obj(obj(request["updateTextStyle"])["textStyle"])["weightedFontFamily"]
+        == {"fontFamily": "Nunito", "weight": 400}
+        for request in defended
+    )
+    assert {(tab, start) for tab, start in list_font_anchors(document)} >= {
+        (block.source_range.tab_id, block.source_range.start_index)
+        for block in document.blocks
+        if block.id in rich_ids and block.source_range is not None
+    }
