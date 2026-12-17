@@ -694,6 +694,43 @@ async def test_leading_bold_label_must_read_back_exactly_as_planned(
     assert verification.brand is expected
 
 
+def _with_whole_bold_line(document: JsonObject, text: str, *, bold: bool) -> JsonObject:
+    paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
+    paragraph["elements"] = [_branded_body_run(f"{text}\n", 1, bold=bold)]
+    return document
+
+
+@pytest.mark.parametrize(
+    ("text", "output_bold", "expected"),
+    [
+        pytest.param("Candidate", True, BrandVerification.FULL, id="title-kept"),
+        pytest.param("Candidate", False, BrandVerification.MISMATCH, id="title-flattened"),
+        pytest.param("Approved.", False, BrandVerification.FULL, id="sentence-flattened"),
+        pytest.param("Approved.", True, BrandVerification.MISMATCH, id="sentence-kept"),
+    ],
+)
+async def test_short_bold_title_must_read_back_bold_and_bold_sentences_plain(
+    text: str, output_bold: bool, expected: BrandVerification
+) -> None:
+    source = _with_whole_bold_line(_title_only(f"{_TITLE}\n"), text, bold=True)
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    output = _with_whole_bold_line(output, text, bold=output_bold)
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected
+
+
 _LINKED_PROSE = "Full notes are in the "
 _LINK_TEXT = "Market research"
 _LINK_SUFFIX = " doc.\n"
