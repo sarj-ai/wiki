@@ -197,6 +197,15 @@ from app.document_transform.versions import DOCUMENT_PIPELINE_VERSION
 from app.identifiers import DocsRevisionId, DocsSegmentId, DocsTabId, FileId, ModelId, TaskId
 
 
+def _table_scope_detail(plan: TableFontPlan) -> str:
+    if any(table.widths for table in plan.tables):
+        return (
+            "Tables were restyled with Sarj typography, borders, padding and header shading; "
+            "default equal column widths were fitted to their content, and wording and links were preserved."
+        )
+    return "Tables were restyled with Sarj typography, borders, padding and header shading; wording, links and column widths were preserved."
+
+
 class _TableFontScope(NamedTuple):
     plan: TableFontPlan | None
     protected_sha256: str
@@ -209,7 +218,7 @@ REQUEST_BUILDER_VERSION = "google-docs-requests-v30"
 _MAX_TABLE_STYLE_REQUESTS = 2000
 IN_PLACE_REQUEST_BUILDER_VERSION = (
     f"{REQUEST_BUILDER_VERSION}-header-title-v2-table-style-v1-list-font-v1"
-    "-prose-gap-v1-highlight-v1-heading-gap-v1"
+    "-prose-gap-v1-highlight-v1-heading-gap-v1-table-widths-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -2504,7 +2513,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
         except SourceTooLargeError, InPlaceNeedsReviewError:
             return preserved
         detail = (
-            "Tables were restyled with Sarj typography, borders, padding and header shading; wording, links and column widths were preserved."
+            _table_scope_detail(candidate)
             if candidate.tables
             else "List items were set in the Sarj font; wording, emphasis, links and bullets were preserved."
         )

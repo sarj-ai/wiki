@@ -6,13 +6,23 @@ import json
 from typing import Literal, NamedTuple
 import unicodedata
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, NonNegativeInt, PositiveInt
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+)
 
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.ir import MAX_DOC_TABS, utf16_length
 from app.document_transform.native_font_context import resolve_native_font_values
-from app.document_transform.readability_json import array, integer, obj
+from app.document_transform.readability_geometry import readable_table_width
+from app.document_transform.readability_json import array, integer, obj, plain_text
 from app.document_transform.table_contrast import table_text_has_readable_contrast
+from app.document_transform.table_layout import fitted_table_column_widths
 from app.identifiers import DocsTabId
 
 
@@ -31,6 +41,8 @@ _COLOR_TOLERANCE = 0.0005
 _HEX_BASE = 16
 _CHANNEL_MAX = 255
 _DIMENSION_TOLERANCE = 0.05
+_TWIPS_PER_POINT = 20
+_MIN_WIDTH_CHANGE_TWIPS = 200
 _PLAN_ERRORS = (KeyError, IndexError, TypeError, ValueError)
 _PROOF_ERRORS = (*_PLAN_ERRORS, AttributeError)
 _STYLE_KEYS = frozenset(
@@ -78,6 +90,26 @@ _CODE_TOKENS = (
 )
 
 
+class _ColumnWidth(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    magnitude: PositiveFloat = Field(allow_inf_nan=False)
+    unit: Literal["PT"]
+
+
+class _ColumnProperties(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    width_type: Literal["FIXED_WIDTH", "EVENLY_DISTRIBUTED"] = Field(alias="widthType")
+    width: _ColumnWidth | None = None
+
+
+class _TableColumns(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    columns: tuple[_ColumnProperties, ...] = Field(default=(), alias="tableColumnProperties")
+
+
 class TableRunRange(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -119,6 +151,7 @@ class TableStyleTarget(BaseModel):
     rows: PositiveInt = Field(strict=True)
     columns: PositiveInt = Field(le=_MAX_COLUMNS, strict=True)
     header_rows: NonNegativeInt = Field(strict=True)
+    widths: tuple[PositiveInt, ...] = Field(default=(), max_length=_MAX_COLUMNS)
 
 
 class ListFontTarget(BaseModel):
@@ -236,11 +269,29 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
                     }
                 }
             )
+        requests.extend(_column_width_requests(table))
     for target in plan.targets:
         requests.extend(_run_request(target, run) for run in target.runs)
     for item in plan.lists:
         requests.extend(_list_run_request(item, run) for run in item.runs)
     return requests
+
+
+def _column_width_requests(table: TableStyleTarget) -> list[_Json]:
+    return [
+        {
+            "updateTableColumnProperties": {
+                "tableStartLocation": {"index": table.start, "tabId": table.tab_id},
+                "columnIndices": [column],
+                "tableColumnProperties": {
+                    "widthType": "FIXED_WIDTH",
+                    "width": {"magnitude": width / _TWIPS_PER_POINT, "unit": "PT"},
+                },
+                "fields": "widthType,width",
+            }
+        }
+        for column, width in enumerate(table.widths)
+    ]
 
 
 def _list_run_request(target: ListFontTarget, run: TableRunRange) -> _Json:
@@ -297,7 +348,67 @@ def _plan_table(
         return None
     if table is None or targets is None:
         return None
-    return _PlannedTable(table, tuple(targets))
+    return _PlannedTable(
+        _with_fitted_widths(document, table, obj(content[ordinal])), tuple(targets)
+    )
+
+
+def _with_fitted_widths(
+    document: _Json, table: TableStyleTarget, element: _Json
+) -> TableStyleTarget:
+    try:
+        total = _default_width_total(document, table, _table_columns(element))
+        rows = _cell_texts(element, table)
+    except _PLAN_ERRORS:
+        return table
+    if total is None:
+        return table
+    widths = fitted_table_column_widths(rows, total=total, header_rows=table.header_rows)
+    even = total / table.columns
+    if widths is None or all(abs(width - even) < _MIN_WIDTH_CHANGE_TWIPS for width in widths):
+        return table
+    return table.model_copy(update={"widths": widths})
+
+
+def _default_width_total(
+    document: _Json, table: TableStyleTarget, columns: tuple[_ColumnProperties, ...]
+) -> int | None:
+    if _evenly_distributed(columns, table.columns):
+        return readable_table_width(document, _tabs(document)[table.tab_id], start=table.start)
+    equal = _equal_fixed_twips(columns, table.columns)
+    return None if equal is None else equal * table.columns
+
+
+def _table_columns(element: _Json) -> tuple[_ColumnProperties, ...]:
+    return _TableColumns.model_validate(obj(element["table"]).get("tableStyle", {})).columns
+
+
+def _evenly_distributed(columns: tuple[_ColumnProperties, ...], count: int) -> bool:
+    return len(columns) == count and all(
+        column.width_type == "EVENLY_DISTRIBUTED" and column.width is None for column in columns
+    )
+
+
+def _equal_fixed_twips(columns: tuple[_ColumnProperties, ...], count: int) -> int | None:
+    widths = {_fixed_width_twips(column) for column in columns}
+    if len(columns) != count or len(widths) != 1:
+        return None
+    return next(iter(widths))
+
+
+def _fixed_width_twips(column: _ColumnProperties) -> int | None:
+    if column.width_type != "FIXED_WIDTH" or column.width is None:
+        return None
+    exact = column.width.magnitude * _TWIPS_PER_POINT
+    twips = round(exact)
+    return twips if abs(exact - twips) < 1 else None
+
+
+def _cell_texts(element: _Json, table: TableStyleTarget) -> tuple[tuple[str, ...], ...]:
+    cells = [[""] * table.columns for _ in range(table.rows)]
+    for row, cell, _, item in _paragraphs(element):
+        cells[row][cell] = f"{cells[row][cell]} {plain_text(item).strip()}".strip()
+    return tuple(tuple(row) for row in cells)
 
 
 def _table_target(
@@ -627,6 +738,7 @@ def _project_cells(tabs: dict[DocsTabId, _Json], table: TableStyleTarget, *, app
         or len(rows) != table.rows
     ):
         raise ValueError
+    _project_widths(value, table, applied=applied)
     for index, row in enumerate(rows):
         expected = _cell_style(header=index < table.header_rows)
         cells = array(obj(row)["tableCells"])
@@ -641,6 +753,28 @@ def _project_cells(tabs: dict[DocsTabId, _Json], table: TableStyleTarget, *, app
                 style.pop(key, None)
             if "tableCellStyle" in cell and not style:
                 cell.pop("tableCellStyle")
+
+
+def _project_widths(value: _Json, table: TableStyleTarget, *, applied: bool) -> None:
+    if not table.widths:
+        return
+    columns = _TableColumns.model_validate(value["tableStyle"]).columns
+    if len(table.widths) != table.columns or len(columns) != table.columns:
+        raise ValueError
+    if applied:
+        if any(
+            _fixed_width_twips(column) != width
+            for column, width in zip(columns, table.widths, strict=True)
+        ):
+            raise ValueError
+    elif not (
+        _evenly_distributed(columns, table.columns)
+        or _equal_fixed_twips(columns, table.columns) is not None
+    ):
+        raise ValueError
+    obj(value["tableStyle"])["tableColumnProperties"] = [
+        {"fittedWidthTwips": width} for width in table.widths
+    ]
 
 
 def _residual_sha256(element: _Json, target: TableFontTarget, *, applied: bool) -> str:
