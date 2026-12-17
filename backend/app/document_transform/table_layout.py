@@ -18,6 +18,7 @@ from app.document_transform.quantity_notation import (
 
 _MISSING = frozenset({"", "-", "–", "—", "n/a", "na", "null", "…"})
 _CHARACTER_WIDTH_TWIPS = 110  # Conservative 5.5 pt at the shared 10 pt table font size.
+_MIN_FITTED_COLUMNS = 2
 _INTEGER = r"(?:\d{1,3}(?:[,\u00a0\u2009\u202f '’]\d{3})+|\d{1,2}(?:,\d{2})+,\d{3}|\d+)"
 _COMMA_INTEGER = r"(?:\d{1,3}(?:[.\u00a0\u2009\u202f '’]\d{3})+|\d+)"
 _DOT_GROUPED_INTEGER = r"\d{1,3}(?:\.\d{3})+"
@@ -108,6 +109,38 @@ def table_column_widths(
         for column in range(columns)
     ]
     return _distribute_widths(demands, total=total)
+
+
+def fitted_table_column_widths(
+    rows: tuple[tuple[str, ...], ...], *, total: int, header_rows: int
+) -> tuple[int, ...] | None:
+    if (
+        not rows
+        or len(rows[0]) < _MIN_FITTED_COLUMNS
+        or total < len(rows[0])
+        or any(len(row) != len(rows[0]) for row in rows)
+    ):
+        return None
+    numeric = numeric_columns(rows, header_rows=header_rows)
+    demands = [
+        _column_demand(
+            _filled_column(rows, column, header_rows=header_rows),
+            numeric=column in numeric,
+            header_rows=header_rows,
+        )
+        for column in range(len(rows[0]))
+    ]
+    if sum(item.minimum * _CHARACTER_WIDTH_TWIPS for item in demands) >= total:
+        return None
+    return _distribute_widths(demands, total=total)
+
+
+def _filled_column(
+    rows: tuple[tuple[str, ...], ...], column: int, *, header_rows: int
+) -> list[str]:
+    labels = [row[column] for row in rows[:header_rows]]
+    values = [row[column] for row in rows[header_rows:] if not missing_table_value(row[column])]
+    return labels + (values or [""])
 
 
 @dataclass(frozen=True, slots=True)

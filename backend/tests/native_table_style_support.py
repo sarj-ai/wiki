@@ -133,9 +133,19 @@ def apply_table_requests(document: Json, requests: list[Json]) -> Json:
     for request in requests:
         if "updateTableCellStyle" in request:
             _apply_cell_style(rows, obj(request["updateTableCellStyle"]))
+        elif "updateTableColumnProperties" in request:
+            _apply_column_width(table(result), obj(request["updateTableColumnProperties"]))
         else:
             _apply_text_style(rows, obj(request["updateTextStyle"]))
     return result
+
+
+def _apply_column_width(element: Json, update: Json) -> None:
+    (column,) = array(update["columnIndices"])
+    style = obj(obj(element["table"]).setdefault("tableStyle", {}))
+    columns = array(style["tableColumnProperties"])
+    written = obj(update["tableColumnProperties"])
+    columns[integer(column)] = {field: deepcopy(written[field]) for field in ("widthType", "width")}
 
 
 def _apply_cell_style(rows: list[Json], update: Json) -> None:
