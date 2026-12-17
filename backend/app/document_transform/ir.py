@@ -42,6 +42,9 @@ class BlockKind(StrEnum):
     BLANK = "blank"
 
 
+LISTED_BLOCK_KINDS = frozenset({BlockKind.LIST_ITEM, BlockKind.CHECKLIST})
+
+
 @dataclass(frozen=True, slots=True)
 class SourceRange:
     start_index: int
@@ -94,6 +97,7 @@ class TextBlock:
     protected_suffix: str | None = None
     protected_suffix_links_sha256: str | None = None
     native_prefix_style_json: str | None = None
+    closes_list: bool = False
 
     @property
     def requires_font_only_format(self) -> bool:

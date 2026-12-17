@@ -43,6 +43,7 @@ from app.document_transform.brand import (
     paragraph_line_spacing,
     paragraph_named_style,
     paragraph_spacing,
+    with_list_closers,
 )
 from app.document_transform.brand_manifest import (
     CURRENT_BRAND_MANIFEST,
@@ -4136,7 +4137,7 @@ def _paragraphs_have_brand(
     preserved_native_list_text_style_ids: frozenset[str],
     allow_preserved_visual_authority: bool,
 ) -> bool:
-    for block in parsed.blocks:
+    for block in with_list_closers(parsed).blocks:
         source_range = block.source_range
         if source_range is None or block.kind is BlockKind.BLANK:
             continue
@@ -4235,7 +4236,7 @@ def _paragraph_brand_checks(
     paragraph_range_checks: list[bool] = []
     paragraph_checks: list[dict[str, bool]] = []
     font_only_checks: list[bool] = []
-    for block in parsed.blocks:
+    for block in with_list_closers(parsed).blocks:
         source_range = block.source_range
         if source_range is None or block.kind is BlockKind.BLANK:
             continue

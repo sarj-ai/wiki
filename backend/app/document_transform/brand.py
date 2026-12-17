@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 import hashlib
-from itertools import accumulate
+from itertools import accumulate, pairwise
 import json
 import re
 from typing import Any
@@ -20,7 +20,14 @@ from app.document_transform.brand_manifest import (
 from app.document_transform.custom_furniture import CustomHeaderTitleTarget
 from app.document_transform.errors import SourceTooLargeError, UnsupportedSourceError
 from app.document_transform.gateway import TabHeader
-from app.document_transform.ir import BlockKind, DocumentIR, SourceRange, TextBlock, utf16_length
+from app.document_transform.ir import (
+    LISTED_BLOCK_KINDS,
+    BlockKind,
+    DocumentIR,
+    SourceRange,
+    TextBlock,
+    utf16_length,
+)
 from app.document_transform.native_code import plan_native_code_styles
 from app.document_transform.native_prose import NATIVE_TEXT_STYLE_FIELDS
 from app.document_transform.native_terminal import terminal_blank_requests
@@ -423,7 +430,7 @@ def _style_requests(
     split_native_ids: frozenset[str] = frozenset(),
 ) -> list[DocsRequest]:
     requests: list[DocsRequest] = []
-    for block in document.blocks:
+    for block in with_list_closers(document).blocks:
         source_range = block.source_range
         if (
             branded
@@ -450,7 +457,7 @@ def _style_requests(
         }
         requests.extend(_bullet_requests(block, range_value))
         preserve_native_style = (
-            block.kind in {BlockKind.LIST_ITEM, BlockKind.CHECKLIST}
+            block.kind in LISTED_BLOCK_KINDS
             and block.native_bullet_json is not None
             and block.source_named_style == _named_style(block)
             and block.source_style_text_sha256 == block.sha256
@@ -519,10 +526,7 @@ def _removed_paragraph_requests(
 
 
 def _bullet_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
-    if (
-        block.kind not in {BlockKind.LIST_ITEM, BlockKind.CHECKLIST}
-        or block.native_bullet_json is not None
-    ):
+    if block.kind not in LISTED_BLOCK_KINDS or block.native_bullet_json is not None:
         return []
     return [
         {
@@ -729,14 +733,36 @@ def _named_style(block: TextBlock) -> str:
 
 def paragraph_spacing(block: TextBlock, profile: SarjBrandProfile) -> ParagraphSpacing:
     spacing = _role_paragraph_spacing(block, profile)
+    below = (
+        max(spacing.below, profile.paragraph_space_below_pt) if block.closes_list else spacing.below
+    )
     return ParagraphSpacing(
         0 if block.suppress_space_above else spacing.above,
-        0 if block.suppress_space_below else spacing.below,
+        0 if block.suppress_space_below else below,
+    )
+
+
+def with_list_closers(document: DocumentIR) -> DocumentIR:
+    blocks = list(document.blocks)
+    for index, (block, following) in enumerate(pairwise(document.blocks)):
+        if _closes_list_before_prose(block, following):
+            blocks[index] = replace(block, closes_list=True)
+    return replace(document, blocks=tuple(blocks))
+
+
+def _closes_list_before_prose(block: TextBlock, following: TextBlock) -> bool:
+    return (
+        block.kind in LISTED_BLOCK_KINDS
+        and following.kind is BlockKind.PARAGRAPH
+        and block.source_range is not None
+        and following.source_range is not None
+        and block.source_range.tab_id == following.source_range.tab_id
+        and block.source_range.segment_id == following.source_range.segment_id
+        and following.source_range.start_index - block.source_range.end_index in {0, 1}
     )
 
 
 def _role_paragraph_spacing(block: TextBlock, profile: SarjBrandProfile) -> ParagraphSpacing:
-    # Derive role rhythm from pinned tokens; never infer new headings from prose.
     above = profile.paragraph_space_above_pt
     below = profile.paragraph_space_below_pt
     if block.native_named_style == "TITLE":
@@ -745,7 +771,7 @@ def _role_paragraph_spacing(block: TextBlock, profile: SarjBrandProfile) -> Para
         return ParagraphSpacing(0, below * 2)
     if block.kind == BlockKind.HEADING:
         return ParagraphSpacing(above + below * (2 if block.level in {1, 2} else 1), below)
-    if block.kind in {BlockKind.LIST_ITEM, BlockKind.CHECKLIST}:
+    if block.kind in LISTED_BLOCK_KINDS:
         return ParagraphSpacing(0, CURRENT_BRAND_MANIFEST.document.list_space_below_pt or above)
     return ParagraphSpacing(above, below)
 
@@ -780,7 +806,7 @@ def font_only_paragraph_alignment(block: TextBlock) -> str | None:
 
 
 def paragraph_line_spacing(block: TextBlock, profile: SarjBrandProfile) -> int:
-    if block.kind in {BlockKind.LIST_ITEM, BlockKind.CHECKLIST}:
+    if block.kind in LISTED_BLOCK_KINDS:
         return (
             CURRENT_BRAND_MANIFEST.document.list_line_spacing_percent
             or profile.line_spacing_percent

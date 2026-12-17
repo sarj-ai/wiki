@@ -126,15 +126,14 @@
     "SARJ702": 1
   },
   "backend/app/document_transform/brand.py": {
-    "SARJ434": 8,
+    "SARJ434": 7,
     "SARJ447": 2,
     "SARJ530": 7,
     "SARJ570": 6,
     "SARJ572": 1,
     "SARJ592": 1,
     "SARJ702": 1,
-    "SARJ770": 1,
-    "SARJ795": 4
+    "SARJ770": 1
   },
   "backend/app/document_transform/brand_manifest.py": {
     "SARJ434": 1,
