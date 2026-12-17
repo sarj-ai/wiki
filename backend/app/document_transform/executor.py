@@ -90,6 +90,7 @@ from app.document_transform.native_chip_flow import (
 from app.document_transform.native_code import plan_native_code_styles
 from app.document_transform.native_font_defense import (
     apply_native_font_preservation,
+    bulletless_document,
     defend_native_font_requests,
     preserved_native_font_blocks,
 )
@@ -2294,7 +2295,9 @@ class DocumentTransformExecutor(DocumentTransformRunner):
                 outcome, document=apply_native_pagination(outcome.document, pagination)
             )
         preserved_font_ids = (
-            preserved_native_font_blocks(snapshot.google_document, original, outcome.document)
+            preserved_native_font_blocks(
+                bulletless_document(snapshot.google_document), original, outcome.document
+            )
             if request.mode is not TransformMode.UNSLOP
             else ()
         )
@@ -2556,7 +2559,10 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             font_family=self._brand.font_family,
         )
         requests = defend_native_font_requests(
-            requests, document=snapshot.google_document, original=original, transformed=transformed
+            requests,
+            document=bulletless_document(snapshot.google_document),
+            original=original,
+            transformed=transformed,
         )
         requests = preserve_in_place_native_list_text_styles(
             requests, original=original, transformed=transformed
@@ -3632,7 +3638,10 @@ def _preflight_native_mutation_budget(
         and request.mode is not TransformMode.UNSLOP
     ):
         requests = defend_native_font_requests(
-            requests, document=snapshot.google_document, original=original, transformed=transformed
+            requests,
+            document=bulletless_document(snapshot.google_document),
+            original=original,
+            transformed=transformed,
         )
         requests = preserve_in_place_native_list_text_styles(
             requests, original=original, transformed=transformed
