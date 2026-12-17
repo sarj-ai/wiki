@@ -190,6 +190,23 @@ def test_explicit_weight_and_authored_emphasis_are_preserved() -> None:
     assert table_font_proof_matches(actual, plan, applied=True)
 
 
+def test_bold_label_cells_stay_bold_when_docs_resets_bold_on_family_writes() -> None:
+    source = imported_document(
+        (("PRD Title", "Interview screening"), ("Author", "Owner")),
+        header_rows=0,
+        text_style={"bold": True},
+    )
+    styled = _styled(source)
+    label = next(target for target in styled.plan.targets if (target.row, target.cell) == (1, 0))
+    assert [run.bold for run in label.runs] == [True]
+    for row in (0, 1):
+        for cell in (0, 1):
+            (style,) = _visible_styles(styled.document, row, cell)
+            assert style["bold"] is True
+            assert style["weightedFontFamily"] == _NUNITO_400
+    assert table_font_proof_matches(styled.document, styled.plan, applied=True)
+
+
 def test_code_runs_keep_their_family_inside_restyled_paragraphs() -> None:
     source = imported_document((("Name", "Value"), ("Run x", "Beta")), header_rows=0)
     element = cell_paragraph(source, 1, 0)

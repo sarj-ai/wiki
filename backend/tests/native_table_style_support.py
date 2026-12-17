@@ -175,8 +175,14 @@ def _style_paragraph(element: Json, low: int, high: int, update: Json) -> None:
             split["startIndex"], split["endIndex"] = left, right
             text_run(split)["content"] = piece
             if low <= left and right <= high:
-                style = run_style(split)
-                for field in str(update["fields"]).split(","):
-                    style[field] = deepcopy(obj(update["textStyle"])[field])
+                _write_text_fields(run_style(split), update)
             parts.append(split)
     obj(element["paragraph"])["elements"] = parts
+
+
+def _write_text_fields(style: Json, update: Json) -> None:
+    fields = str(update["fields"]).split(",")
+    if "weightedFontFamily" in fields and "bold" not in fields:
+        style.pop("bold", None)
+    for field in fields:
+        style[field] = deepcopy(obj(update["textStyle"])[field])
