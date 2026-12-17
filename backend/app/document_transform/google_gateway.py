@@ -108,6 +108,10 @@ from app.document_transform.header_provenance import (
     HeaderIdentityProof,
     ManagedHeaderIdentity,
 )
+from app.document_transform.header_stage_marker import (
+    created_header_ids,
+    without_marker_ranges_docs_copied_into_created_headers,
+)
 from app.document_transform.ir import (
     MAX_DOC_TABS,
     BlockKind,
@@ -240,6 +244,7 @@ from app.models.user import User
 
 _PAGE_BREAK_PARAGRAPH_PART_COUNT = 2
 _RGB_TOLERANCE = 1e-6
+_DOCS_UNSET_FONT_SIZE_PT = 11
 
 
 @dataclass(frozen=True, slots=True)
@@ -1317,7 +1322,13 @@ class GoogleDocumentGateway(DocumentGateway):
             raise SourceChangedError from exc
         document = self._get_document_sync(document_id)
         log_footer_created_reply(document, requests, mutation_response)
-        if not _has_exact_named_range(document, marker_name, expected_marker_range):
+        if not _has_exact_named_range(
+            without_marker_ranges_docs_copied_into_created_headers(
+                document, marker_name, created_header_ids(mutation_response.get("replies"))
+            ),
+            marker_name,
+            expected_marker_range,
+        ):
             logger.warning(
                 "document stage marker verification failed revision_unchanged={revision_unchanged} "
                 "marker_checks={marker_checks} request_kinds={request_kinds}",
@@ -4882,7 +4893,7 @@ def _text_run_has_brand(
     return (
         isinstance(family, dict)
         and family.get("fontFamily") == CURRENT_BRAND_MANIFEST.document.font_family
-        and _dimension_matches(style.get("fontSize"), expected_size)
+        and _font_size_matches(style.get("fontSize"), expected_size)
         and _color_matches(color, expected_color)
         and (
             block.kind is BlockKind.HEADING
@@ -4898,6 +4909,12 @@ def _text_run_has_brand(
 
 def _brand_font_size(block: TextBlock) -> int:
     return paragraph_font_size(block, SarjBrandProfile())
+
+
+def _font_size_matches(value: object, magnitude: int) -> bool:
+    if value is None:
+        return magnitude == _DOCS_UNSET_FONT_SIZE_PT
+    return _dimension_matches(value, magnitude)
 
 
 def _dimension_matches(value: object, magnitude: int) -> bool:
