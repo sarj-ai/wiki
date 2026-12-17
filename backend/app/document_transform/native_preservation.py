@@ -2,7 +2,7 @@ from typing import Any
 
 from pydantic import JsonValue
 
-from app.document_transform.ir import BlockKind, DocumentIR, TextBlock
+from app.document_transform.ir import BlockKind, DocumentIR, SourceRange, TextBlock
 from app.document_transform.readability_json import array, bodies, content, integer, obj
 from app.document_transform.safety import REPAIRABLE_REWRITE_CODES
 from app.document_transform.schemas import FindingSeverity, TransformFinding, TransformMode
@@ -109,6 +109,12 @@ def _preservation_is_verified(block: TextBlock, document: dict[str, Any]) -> boo
         return not plain or block.preserved_font_family
     if not plain:
         return False
+    if block.preserved_font_family:
+        return True
+    return _font_ranges_tile(block, source)
+
+
+def _font_ranges_tile(block: TextBlock, source: SourceRange) -> bool:
     cursor = source.start_index
     for span in block.font_style_ranges:
         if type(span.start_index) is not int or type(span.end_index) is not int:
@@ -135,7 +141,11 @@ def exactly_preserved_plain_blocks(
         block.id
         for block in original.blocks
         if not block.editable
-        and not block.font_style_ranges
+        and not (
+            block.font_style_ranges
+            and block.source_range is not None
+            and _font_ranges_tile(block, block.source_range)
+        )
         and not block.preserved_visual_authority
         and block.kind is not BlockKind.BLANK
         and block.text.strip()
