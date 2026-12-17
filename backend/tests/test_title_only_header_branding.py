@@ -24,7 +24,7 @@ from app.document_transform.gateway import (
     SourceSnapshot,
 )
 from app.document_transform.google_gateway import GoogleDocumentGateway
-from app.document_transform.ir import DocumentIR, parse_google_document
+from app.document_transform.ir import DocumentIR, TextHighlight, parse_google_document
 from app.document_transform.models import PatchGenerator
 from app.document_transform.readability_json import array, obj
 from app.document_transform.schemas import (
@@ -933,6 +933,74 @@ async def test_prose_after_unstyled_linked_prose_must_read_back_its_gap(
     content = array(obj(_tab(output)["body"])["content"])
     follower = obj(obj(content[1])["paragraph"])
     obj(follower["paragraphStyle"])["spaceAbove"] = {"magnitude": space_above, "unit": "PT"}
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected
+
+
+_CALLOUT: JsonObject = {"color": {"rgbColor": {"red": 1, "green": 0.95686275, "blue": 0.8980392}}}
+
+
+def _with_highlighted_body(document: JsonObject, *, highlighted: bool) -> JsonObject:
+    paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
+    style = obj(obj(obj(array(paragraph["elements"])[0])["textRun"])["textStyle"])
+    if highlighted:
+        style["backgroundColor"] = deepcopy(_CALLOUT)
+    else:
+        style.pop("backgroundColor", None)
+    return document
+
+
+async def test_whole_paragraph_highlight_is_written_back_after_the_body_style() -> None:
+    source = _with_highlighted_body(_title_only(f"{_TITLE}\n"), highlighted=True)
+    inspection = await _inspect(source)
+    parsed = parse_google_document(source, title=_TITLE)
+    requests: list[JsonValue] = [
+        *build_copy_mutations(
+            parsed,
+            parsed,
+            profile=SarjBrandProfile(),
+            headers=inspection.headers,
+            logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+        )
+    ]
+    body_text_styles = [
+        obj(obj(request)["updateTextStyle"])
+        for request in requests
+        if "updateTextStyle" in obj(request) and _segment_id(request) is None
+    ]
+
+    assert parsed.blocks[0].authored_highlights == (TextHighlight(0, len("Approved."), "#fff4e5"),)
+    assert body_text_styles[-1]["fields"] == "backgroundColor"
+    assert obj(body_text_styles[-1]["range"])["startIndex"] == 1
+    assert obj(body_text_styles[-1]["range"])["endIndex"] == 1 + len("Approved.")
+
+
+@pytest.mark.parametrize(
+    ("source_highlighted", "output_highlighted", "expected"),
+    [
+        pytest.param(True, True, BrandVerification.FULL, id="highlight-kept"),
+        pytest.param(True, False, BrandVerification.MISMATCH, id="highlight-dropped"),
+        pytest.param(False, False, BrandVerification.FULL, id="no-highlight"),
+    ],
+)
+async def test_whole_paragraph_highlight_must_read_back_as_planned(
+    *, source_highlighted: bool, output_highlighted: bool, expected: BrandVerification
+) -> None:
+    source = _with_highlighted_body(_title_only(f"{_TITLE}\n"), highlighted=source_highlighted)
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    output = _with_highlighted_body(output, highlighted=output_highlighted)
 
     verification = await _gateway().verify_in_place(
         document=output,

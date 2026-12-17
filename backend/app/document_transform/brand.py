@@ -26,6 +26,7 @@ from app.document_transform.ir import (
     DocumentIR,
     SourceRange,
     TextBlock,
+    TextHighlight,
     utf16_length,
 )
 from app.document_transform.native_code import plan_native_code_styles
@@ -628,7 +629,35 @@ def _block_text_style_requests(
                 }
             }
         )
+    if not preserve_native_style:
+        requests.extend(_highlight_requests(block, range_value))
     return requests
+
+
+def _highlight_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
+    match range_value:
+        case {"startIndex": int() as start, "endIndex": int() as end} if end - start == (
+            utf16_length(block.text)
+        ):
+            pass
+        case _:
+            return []
+    return [
+        {
+            "updateTextStyle": {
+                "range": {
+                    **range_value,
+                    "startIndex": start + highlight.start,
+                    "endIndex": start + highlight.end,
+                },
+                "textStyle": {
+                    "backgroundColor": {"color": {"rgbColor": _rgb_color(highlight.color)}}
+                },
+                "fields": "backgroundColor",
+            }
+        }
+        for highlight in authored_highlights(block)
+    ]
 
 
 def _native_text_style_ranges(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
@@ -873,6 +902,16 @@ def is_short_bold_title(text: str) -> bool:
         and not any(character in text for character in "\n\r\v\f\u2028\u2029")
         and not text.endswith((".", "!", "?", ";", ",", "\u2026"))
     )
+
+
+def authored_highlights(block: TextBlock) -> tuple[TextHighlight, ...]:
+    if (
+        block.kind is not BlockKind.PARAGRAPH
+        or block.requires_font_only_format
+        or block.source_style_text_sha256 != block.sha256
+    ):
+        return ()
+    return block.authored_highlights
 
 
 def authored_label_end(block: TextBlock) -> int | None:

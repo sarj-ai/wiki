@@ -33,6 +33,7 @@ from pydantic import JsonValue, ValidationError
 from app.document_transform.brand import (
     DocsRequest,
     SarjBrandProfile,
+    authored_highlights,
     authored_label_end,
     paragraph_alignment,
     paragraph_bold,
@@ -119,6 +120,7 @@ from app.document_transform.ir import (
     BlockKind,
     DocumentIR,
     TextBlock,
+    highlight_hex,
     parse_google_document,
     parse_markdown,
     rewrite_markdown,
@@ -3974,7 +3976,10 @@ def _typography_verification_ir(
     if len(actual.blocks) != len(expected.blocks):
         return replace(
             actual,
-            blocks=tuple(replace(block, authored_label_end=None) for block in actual.blocks),
+            blocks=tuple(
+                replace(block, authored_label_end=None, authored_highlights=())
+                for block in actual.blocks
+            ),
         )
     blocks = []
     for observed, planned in zip(actual.blocks, expected.blocks, strict=True):
@@ -3996,6 +4001,7 @@ def _typography_verification_ir(
                     editable=observed.editable and not proven_linked_prose_is_font_only,
                     authored_emphasis=planned.authored_emphasis,
                     authored_label_end=authored_label_end(planned),
+                    authored_highlights=authored_highlights(planned),
                     pagination_keep_with_next=planned.pagination_keep_with_next,
                     suppress_space_above=planned.suppress_space_above,
                     suppress_space_below=planned.suppress_space_below,
@@ -4004,7 +4010,7 @@ def _typography_verification_ir(
                     preserved_font_family=planned.preserved_font_family,
                 )
                 if observed.sha256 == planned.sha256
-                else replace(observed, authored_label_end=None)
+                else replace(observed, authored_label_end=None, authored_highlights=())
             )
             continue
         delta = observed.source_range.start_index - planned.source_range.start_index
@@ -4876,7 +4882,8 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
     expected_color = paragraph_color(block, SarjBrandProfile())
     label_end = authored_label_end(block)
     labelled = set[int]() if label_end is None else _label_runs(elements, block, label_end)
-    if labelled is None:
+    highlights = _run_highlights(elements, block)
+    if labelled is None or highlights is None:
         return False
     runs: list[dict[str, JsonValue]] = []
     for part in elements:
@@ -4896,8 +4903,56 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
             block,
             label=id(run) in labelled,
         )
+        and (not authored_highlights(block) or _highlight_matches(run, highlights.get(id(run))))
         for run in runs
     )
+
+
+def _run_highlights(elements: list[JsonValue], block: TextBlock) -> dict[int, str] | None:
+    highlights = authored_highlights(block)
+    spans = _visible_run_spans(elements, block) if highlights else {}
+    if spans is None:
+        return None
+    colors: dict[int, str] = {}
+    for run_id, span in spans.items():
+        overlapping = [
+            item for item in highlights if item.start < span.end and span.start < item.end
+        ]
+        if any(item.start > span.start or item.end < span.end for item in overlapping):
+            return None
+        if overlapping:
+            colors[run_id] = overlapping[0].color
+    return colors
+
+
+@dataclass(frozen=True, slots=True)
+class _RunSpan:
+    start: int
+    end: int
+
+
+def _visible_run_spans(elements: list[JsonValue], block: TextBlock) -> dict[int, _RunSpan] | None:
+    source = block.source_range
+    if source is None:
+        return None
+    spans: dict[int, _RunSpan] = {}
+    for part in elements:
+        if not isinstance(part, dict) or not isinstance(run := part.get("textRun"), dict):
+            continue
+        start, content = part.get("startIndex"), run.get("content")
+        if type(start) is not int or not isinstance(content, str):
+            return None
+        begin = start - source.start_index
+        spans[id(run)] = _RunSpan(begin, begin + utf16_length(content.removesuffix("\n")))
+    return spans
+
+
+def _highlight_matches(run: dict[str, JsonValue], expected: str | None) -> bool:
+    style = run.get("textStyle")
+    background = style.get("backgroundColor") if isinstance(style, dict) else None
+    if expected is None:
+        return highlight_hex({"backgroundColor": background}) is None
+    return _color_matches(background, expected)
 
 
 def _label_runs(elements: list[JsonValue], block: TextBlock, label_end: int) -> set[int] | None:
