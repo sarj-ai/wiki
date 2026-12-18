@@ -35,6 +35,7 @@ from app.document_transform.brand import (
     SarjBrandProfile,
     authored_bold_spans,
     authored_highlights,
+    authored_indent,
     authored_italic_spans,
     authored_label_end,
     authored_strikethrough_spans,
@@ -126,6 +127,7 @@ from app.document_transform.ir import (
     DocumentIR,
     TextBlock,
     TextSpan,
+    authored_paragraph_indent,
     highlight_hex,
     parse_google_document,
     parse_markdown,
@@ -3991,6 +3993,7 @@ def _typography_verification_ir(
                     authored_italic=(),
                     authored_underline=(),
                     authored_strikethrough=(),
+                    authored_indent=None,
                 )
                 for block in actual.blocks
             ),
@@ -4020,6 +4023,7 @@ def _typography_verification_ir(
                     authored_italic=authored_italic_spans(planned),
                     authored_underline=authored_underline_spans(planned),
                     authored_strikethrough=authored_strikethrough_spans(planned),
+                    authored_indent=authored_indent(planned),
                     pagination_keep_with_next=planned.pagination_keep_with_next,
                     suppress_space_above=planned.suppress_space_above,
                     suppress_space_below=planned.suppress_space_below,
@@ -4036,6 +4040,7 @@ def _typography_verification_ir(
                     authored_italic=(),
                     authored_underline=(),
                     authored_strikethrough=(),
+                    authored_indent=None,
                 )
             )
             continue
@@ -4886,6 +4891,8 @@ def _paragraph_has_brand(
         paragraph_style.get("keepWithNext") is paragraph_keep_with_next(block),
         not paragraph_keep_lines_together(block)
         or paragraph_style.get("keepLinesTogether") is True,
+        (indent := authored_indent(block)) is None
+        or authored_paragraph_indent(paragraph) == indent,
     )
     if not (
         _preserved_layout_matches(paragraph, block)
