@@ -37,6 +37,7 @@ from tests.native_table_style_support import (
     bold_cells,
     paragraph_text,
     table_rows,
+    with_cell_line_spacing,
 )
 from tests.test_document_transform import (
     _branded_google_document,
@@ -450,7 +451,8 @@ class _TableStyleGateway(_Gateway):
         assert marker_name
         assert marker_range
         assert all(
-            set(request) <= {"updateTableCellStyle", "updateTextStyle"} for request in requests
+            set(request) <= {"updateTableCellStyle", "updateTextStyle", "updateParagraphStyle"}
+            for request in requests
         )
         formatted = apply_table_requests(self.document, requests)
         self.document.clear()
@@ -469,6 +471,10 @@ class _TableStyleGateway(_Gateway):
         pytest.param(
             bold_cells(imported_document(header_rows=0, padding_pt=5), (0,), (0, 1)),
             id="docs-bold-first-row",
+        ),
+        pytest.param(
+            with_cell_line_spacing(imported_document(padding_pt=5), 100),
+            id="docs-single-line-cells",
         ),
     ],
 )
@@ -515,7 +521,11 @@ async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
     assert result.validation.structure_preserved
     assert "table_font_scope" in [finding.code for finding in result.findings]
     assert len(writes) == 1
-    assert store.checkpoints[-1].table_font_plan is not None
+    plan = store.checkpoints[-1].table_font_plan
+    assert plan is not None
+    assert any("updateParagraphStyle" in write for write in writes[0]) == any(
+        target.line_spacing for target in plan.targets
+    )
     assert cell_text() == source_text
     assert (
         await executor(store.checkpoints[-1]).execute(operation_id=operation, request=request)
