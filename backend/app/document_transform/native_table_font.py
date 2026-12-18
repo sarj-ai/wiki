@@ -34,6 +34,7 @@ _COLORS = CURRENT_BRAND_MANIFEST.colors
 _BORDER_WIDTH_PT = 0.5
 _PADDING_VERTICAL_PT = 4
 _PADDING_HORIZONTAL_PT = 6
+_DOCS_DEFAULT_PADDING_PT = 5.0
 _MAX_COLUMNS = 20
 _MAX_TARGETS = 2500
 _MAX_RUNS = 20_000
@@ -462,7 +463,20 @@ def _unstyled_cell(cell: _Json) -> bool:
         return False
     if style.get("backgroundColor", {}) not in ({}, {"color": {}}):
         return False
-    return all(not obj(style.get(key, {})).get("magnitude") for key in _PADDING_KEYS)
+    paddings = {_padding_points(style, key) for key in _PADDING_KEYS}
+    return paddings <= {0.0} or paddings == {_DOCS_DEFAULT_PADDING_PT}
+
+
+def _padding_points(style: _Json, key: str) -> float | None:
+    match style.get(key, {}):
+        case {"magnitude": int() | float() as magnitude}:
+            return float(magnitude)
+        case {"magnitude": _}:
+            return None
+        case dict():
+            return 0.0
+        case _:
+            return None
 
 
 def _paragraph_targets(

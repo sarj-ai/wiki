@@ -460,8 +460,13 @@ class _TableStyleGateway(_Gateway):
         return InPlaceStageResult(revision, deepcopy(self.document))
 
 
-async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop() -> None:
-    document: Json = imported_document()
+@pytest.mark.parametrize(
+    "padding_pt", [pytest.param(None, id="imported"), pytest.param(5, id="docs-default-padding")]
+)
+async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
+    padding_pt: float | None,
+) -> None:
+    document: Json = imported_document(padding_pt=padding_pt)
     gateway = _TableStyleGateway(document)
     writes = gateway.writes
     store = _CheckpointStore([])

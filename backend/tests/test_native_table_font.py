@@ -109,9 +109,14 @@ def imported_document(
     *,
     header_rows: int = 1,
     text_style: Json | None = None,
+    padding_pt: float | None = None,
 ) -> Json:
     return html_import_table_document(
-        _branded_google_document(), rows, header_rows=header_rows, text_style=text_style
+        _branded_google_document(),
+        rows,
+        header_rows=header_rows,
+        text_style=text_style,
+        padding_pt=padding_pt,
     )
 
 
@@ -174,6 +179,56 @@ def test_imported_table_is_restyled_within_utf16_bounds(text: str) -> None:
     assert table_font_proof_matches(actual, plan, applied=False)
     assert not table_font_proof_matches(source, plan, applied=True)
     assert not plan_table_fonts(actual).tables
+
+
+@pytest.mark.parametrize(
+    "header_rows", [pytest.param(0, id="no-header"), pytest.param(1, id="pinned-header")]
+)
+@pytest.mark.parametrize("row", [0, 1])
+def test_table_with_docs_default_padding_is_restyled(header_rows: int, row: int) -> None:
+    source = imported_document(header_rows=header_rows, padding_pt=5)
+    styled = _styled(source)
+    plan, actual = styled.plan, styled.document
+    assert [table.header_rows for table in plan.tables] == [header_rows]
+    style = cell_style(actual, row, 1)
+    assert (style["paddingTop"], style["paddingLeft"]) == (
+        {"magnitude": 4, "unit": "PT"},
+        {"magnitude": 6, "unit": "PT"},
+    )
+    assert obj(style["borderTop"])["width"] == {"magnitude": 0.5, "unit": "PT"}
+    assert _visible_styles(actual, 1, 0) == [
+        {"weightedFontFamily": _NUNITO_400, "fontSize": _TABLE_SIZE}
+    ]
+    projected_source = project_table_fonts(source, plan)
+    assert projected_source is not None
+    assert project_table_fonts(actual, plan, applied=True) == projected_source
+    assert not table_font_proof_matches(source, plan, applied=True)
+    assert not plan_table_fonts(actual).tables
+
+
+@pytest.mark.parametrize(
+    "paddings",
+    [
+        pytest.param((5, 0, 0, 0), id="default-on-one-side"),
+        pytest.param((5, 5, 5, 0), id="default-on-three-sides"),
+        pytest.param((8, 8, 8, 8), id="uniform-authored"),
+        pytest.param((5, 5, 5, 6), id="near-default"),
+    ],
+)
+def test_authored_cell_padding_is_preserved(paddings: tuple[int, ...]) -> None:
+    source = imported_document()
+    style = cell_style(source, 1, 0)
+    sides = ("paddingTop", "paddingBottom", "paddingLeft", "paddingRight")
+    style.update(
+        {
+            side: {"magnitude": points, "unit": "PT"}
+            for side, points in zip(sides, paddings, strict=True)
+        }
+    )
+    plan = plan_table_fonts(source)
+    assert not plan.tables
+    assert not table_font_requests(plan)
+    assert project_table_fonts(source, plan) == source
 
 
 def test_explicit_weight_and_authored_emphasis_are_preserved() -> None:
