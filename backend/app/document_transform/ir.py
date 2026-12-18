@@ -103,6 +103,8 @@ class TextBlock:
     authored_highlights: tuple[TextHighlight, ...] = ()
     authored_bold: tuple[TextSpan, ...] = ()
     authored_italic: tuple[TextSpan, ...] = ()
+    authored_underline: tuple[TextSpan, ...] = ()
+    authored_strikethrough: tuple[TextSpan, ...] = ()
     # Copy-only, durably attested layout expectation; never a semantic role.
     pagination_keep_with_next: bool | None = None
     suppress_space_above: bool = False
@@ -661,6 +663,8 @@ def _parse_structural_element(
         authored_highlights=authored_highlight_ranges(paragraph_data),
         authored_bold=authored_bold_ranges(paragraph_data),
         authored_italic=_authored_style_ranges(paragraph_data, "italic"),
+        authored_underline=_authored_style_ranges(paragraph_data, "underline"),
+        authored_strikethrough=_authored_style_ranges(paragraph_data, "strikethrough"),
         source_named_style=(
             paragraph_style["namedStyleType"]
             if isinstance(paragraph_style.get("namedStyleType"), str)
@@ -787,7 +791,7 @@ def authored_bold_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextSpan, ...
 
 
 def _authored_style_ranges(
-    paragraph: dict[str, JsonValue], key: Literal["bold", "italic"]
+    paragraph: dict[str, JsonValue], key: Literal["bold", "italic", "underline", "strikethrough"]
 ) -> tuple[TextSpan, ...]:
     match paragraph.get("elements"):
         case list() as elements:

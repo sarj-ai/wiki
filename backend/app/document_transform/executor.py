@@ -222,7 +222,7 @@ _MAX_TABLE_STYLE_REQUESTS = 2000
 IN_PLACE_REQUEST_BUILDER_VERSION = (
     f"{REQUEST_BUILDER_VERSION}-header-title-v2-table-style-v1-list-font-v1"
     "-prose-gap-v1-highlight-v1-heading-gap-v1-table-widths-v1-native-tables-v1-bold-header-v1"
-    "-header-labels-v1-cell-lines-v1-inline-bold-v1-arabic-font-v1-inline-italic-v1"
+    "-header-labels-v1-cell-lines-v1-inline-bold-v1-arabic-font-v1-inline-italic-v1-inline-marks-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16

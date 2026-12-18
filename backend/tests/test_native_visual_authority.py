@@ -230,7 +230,7 @@ def test_unknown_explicit_presentation_is_preserved():
 def test_existing_v25_semantic_digest_is_unchanged():
     source = _source()
     legacy_ir = parse_google_document(source, title="Source")
-    _paragraph(source)["elements"][0]["textRun"]["textStyle"].pop("underline")
+    _paragraph(source)["elements"][0]["textRun"]["textStyle"].pop("smallCaps")
     proofs = capture_native_font_proof(source, legacy_ir, target_font_family="Nunito")
     assert proofs[0].sha256 == "4e8cf547c3575b9e71095a7761645e11e760fa9ad57b729e2528305219a69b84"
 

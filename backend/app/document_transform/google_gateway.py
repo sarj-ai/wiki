@@ -37,7 +37,9 @@ from app.document_transform.brand import (
     authored_highlights,
     authored_italic_spans,
     authored_label_end,
-    checks_run_italic,
+    authored_strikethrough_spans,
+    authored_underline_spans,
+    checks_run_mark,
     paragraph_alignment,
     paragraph_bold,
     paragraph_color,
@@ -3987,6 +3989,8 @@ def _typography_verification_ir(
                     authored_highlights=(),
                     authored_bold=(),
                     authored_italic=(),
+                    authored_underline=(),
+                    authored_strikethrough=(),
                 )
                 for block in actual.blocks
             ),
@@ -4014,6 +4018,8 @@ def _typography_verification_ir(
                     authored_highlights=authored_highlights(planned),
                     authored_bold=authored_bold_spans(planned),
                     authored_italic=authored_italic_spans(planned),
+                    authored_underline=authored_underline_spans(planned),
+                    authored_strikethrough=authored_strikethrough_spans(planned),
                     pagination_keep_with_next=planned.pagination_keep_with_next,
                     suppress_space_above=planned.suppress_space_above,
                     suppress_space_below=planned.suppress_space_below,
@@ -4028,6 +4034,8 @@ def _typography_verification_ir(
                     authored_highlights=(),
                     authored_bold=(),
                     authored_italic=(),
+                    authored_underline=(),
+                    authored_strikethrough=(),
                 )
             )
             continue
@@ -4899,9 +4907,9 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
     expected_size = _brand_font_size(block)
     expected_color = paragraph_color(block, SarjBrandProfile())
     labelled = _span_runs(elements, block, authored_bold_spans(block))
-    italic = _span_runs(elements, block, authored_italic_spans(block))
+    marks = _run_marks(elements, block)
     highlights = _run_highlights(elements, block)
-    if labelled is None or italic is None or highlights is None:
+    if labelled is None or marks is None or highlights is None:
         return False
     runs: list[dict[str, JsonValue]] = []
     for part in elements:
@@ -4922,9 +4930,30 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
             label=id(run) in labelled,
         )
         and (not authored_highlights(block) or _highlight_matches(run, highlights.get(id(run))))
-        and (not checks_run_italic(block) or _run_italic(run) is (id(run) in italic))
+        and all(
+            not checks_run_mark(block, key) or _run_flag(run, key) is (id(run) in marked)
+            for key, marked in marks.items()
+        )
         for run in runs
     )
+
+
+def _run_marks(elements: list[JsonValue], block: TextBlock) -> dict[str, set[int]] | None:
+    marks: dict[str, set[int]] = {}
+    for key, spans in (
+        ("italic", authored_italic_spans(block)),
+        ("underline", authored_underline_spans(block)),
+        ("strikethrough", authored_strikethrough_spans(block)),
+    ):
+        if (marked := _span_runs(elements, block, spans)) is None:
+            return None
+        marks[key] = marked
+    return marks
+
+
+def _run_flag(run: dict[str, JsonValue], key: str) -> bool:
+    style = run.get("textStyle")
+    return isinstance(style, dict) and style.get(key) is True
 
 
 def _run_highlights(elements: list[JsonValue], block: TextBlock) -> dict[int, str] | None:
@@ -4972,11 +5001,6 @@ def _highlight_matches(run: dict[str, JsonValue], expected: str | None) -> bool:
     if expected is None:
         return highlight_hex({"backgroundColor": background}) is None
     return _color_matches(background, expected)
-
-
-def _run_italic(run: dict[str, JsonValue]) -> bool:
-    style = run.get("textStyle")
-    return isinstance(style, dict) and style.get("italic") is True
 
 
 def _span_runs(

@@ -642,6 +642,8 @@ def _emphasis_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsR
         for key, spans in (
             ("bold", authored_bold_spans(block)),
             ("italic", authored_italic_spans(block)),
+            ("underline", authored_underline_spans(block)),
+            ("strikethrough", authored_strikethrough_spans(block)),
         )
         for span in spans
     ]
@@ -951,17 +953,29 @@ def authored_bold_spans(block: TextBlock) -> tuple[TextSpan, ...]:
 
 
 def authored_italic_spans(block: TextBlock) -> tuple[TextSpan, ...]:
-    if not checks_run_italic(block):
+    if not checks_run_mark(block, "italic"):
         return ()
     return block.authored_italic
 
 
-def checks_run_italic(block: TextBlock) -> bool:
+def authored_underline_spans(block: TextBlock) -> tuple[TextSpan, ...]:
+    if not checks_run_mark(block, "underline"):
+        return ()
+    return block.authored_underline
+
+
+def authored_strikethrough_spans(block: TextBlock) -> tuple[TextSpan, ...]:
+    if not checks_run_mark(block, "strikethrough"):
+        return ()
+    return block.authored_strikethrough
+
+
+def checks_run_mark(block: TextBlock, key: str) -> bool:
     return (
         block.kind is BlockKind.PARAGRAPH
         and not block.requires_font_only_format
         and block.source_style_text_sha256 == block.sha256
-        and "italic" not in dict(block.authored_emphasis)
+        and key not in dict(block.authored_emphasis)
     )
 
 

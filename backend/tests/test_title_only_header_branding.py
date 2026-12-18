@@ -740,12 +740,14 @@ async def test_bold_inside_a_sentence_must_read_back_exactly_as_authored(
     assert verification.brand is expected
 
 
-def _with_italic_runs(document: JsonObject, italics: tuple[bool, ...]) -> JsonObject:
+def _with_marked_runs(
+    document: JsonObject, italics: tuple[bool, ...], key: str = "italic"
+) -> JsonObject:
     _with_runs(document, (False, False, False))
     paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
     for part, italic in zip(array(paragraph["elements"]), italics, strict=True):
         if italic:
-            obj(obj(obj(part)["textRun"])["textStyle"])["italic"] = True
+            obj(obj(obj(part)["textRun"])["textStyle"])[key] = True
     return document
 
 
@@ -758,14 +760,15 @@ def _with_italic_runs(document: JsonObject, italics: tuple[bool, ...]) -> JsonOb
         pytest.param((True, True, False), BrandVerification.MISMATCH, id="unplanned-italic"),
     ],
 )
-async def test_italic_inside_a_sentence_must_read_back_exactly_as_authored(
-    output_italic: tuple[bool, ...], expected: BrandVerification
+@pytest.mark.parametrize("key", ["italic", "underline", "strikethrough"])
+async def test_inline_mark_inside_a_sentence_must_read_back_exactly_as_authored(
+    output_italic: tuple[bool, ...], expected: BrandVerification, key: str
 ) -> None:
-    source = _with_italic_runs(_title_only(f"{_TITLE}\n"), (False, True, False))
+    source = _with_marked_runs(_title_only(f"{_TITLE}\n"), (False, True, False), key)
     inspection = await _inspect(source)
     output = deepcopy(source)
     _apply_header_requests(output, _brand_requests(source, inspection))
-    output = _with_italic_runs(output, output_italic)
+    output = _with_marked_runs(output, output_italic, key)
 
     verification = await _gateway().verify_in_place(
         document=output,
