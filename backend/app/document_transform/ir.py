@@ -7,7 +7,7 @@ from enum import StrEnum
 import hashlib
 import json
 import re
-from typing import Any
+from typing import Any, Literal
 import unicodedata
 
 from pydantic import JsonValue
@@ -102,6 +102,7 @@ class TextBlock:
     authored_label_end: int | None = None
     authored_highlights: tuple[TextHighlight, ...] = ()
     authored_bold: tuple[TextSpan, ...] = ()
+    authored_italic: tuple[TextSpan, ...] = ()
     # Copy-only, durably attested layout expectation; never a semantic role.
     pagination_keep_with_next: bool | None = None
     suppress_space_above: bool = False
@@ -659,6 +660,7 @@ def _parse_structural_element(
         authored_label_end=leading_bold_label_end(paragraph_data),
         authored_highlights=authored_highlight_ranges(paragraph_data),
         authored_bold=authored_bold_ranges(paragraph_data),
+        authored_italic=_authored_style_ranges(paragraph_data, "italic"),
         source_named_style=(
             paragraph_style["namedStyleType"]
             if isinstance(paragraph_style.get("namedStyleType"), str)
@@ -781,6 +783,12 @@ def authored_highlight_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextHigh
 
 
 def authored_bold_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextSpan, ...]:
+    return _authored_style_ranges(paragraph, "bold")
+
+
+def _authored_style_ranges(
+    paragraph: dict[str, JsonValue], key: Literal["bold", "italic"]
+) -> tuple[TextSpan, ...]:
     match paragraph.get("elements"):
         case list() as elements:
             pass
@@ -797,7 +805,7 @@ def authored_bold_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextSpan, ...
         visible_end = start + utf16_length(content.removesuffix("\n"))
         cursor = start + utf16_length(content)
         style = run.get("textStyle")
-        if not isinstance(style, dict) or style.get("bold") is not True or visible_end == start:
+        if not isinstance(style, dict) or style.get(key) is not True or visible_end == start:
             continue
         if spans and spans[-1].end == start:
             start = spans.pop().start

@@ -740,6 +740,46 @@ async def test_bold_inside_a_sentence_must_read_back_exactly_as_authored(
     assert verification.brand is expected
 
 
+def _with_italic_runs(document: JsonObject, italics: tuple[bool, ...]) -> JsonObject:
+    _with_runs(document, (False, False, False))
+    paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
+    for part, italic in zip(array(paragraph["elements"]), italics, strict=True):
+        if italic:
+            obj(obj(obj(part)["textRun"])["textStyle"])["italic"] = True
+    return document
+
+
+@pytest.mark.parametrize(
+    ("output_italic", "expected"),
+    [
+        pytest.param((False, True, False), BrandVerification.FULL, id="kept"),
+        pytest.param((False, False, False), BrandVerification.MISMATCH, id="lost"),
+        pytest.param((False, True, True), BrandVerification.MISMATCH, id="widened"),
+        pytest.param((True, True, False), BrandVerification.MISMATCH, id="unplanned-italic"),
+    ],
+)
+async def test_italic_inside_a_sentence_must_read_back_exactly_as_authored(
+    output_italic: tuple[bool, ...], expected: BrandVerification
+) -> None:
+    source = _with_italic_runs(_title_only(f"{_TITLE}\n"), (False, True, False))
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    output = _with_italic_runs(output, output_italic)
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected
+
+
 def _with_whole_bold_line(document: JsonObject, text: str, *, bold: bool) -> JsonObject:
     paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
     paragraph["elements"] = [_branded_body_run(f"{text}\n", 1, bold=bold)]
