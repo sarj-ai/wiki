@@ -11,6 +11,7 @@ from app.document_transform.executor import DocumentTransformExecutor
 from app.document_transform.gateway import InPlaceInspection, NativeDocumentSnapshot, SourceSnapshot
 from app.document_transform.google_gateway import GoogleDocumentGateway, verify_brand_application
 from app.document_transform.ir import parse_google_document
+from app.document_transform.readability_json import array, obj
 from app.document_transform.schemas import TransformMode
 from app.document_transform.source_access import NativeSourceAccess, PersonalDrive
 from app.document_transform.verification import BrandVerification
@@ -26,7 +27,7 @@ from tests.test_document_transform import (
 )
 
 
-def _branded_evidence_labels(representation: str = "explicit") -> dict[str, JsonValue]:
+def _evidence_label_document(representation: str) -> dict[str, JsonValue]:
     document = _branded_google_document()
     document["documentId"] = "source"
     tab = document["tabs"][0]["documentTab"]
@@ -43,6 +44,18 @@ def _branded_evidence_labels(representation: str = "explicit") -> dict[str, Json
         tab["namedStyles"]["styles"][0]["textStyle"]["bold"] = True
         plain["paragraph"]["elements"][0]["textRun"]["textStyle"]["bold"] = False
     content.append(bold)
+    return document
+
+
+def _branded_evidence_labels(representation: str = "explicit") -> dict[str, JsonValue]:
+    document = _evidence_label_document(representation)
+    body = obj(obj(obj(array(document["tabs"])[0])["documentTab"])["body"])
+    label = obj(obj(array(body["content"])[-1])["paragraph"])
+    label["paragraphStyle"] = {
+        **obj(label["paragraphStyle"]),
+        "keepWithNext": True,
+        "keepLinesTogether": True,
+    }
     return document
 
 

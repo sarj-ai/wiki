@@ -114,7 +114,8 @@ def test_short_bold_title_keeps_bold_with_body_style_without_becoming_heading() 
     )
     text_style = _font_requests(raw)[0]["textStyle"]
     assert paragraph_style["namedStyleType"] == "NORMAL_TEXT"
-    assert paragraph_style["keepWithNext"] is False
+    assert paragraph_style["keepWithNext"] is True
+    assert paragraph_style["keepLinesTogether"] is True
     assert paragraph_style["alignment"] == "JUSTIFIED"
     assert text_style["bold"] is True
     assert (

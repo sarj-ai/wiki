@@ -783,29 +783,41 @@ async def test_inline_mark_inside_a_sentence_must_read_back_exactly_as_authored(
     assert verification.brand is expected
 
 
-def _with_whole_bold_line(document: JsonObject, text: str, *, bold: bool) -> JsonObject:
+def _with_whole_bold_line(
+    document: JsonObject, text: str, *, bold: bool, keep_with_next: bool = False
+) -> JsonObject:
     paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
     paragraph["elements"] = [_branded_body_run(f"{text}\n", 1, bold=bold)]
+    style = obj(paragraph["paragraphStyle"])
+    style["keepWithNext"] = keep_with_next
+    if keep_with_next:
+        style["keepLinesTogether"] = True
     return document
 
 
 @pytest.mark.parametrize(
-    ("text", "output_bold", "expected"),
+    ("text", "output_bold", "keep_with_next", "expected"),
     [
-        pytest.param("Candidate", True, BrandVerification.FULL, id="title-kept"),
-        pytest.param("Candidate", False, BrandVerification.MISMATCH, id="title-flattened"),
-        pytest.param("Approved.", False, BrandVerification.MISMATCH, id="sentence-flattened"),
-        pytest.param("Approved.", True, BrandVerification.FULL, id="sentence-kept"),
+        pytest.param("Candidate", True, True, BrandVerification.FULL, id="title-kept"),
+        pytest.param("Candidate", False, True, BrandVerification.MISMATCH, id="title-flattened"),
+        pytest.param("Candidate", True, False, BrandVerification.MISMATCH, id="title-orphanable"),
+        pytest.param("Decision:", True, True, BrandVerification.FULL, id="label-kept"),
+        pytest.param("Decision:", True, False, BrandVerification.MISMATCH, id="label-orphanable"),
+        pytest.param(
+            "Approved.", False, False, BrandVerification.MISMATCH, id="sentence-flattened"
+        ),
+        pytest.param("Approved.", True, False, BrandVerification.FULL, id="sentence-kept"),
+        pytest.param("Approved.", True, True, BrandVerification.MISMATCH, id="sentence-kept-next"),
     ],
 )
 async def test_whole_bold_titles_and_sentences_must_read_back_bold(
-    text: str, output_bold: bool, expected: BrandVerification
+    text: str, output_bold: bool, keep_with_next: bool, expected: BrandVerification
 ) -> None:
     source = _with_whole_bold_line(_title_only(f"{_TITLE}\n"), text, bold=True)
     inspection = await _inspect(source)
     output = deepcopy(source)
     _apply_header_requests(output, _brand_requests(source, inspection))
-    output = _with_whole_bold_line(output, text, bold=output_bold)
+    output = _with_whole_bold_line(output, text, bold=output_bold, keep_with_next=keep_with_next)
 
     verification = await _gateway().verify_in_place(
         document=output,
