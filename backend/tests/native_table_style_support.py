@@ -249,6 +249,49 @@ def _apply_cell_style(rows: list[Json], update: Json) -> None:
         style = obj(cell.setdefault("tableCellStyle", {}))
         for field in str(update["fields"]).split(","):
             style[field] = deepcopy(obj(update["tableCellStyle"])[field])
+    _drop_merged_interior_borders(rows)
+
+
+def merge_cells(document: Json, row: int, column: int, *, rows: int = 1, columns: int = 1) -> Json:
+    style = cell_style(document, row, column)
+    style["rowSpan"], style["columnSpan"] = rows, columns
+    return document
+
+
+def _drop_merged_interior_borders(rows: list[Json]) -> None:
+    for row_index, row in enumerate(rows):
+        for column, value in enumerate(array(row["tableCells"])):
+            style = obj(obj(value).get("tableCellStyle", {}))
+            span = _Span(
+                row_index,
+                column,
+                integer(style.get("rowSpan", 1)),
+                integer(style.get("columnSpan", 1)),
+            )
+            _drop_interior(rows, span)
+
+
+@dataclass(frozen=True, slots=True)
+class _Span:
+    row: int
+    column: int
+    rows: int
+    columns: int
+
+
+def _drop_interior(rows: list[Json], span: _Span) -> None:
+    last_row, last_column = span.row + span.rows - 1, span.column + span.columns - 1
+    for row in range(span.row, last_row + 1):
+        for column in range(span.column, last_column + 1):
+            style = obj(obj(array(rows[row]["tableCells"])[column])["tableCellStyle"])
+            interior = {
+                "borderTop": row > span.row,
+                "borderBottom": row < last_row,
+                "borderLeft": column > span.column,
+                "borderRight": column < last_column,
+            }
+            for key in (key for key, inside in interior.items() if inside):
+                style.pop(key, None)
 
 
 def _apply_text_style(elements: list[Json], update: Json) -> None:
