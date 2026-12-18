@@ -24,7 +24,12 @@ from app.document_transform.gateway import (
     SourceSnapshot,
 )
 from app.document_transform.google_gateway import GoogleDocumentGateway
-from app.document_transform.ir import DocumentIR, TextHighlight, parse_google_document
+from app.document_transform.ir import (
+    DocumentIR,
+    ParagraphIndent,
+    TextHighlight,
+    parse_google_document,
+)
 from app.document_transform.models import PatchGenerator
 from app.document_transform.readability_json import array, obj
 from app.document_transform.schemas import (
@@ -1102,6 +1107,68 @@ async def test_whole_paragraph_highlight_must_read_back_as_planned(
     output = deepcopy(source)
     _apply_header_requests(output, _brand_requests(source, inspection))
     output = _with_highlighted_body(output, highlighted=output_highlighted)
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected
+
+
+def _with_indented_body(document: JsonObject, *, indent: float) -> JsonObject:
+    paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
+    style = obj(paragraph.setdefault("paragraphStyle", {}))
+    for key in ("indentStart", "indentEnd", "indentFirstLine"):
+        style[key] = {"magnitude": indent, "unit": "PT"}
+    return document
+
+
+async def test_quote_indent_is_written_with_the_body_named_style() -> None:
+    source = _with_indented_body(_title_only(f"{_TITLE}\n"), indent=30)
+    inspection = await _inspect(source)
+    parsed = parse_google_document(source, title=_TITLE)
+
+    styles = _body_paragraph_style_requests(
+        [
+            *build_copy_mutations(
+                parsed,
+                parsed,
+                profile=SarjBrandProfile(),
+                headers=inspection.headers,
+                logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+            )
+        ]
+    )
+
+    assert parsed.blocks[0].authored_indent == ParagraphIndent(30, 30, 30)
+    assert [style.get("namedStyleType") for style in styles] == ["NORMAL_TEXT"]
+    assert [style.get("indentStart") for style in styles] == [{"magnitude": 30, "unit": "PT"}]
+    assert [style.get("indentFirstLine") for style in styles] == [{"magnitude": 30, "unit": "PT"}]
+
+
+@pytest.mark.parametrize(
+    ("source_indent", "output_indent", "expected"),
+    [
+        pytest.param(30, 30, BrandVerification.FULL, id="indent-kept"),
+        pytest.param(30, 0, BrandVerification.MISMATCH, id="indent-reset-by-named-style"),
+        pytest.param(30, 36, BrandVerification.MISMATCH, id="indent-changed"),
+        pytest.param(0, 0, BrandVerification.FULL, id="no-indent"),
+    ],
+)
+async def test_quote_indent_must_read_back_as_planned(
+    *, source_indent: float, output_indent: float, expected: BrandVerification
+) -> None:
+    source = _with_indented_body(_title_only(f"{_TITLE}\n"), indent=source_indent)
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    output = _with_indented_body(output, indent=output_indent)
 
     verification = await _gateway().verify_in_place(
         document=output,

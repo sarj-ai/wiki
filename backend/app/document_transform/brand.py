@@ -24,6 +24,7 @@ from app.document_transform.ir import (
     LISTED_BLOCK_KINDS,
     BlockKind,
     DocumentIR,
+    ParagraphIndent,
     SourceRange,
     TextBlock,
     TextHighlight,
@@ -554,6 +555,7 @@ def _paragraph_style_request(
     branded: bool,
     preserve_native_style: bool,
 ) -> DocsRequest:
+    indent = authored_indent(block)
     return {
         "updateParagraphStyle": {
             "range": range_value,
@@ -571,13 +573,27 @@ def _paragraph_style_request(
                 "keepWithNext": paragraph_keep_with_next(block),
                 **({"keepLinesTogether": True} if paragraph_keep_lines_together(block) else {}),
                 **({} if preserve_native_style else {"namedStyleType": _named_style(block)}),
+                **(_indent_style(indent) if branded and indent is not None else {}),
             },
             "fields": (
                 "alignment,lineSpacing,spaceAbove,spaceBelow,keepWithNext"
                 + (",keepLinesTogether" if paragraph_keep_lines_together(block) else "")
                 + ("" if preserve_native_style else ",namedStyleType")
+                + (
+                    ",indentStart,indentEnd,indentFirstLine"
+                    if branded and indent is not None
+                    else ""
+                )
             ),
         }
+    }
+
+
+def _indent_style(indent: ParagraphIndent) -> dict[str, JsonValue]:
+    return {
+        "indentStart": {"magnitude": indent.start, "unit": "PT"},
+        "indentEnd": {"magnitude": indent.end, "unit": "PT"},
+        "indentFirstLine": {"magnitude": indent.first_line, "unit": "PT"},
     }
 
 
@@ -916,6 +932,17 @@ def paragraph_bold(block: TextBlock) -> bool:
     if block.kind is BlockKind.HEADING:
         return block.native_named_style != "SUBTITLE"
     return block.is_bold_label_line
+
+
+def authored_indent(block: TextBlock) -> ParagraphIndent | None:
+    if (
+        block.kind is not BlockKind.PARAGRAPH
+        or block.requires_font_only_format
+        or block.source_style_text_sha256 != block.sha256
+        or block.preserved_paragraph_style_sha256 is not None
+    ):
+        return None
+    return block.authored_indent
 
 
 def authored_highlights(block: TextBlock) -> tuple[TextHighlight, ...]:

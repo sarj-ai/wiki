@@ -6,6 +6,7 @@ from datetime import date
 from enum import StrEnum
 import hashlib
 import json
+import math
 import re
 from typing import Any, Literal
 import unicodedata
@@ -79,6 +80,13 @@ class TextSpan:
 
 
 @dataclass(frozen=True, slots=True)
+class ParagraphIndent:
+    start: float
+    end: float
+    first_line: float
+
+
+@dataclass(frozen=True, slots=True)
 class TextBlock:
     id: str
     kind: BlockKind
@@ -106,6 +114,7 @@ class TextBlock:
     authored_italic: tuple[TextSpan, ...] = ()
     authored_underline: tuple[TextSpan, ...] = ()
     authored_strikethrough: tuple[TextSpan, ...] = ()
+    authored_indent: ParagraphIndent | None = None
     # Copy-only, durably attested layout expectation; never a semantic role.
     pagination_keep_with_next: bool | None = None
     suppress_space_above: bool = False
@@ -678,6 +687,7 @@ def _parse_structural_element(
         authored_italic=_authored_style_ranges(paragraph_data, "italic"),
         authored_underline=_authored_style_ranges(paragraph_data, "underline"),
         authored_strikethrough=_authored_style_ranges(paragraph_data, "strikethrough"),
+        authored_indent=authored_paragraph_indent(paragraph_data),
         source_named_style=(
             paragraph_style["namedStyleType"]
             if isinstance(paragraph_style.get("namedStyleType"), str)
@@ -797,6 +807,39 @@ def authored_highlight_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextHigh
             start = ranges.pop().start
         ranges.append(TextHighlight(start, visible_end, color))
     return tuple(ranges)
+
+
+def authored_paragraph_indent(paragraph: dict[str, JsonValue]) -> ParagraphIndent | None:
+    style = paragraph.get("paragraphStyle")
+    if "bullet" in paragraph or not isinstance(style, dict):
+        return None
+    return paragraph_indent(
+        style.get("indentStart"), style.get("indentEnd"), style.get("indentFirstLine")
+    )
+
+
+def paragraph_indent(start: object, end: object, first_line: object) -> ParagraphIndent | None:
+    match (_indent_points(start), _indent_points(end), _indent_points(first_line)):
+        case (float() as start_pt, float() as end_pt, float() as first_line_pt) if (
+            max(start_pt, end_pt, first_line_pt) > 0
+        ):
+            return ParagraphIndent(start_pt, end_pt, first_line_pt)
+        case _:
+            return None
+
+
+def _indent_points(value: object) -> float | None:
+    match value:
+        case {"unit": "PT", "magnitude": int() | float() as magnitude} if (
+            not isinstance(magnitude, bool) and 0 <= magnitude < math.inf
+        ):
+            return float(magnitude)
+        case {"unit": "PT"} if value == {"unit": "PT"}:
+            return 0.0
+        case None:
+            return 0.0
+        case _:
+            return None
 
 
 def authored_bold_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextSpan, ...]:
