@@ -6,6 +6,7 @@ import pytest
 from app.document_transform.brand import (
     DocsRequest,
     SarjBrandProfile,
+    authored_bold_spans,
     authored_label_end,
     build_copy_mutations,
 )
@@ -90,22 +91,50 @@ def test_format_rewrites_the_label_bold_after_the_body_font_write() -> None:
 
 
 @pytest.mark.parametrize(
-    "runs",
+    ("runs", "bold_ranges"),
     [
-        [_run("Strong lead-in. ", bold=True), _run("Ordinary prose.\n")],
-        [_run("Note ", bold=False), _run("Why:", bold=True), _run(" more text.\n")],
-        [_run("Why: all of it is bold.\n", bold=True)],
-        [_run(" Why:", bold=True), _run(" leading space.\n")],
-        [_run("Why:", bold=True), _run("\n")],
-        [_run(f"{'x' * 90}:", bold=True), _run(" long label.\n")],
+        pytest.param(
+            [_run("Strong lead-in. ", bold=True), _run("Ordinary prose.\n")],
+            [(1, 17)],
+            id="no-colon",
+        ),
+        pytest.param(
+            [_run("Note ", bold=False), _run("Why:", bold=True), _run(" more text.\n")],
+            [(6, 10)],
+            id="not-leading",
+        ),
+        pytest.param([_run("Why: all of it is bold.\n", bold=True)], [(1, 24)], id="whole"),
+        pytest.param(
+            [_run(" Why:", bold=True), _run(" leading space.\n")], [(1, 6)], id="leading-space"
+        ),
+        pytest.param([_run("Why:", bold=True), _run("\n")], [], id="label-only"),
+        pytest.param(
+            [_run(f"{'x' * 90}:", bold=True), _run(" long label.\n")], [(1, 92)], id="too-long"
+        ),
+        pytest.param(
+            [
+                _run("We go with "),
+                _run("Ashby", bold=True),
+                _run(" and keep "),
+                _run("Lever", bold=True),
+                _run(" read-only.\n"),
+            ],
+            [(12, 17), (27, 32)],
+            id="inside-sentence",
+        ),
     ],
-    ids=["no-colon", "not-leading", "whole-paragraph", "leading-space", "label-only", "too-long"],
 )
-def test_other_bold_shapes_are_not_authored_labels(runs: list[JsonObject]) -> None:
+def test_other_bold_shapes_keep_exactly_their_authored_bold(
+    runs: list[JsonObject], bold_ranges: list[tuple[int, ...]]
+) -> None:
     block = parse_google_document(_document(runs), title="Brief").blocks[0]
 
+    styles: list[JsonObject] = [request["updateTextStyle"] for request in _label_requests(runs)]
+
     assert block.authored_label_end is None
-    assert not _label_requests(runs)
+    assert [
+        (obj(style["range"])["startIndex"], obj(style["range"])["endIndex"]) for style in styles
+    ] == bold_ranges
 
 
 def test_reworded_paragraph_never_bolds_new_text() -> None:
@@ -113,3 +142,4 @@ def test_reworded_paragraph_never_bolds_new_text() -> None:
     reworded = replace(parsed.blocks[0], text="Why: candidates failed English.")
 
     assert authored_label_end(reworded) is None
+    assert authored_bold_spans(reworded) == ()

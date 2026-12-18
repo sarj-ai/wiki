@@ -56,27 +56,42 @@ def _font_requests(raw: dict[str, Any]) -> list[dict[str, Any]]:
     return [request["updateTextStyle"] for request in requests if "updateTextStyle" in request]
 
 
+def _applied_style(requests: list[dict[str, JsonValue]]) -> dict[str, JsonValue]:
+    style: dict[str, JsonValue] = {}
+    for request in requests:
+        text_style = request["textStyle"]
+        assert isinstance(text_style, dict)
+        style.update(text_style)
+    return style
+
+
 @pytest.mark.parametrize(
     "emphasis",
     [{"bold": True}, {"italic": True}, {"underline": True}, {"bold": False}],
     ids=["bold", "italic", "underline", "explicit-normal"],
 )
-def test_uniform_body_bold_is_removed_and_other_emphasis_survives_repeat(
+def test_uniform_body_emphasis_is_kept_and_survives_repeat(
     emphasis: dict[str, bool],
 ) -> None:
     raw = _document([_run("A concise authored lead-in.\n", **emphasis)])
     before = parse_google_document(raw, title="Report")
     requests = _font_requests(raw)
-    assert len(requests) == 1
+    kept_bold = emphasis.get("bold") is True
+    assert len(requests) == 1 + kept_bold
     assert requests[0]["textStyle"]["bold"] is False
     assert all(
         requests[0]["textStyle"][key] is value for key, value in emphasis.items() if key != "bold"
     )
+    assert not kept_bold or requests[1] == {
+        "range": {"startIndex": 1, "endIndex": 28, "tabId": "tab"},
+        "textStyle": {"bold": True},
+        "fields": "bold",
+    }
     paragraph = raw["tabs"][0]["documentTab"]["body"]["content"][0]["paragraph"]
-    paragraph["elements"][0]["textRun"]["textStyle"].update(requests[0]["textStyle"])
+    paragraph["elements"][0]["textRun"]["textStyle"].update(_applied_style(requests))
     assert _font_requests(raw) == requests
     assert parse_google_document(raw, title="Report").semantic_sha256 == before.semantic_sha256
-    assert before.blocks[0].is_authored_lead_in is (emphasis.get("bold") is True)
+    assert before.blocks[0].is_authored_lead_in is kept_bold
 
 
 def test_unstyled_uppercase_label_is_not_promoted_or_bolded() -> None:
@@ -130,8 +145,14 @@ def test_mixed_authored_emphasis_stays_run_scoped() -> None:
     raw = _document([_run("Strong lead-in. ", bold=True), _run("Ordinary prose.\n", italic=True)])
     assert not parse_google_document(raw, title="Report").blocks[0].authored_emphasis
     assert parse_google_document(raw, title="Report").blocks[0].editable
-    assert all(request["textStyle"]["bold"] is False for request in _font_requests(raw))
-    assert all("italic" not in request["fields"] for request in _font_requests(raw))
+    font, bold = _font_requests(raw)
+    assert font["textStyle"]["bold"] is False
+    assert bold == {
+        "range": {"startIndex": 1, "endIndex": 17, "tabId": "tab"},
+        "textStyle": {"bold": True},
+        "fields": "bold",
+    }
+    assert all("italic" not in request["fields"] for request in (font, bold))
 
 
 def test_decorative_weight_and_italics_do_not_protect_a_native_filler_paragraph() -> None:
