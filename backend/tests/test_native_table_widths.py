@@ -186,6 +186,38 @@ def test_tables_without_room_for_every_column_minimum_are_not_fitted() -> None:
     assert fitted_table_column_widths(rows, total=_PAGE_TWIPS, header_rows=1) is None
 
 
+_VENDORS = (
+    ("Vendor", "Start time", "Arabic support", "Notes"),
+    ("Vendor A", "Immediately", "Yes", "Built into our hiring system, strongest Arabic voice"),
+    ("Vendor B", "2 weeks", "Beta", "Gulf dialects only for now"),
+)
+_ONE_LINE_ARABIC_SUPPORT_TWIPS = 1749
+
+
+def test_short_header_labels_get_room_for_one_line() -> None:
+    widths = fitted_table_column_widths(_VENDORS, total=_PAGE_TWIPS, header_rows=1)
+    assert widths is not None
+    assert widths[2] >= _ONE_LINE_ARABIC_SUPPORT_TWIPS
+    assert widths[3] == max(widths)
+    assert sum(widths) == _PAGE_TWIPS
+
+
+def test_unwrapped_labels_give_way_when_the_table_is_too_narrow() -> None:
+    rows = (
+        tuple(f"Owner of review {index}" for index in range(6)),
+        tuple("Done" for _ in range(6)),
+    )
+    widths = fitted_table_column_widths(rows, total=_PAGE_TWIPS, header_rows=1)
+    assert widths is not None
+    assert sum(widths) == _PAGE_TWIPS
+
+
+def test_body_rows_are_not_treated_as_labels() -> None:
+    assert fitted_table_column_widths(
+        _VENDORS, total=_PAGE_TWIPS, header_rows=0
+    ) != fitted_table_column_widths(_VENDORS, total=_PAGE_TWIPS, header_rows=1)
+
+
 def _columns(document: Json) -> list[JsonValue]:
     return array(obj(obj(table(document)["table"])["tableStyle"])["tableColumnProperties"])
 

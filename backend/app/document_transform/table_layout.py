@@ -19,6 +19,8 @@ from app.document_transform.quantity_notation import (
 _MISSING = frozenset({"", "-", "–", "—", "n/a", "na", "null", "…"})
 _CHARACTER_WIDTH_TWIPS = 110  # Conservative 5.5 pt at the shared 10 pt table font size.
 _MIN_FITTED_COLUMNS = 2
+_CELL_MARGIN_CHARACTERS = 3
+_MAX_UNWRAPPED_LABEL_CHARACTERS = 24
 _INTEGER = r"(?:\d{1,3}(?:[,\u00a0\u2009\u202f '’]\d{3})+|\d{1,2}(?:,\d{2})+,\d{3}|\d+)"
 _COMMA_INTEGER = r"(?:\d{1,3}(?:[.\u00a0\u2009\u202f '’]\d{3})+|\d+)"
 _DOT_GROUPED_INTEGER = r"\d{1,3}(?:\.\d{3})+"
@@ -130,9 +132,25 @@ def fitted_table_column_widths(
         )
         for column in range(len(rows[0]))
     ]
-    if sum(item.minimum * _CHARACTER_WIDTH_TWIPS for item in demands) >= total:
-        return None
-    return _distribute_widths(demands, total=total)
+    labelled = [
+        _with_unwrapped_label(demand, _label_width(rows, column, header_rows=header_rows))
+        for column, demand in enumerate(demands)
+    ]
+    for candidate in (labelled, demands):
+        if sum(item.minimum * _CHARACTER_WIDTH_TWIPS for item in candidate) < total:
+            return _distribute_widths(candidate, total=total)
+    return None
+
+
+def _label_width(rows: tuple[tuple[str, ...], ...], column: int, *, header_rows: int) -> float:
+    return max((_text_width(row[column]) for row in rows[:header_rows]), default=0)
+
+
+def _with_unwrapped_label(demand: _ColumnDemand, label: float) -> _ColumnDemand:
+    needed = label + _CELL_MARGIN_CHARACTERS
+    if not label or needed > _MAX_UNWRAPPED_LABEL_CHARACTERS or needed <= demand.minimum:
+        return demand
+    return _ColumnDemand(needed, max(demand.preferred, needed))
 
 
 def _filled_column(
