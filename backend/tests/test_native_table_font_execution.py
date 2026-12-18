@@ -34,6 +34,7 @@ from tests.native_table_style_support import (
     TABLE_START,
     Json,
     apply_table_requests,
+    bold_cells,
     paragraph_text,
     table_rows,
 )
@@ -461,12 +462,19 @@ class _TableStyleGateway(_Gateway):
 
 
 @pytest.mark.parametrize(
-    "padding_pt", [pytest.param(None, id="imported"), pytest.param(5, id="docs-default-padding")]
+    "document",
+    [
+        pytest.param(imported_document(), id="imported"),
+        pytest.param(imported_document(padding_pt=5), id="docs-default-padding"),
+        pytest.param(
+            bold_cells(imported_document(header_rows=0, padding_pt=5), (0,), (0, 1)),
+            id="docs-bold-first-row",
+        ),
+    ],
 )
 async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
-    padding_pt: float | None,
+    document: Json,
 ) -> None:
-    document: Json = imported_document(padding_pt=padding_pt)
     gateway = _TableStyleGateway(document)
     writes = gateway.writes
     store = _CheckpointStore([])

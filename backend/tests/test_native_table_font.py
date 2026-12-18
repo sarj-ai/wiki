@@ -18,6 +18,7 @@ from app.document_transform.verification import BrandVerification
 from tests.native_table_style_support import (
     Json,
     apply_table_requests,
+    bold_cells,
     cell_paragraph,
     cell_style,
     html_import_table_document,
@@ -204,6 +205,47 @@ def test_table_with_docs_default_padding_is_restyled(header_rows: int, row: int)
     assert project_table_fonts(actual, plan, applied=True) == projected_source
     assert not table_font_proof_matches(source, plan, applied=True)
     assert not plan_table_fonts(actual).tables
+
+
+def test_unpinned_bold_first_row_is_shaded_as_a_header() -> None:
+    source = bold_cells(imported_document(header_rows=0, padding_pt=5), (0,), (0, 1))
+    styled = _styled(source)
+    plan, actual = styled.plan, styled.document
+    assert [table.header_rows for table in plan.tables] == [1]
+    assert _rgb(cell_style(actual, 0, 1), "backgroundColor")
+    assert cell_style(actual, 1, 1)["backgroundColor"] == {}
+    header_runs = _visible_styles(actual, 0, 1)
+    assert [(run["bold"], _rgb(run, "foregroundColor")) for run in header_runs] == [
+        (True, _TINT_FOREGROUND)
+    ]
+    assert "tableHeader" not in obj(table_rows(actual)[0]["tableRowStyle"])
+    projected_source = project_table_fonts(source, plan)
+    assert projected_source is not None
+    assert project_table_fonts(actual, plan, applied=True) == projected_source
+    assert not table_font_proof_matches(source, plan, applied=True)
+
+
+_LABEL_ROWS = (("Name", "Value"), ("Alpha", "Beta"))
+
+
+@pytest.mark.parametrize(
+    ("rows", "bolded_rows", "bolded_columns"),
+    [
+        pytest.param(_LABEL_ROWS, (0,), (0,), id="partly-bold"),
+        pytest.param(_LABEL_ROWS, (0, 1), (0, 1), id="every-row-bold"),
+        pytest.param((("Name", "Value"),), (0,), (0, 1), id="single-row"),
+        pytest.param((("Name", " "), ("Alpha", "Beta")), (0,), (0, 1), id="blank-cell"),
+    ],
+)
+def test_bold_first_row_needs_a_clear_label_shape(
+    rows: tuple[tuple[str, ...], ...],
+    bolded_rows: tuple[int, ...],
+    bolded_columns: tuple[int, ...],
+) -> None:
+    source = imported_document(rows, header_rows=0, padding_pt=5)
+    bold_cells(source, bolded_rows, bolded_columns)
+    plan = plan_table_fonts(source)
+    assert [table.header_rows for table in plan.tables] == [0]
 
 
 @pytest.mark.parametrize(

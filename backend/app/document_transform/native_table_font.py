@@ -427,6 +427,8 @@ def _table_target(
         return None
     if (header_rows := _leading_header_rows(table_rows)) is None:
         return None
+    if header_rows == 0 and _bold_label_row(table_rows):
+        header_rows = 1
     return TableStyleTarget(
         tab_id=tab_id,
         body_ordinal=ordinal,
@@ -453,6 +455,25 @@ def _leading_header_rows(rows: list[_Json]) -> int | None:
     headers = [obj(row.get("tableRowStyle", {})).get("tableHeader") is True for row in rows]
     count = headers.index(False) if False in headers else len(headers)
     return None if any(headers[count:]) else count
+
+
+def _bold_label_row(rows: list[_Json]) -> bool:
+    return len(rows) > 1 and _row_all_bold(rows[0]) and not _row_all_bold(rows[1])
+
+
+def _row_all_bold(row: _Json) -> bool:
+    cells = [obj(cell) for cell in array(row["tableCells"])]
+    return bool(cells) and all(_cell_all_bold(cell) for cell in cells)
+
+
+def _cell_all_bold(cell: _Json) -> bool:
+    visible: list[_Segment] = []
+    for value in array(cell["content"]):
+        segments = _styleable_segments(obj(value))
+        if segments is None:
+            return False
+        visible.extend(s for s in segments if not s.terminator and s.content.strip())
+    return bool(visible) and all(segment.style.get("bold") is True for segment in visible)
 
 
 def _unstyled_cell(cell: _Json) -> bool:
