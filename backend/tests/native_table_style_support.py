@@ -151,6 +151,15 @@ def bold_cells(document: Json, rows: tuple[int, ...], columns: tuple[int, ...]) 
     return document
 
 
+def with_cell_line_spacing(document: Json, percent: int) -> Json:
+    for row in table_rows(document):
+        for cell in array(row["tableCells"]):
+            for value in array(obj(cell)["content"]):
+                paragraph = obj(obj(value)["paragraph"])
+                obj(paragraph.setdefault("paragraphStyle", {}))["lineSpacing"] = percent
+    return document
+
+
 def paragraph_text(element: Json) -> str:
     return "".join(str(text_run(part)["content"]) for part in paragraph_parts(element))
 
@@ -163,6 +172,8 @@ def apply_table_requests(document: Json, requests: list[Json]) -> Json:
             _apply_cell_style(rows, obj(request["updateTableCellStyle"]))
         elif "updateTableColumnProperties" in request:
             _apply_column_width(table(result), obj(request["updateTableColumnProperties"]))
+        elif "updateParagraphStyle" in request:
+            _apply_paragraph_style(rows, obj(request["updateParagraphStyle"]))
         else:
             _apply_text_style(rows, obj(request["updateTextStyle"]))
     return result
@@ -174,6 +185,21 @@ def _apply_column_width(element: Json, update: Json) -> None:
     columns = array(style["tableColumnProperties"])
     written = obj(update["tableColumnProperties"])
     columns[integer(column)] = {field: deepcopy(written[field]) for field in ("widthType", "width")}
+
+
+def _apply_paragraph_style(rows: list[Json], update: Json) -> None:
+    bounds = obj(update["range"])
+    low, high = integer(bounds["startIndex"]), integer(bounds["endIndex"])
+    written = obj(update["paragraphStyle"])
+    for row in rows:
+        for cell in array(row["tableCells"]):
+            for value in array(obj(cell)["content"]):
+                element = obj(value)
+                if integer(element["endIndex"]) <= low or integer(element["startIndex"]) >= high:
+                    continue
+                style = obj(obj(element["paragraph"]).setdefault("paragraphStyle", {}))
+                for field in str(update["fields"]).split(","):
+                    style[field] = deepcopy(written[field])
 
 
 def _apply_cell_style(rows: list[Json], update: Json) -> None:

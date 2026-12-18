@@ -1,0 +1,135 @@
+from collections.abc import Callable
+
+from pydantic import JsonValue
+import pytest
+
+from app.document_transform.native_table_font import (
+    TABLE_LINE_SPACING_PERCENT,
+    TableFontTarget,
+    plan_table_fonts,
+    project_table_fonts,
+    table_font_proof_matches,
+    table_font_requests,
+)
+from app.document_transform.readability_json import array, obj
+from tests.native_table_style_support import (
+    Json,
+    apply_table_requests,
+    cell_paragraph,
+    with_cell_line_spacing,
+)
+from tests.test_native_table_font import imported_document
+
+
+def _line_spacing(document: Json, row: int, cell: int) -> JsonValue:
+    return obj(cell_paragraph(document, row, cell)["paragraph"]).get("paragraphStyle", {})
+
+
+def _spacing_requests(requests: list[Json]) -> list[Json]:
+    return [request for request in requests if "updateParagraphStyle" in request]
+
+
+def _named_normal_text(document: Json, percent: int) -> Json:
+    tab = obj(obj(array(document["tabs"])[0])["documentTab"])
+    tab["namedStyles"] = {
+        "styles": [
+            {
+                "namedStyleType": "NORMAL_TEXT",
+                "paragraphStyle": {"lineSpacing": percent},
+                "textStyle": {},
+            }
+        ]
+    }
+    return document
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(with_cell_line_spacing(imported_document(), 100), id="explicit-single"),
+        pytest.param(_named_normal_text(imported_document(), 100), id="inherited-single"),
+    ],
+)
+def test_single_line_cells_get_the_body_line_spacing(source: Json) -> None:
+    plan = plan_table_fonts(source)
+    assert plan.targets
+    assert all(target.line_spacing for target in plan.targets)
+    requests = table_font_requests(plan)
+    assert len(_spacing_requests(requests)) == len(plan.targets)
+    actual = apply_table_requests(source, requests)
+    assert _line_spacing(actual, 1, 0) == {
+        "namedStyleType": "NORMAL_TEXT",
+        "lineSpacing": TABLE_LINE_SPACING_PERCENT,
+    }
+    assert table_font_proof_matches(actual, plan, applied=True)
+    assert project_table_fonts(actual, plan, applied=True) == project_table_fonts(source, plan)
+    assert not table_font_proof_matches(source, plan, applied=True)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(with_cell_line_spacing(imported_document(), 150), id="authored-spacing"),
+        pytest.param(_named_normal_text(imported_document(), 115), id="already-spaced"),
+        pytest.param(imported_document(), id="unknown-spacing"),
+    ],
+)
+def test_other_cell_line_spacing_is_left_alone(source: Json) -> None:
+    plan = plan_table_fonts(source)
+    assert plan.targets
+    assert not any(target.line_spacing for target in plan.targets)
+    assert not _spacing_requests(table_font_requests(plan))
+
+
+def _unwritten(document: Json) -> None:
+    obj(cell_paragraph(document, 1, 1)["paragraph"])["paragraphStyle"] = {
+        "namedStyleType": "NORMAL_TEXT",
+        "lineSpacing": 100,
+    }
+
+
+def _wrong_value(document: Json) -> None:
+    obj(obj(cell_paragraph(document, 0, 0)["paragraph"])["paragraphStyle"])["lineSpacing"] = 200
+
+
+def _extra_field(document: Json) -> None:
+    obj(obj(cell_paragraph(document, 1, 0)["paragraph"])["paragraphStyle"])["spaceAbove"] = {
+        "magnitude": 6,
+        "unit": "PT",
+    }
+
+
+def _dropped(document: Json) -> None:
+    obj(obj(cell_paragraph(document, 0, 1)["paragraph"])["paragraphStyle"]).pop("lineSpacing")
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        pytest.param(_unwritten, id="unwritten"),
+        pytest.param(_wrong_value, id="wrong-value"),
+        pytest.param(_extra_field, id="extra-field"),
+        pytest.param(_dropped, id="dropped"),
+    ],
+)
+def test_cell_line_spacing_must_read_back_exactly(tamper: Callable[[Json], None]) -> None:
+    source = with_cell_line_spacing(imported_document(), 100)
+    plan = plan_table_fonts(source)
+    actual = apply_table_requests(source, table_font_requests(plan))
+    assert table_font_proof_matches(actual, plan, applied=True)
+    tamper(actual)
+    assert not table_font_proof_matches(actual, plan, applied=True)
+
+
+def test_source_spacing_changed_after_planning_is_rejected() -> None:
+    source = with_cell_line_spacing(imported_document(), 100)
+    plan = plan_table_fonts(source)
+    edited = with_cell_line_spacing(imported_document(), 150)
+    assert project_table_fonts(edited, plan) is None
+
+
+def test_checkpointed_table_paragraph_targets_still_load_without_line_spacing() -> None:
+    plan = plan_table_fonts(imported_document())
+    dumped = plan.targets[0].model_dump(mode="json")
+    dumped.pop("line_spacing")
+    assert not TableFontTarget.model_validate(dumped).line_spacing

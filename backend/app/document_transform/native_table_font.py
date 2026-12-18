@@ -30,6 +30,8 @@ type _Json = dict[str, JsonValue]
 
 TABLE_FONT_FAMILY = CURRENT_BRAND_MANIFEST.document.font_family
 TABLE_FONT_SIZE_PT = CURRENT_BRAND_MANIFEST.document.table_size_pt or 10
+TABLE_LINE_SPACING_PERCENT = CURRENT_BRAND_MANIFEST.document.line_spacing_percent
+_SINGLE_LINE_SPACING_PERCENT = 100
 _COLORS = CURRENT_BRAND_MANIFEST.colors
 _BORDER_WIDTH_PT = 0.5
 _PADDING_VERTICAL_PT = 4
@@ -139,6 +141,7 @@ class TableFontTarget(BaseModel):
     header: bool = Field(strict=True)
     runs: tuple[TableRunRange, ...] = Field(max_length=_MAX_RUNS)
     residual_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    line_spacing: bool = Field(default=False, strict=True)
 
 
 class TableStyleTarget(BaseModel):
@@ -273,6 +276,8 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
         requests.extend(_column_width_requests(table))
     for target in plan.targets:
         requests.extend(_run_request(target, run) for run in target.runs)
+        if target.line_spacing:
+            requests.append(_line_spacing_request(target))
     for item in plan.lists:
         requests.extend(_list_run_request(item, run) for run in item.runs)
     return requests
@@ -312,6 +317,16 @@ def _list_run_request(target: ListFontTarget, run: TableRunRange) -> _Json:
 
 def table_font_proof_matches(document: _Json | None, plan: TableFontPlan, *, applied: bool) -> bool:
     return document is not None and project_table_fonts(document, plan, applied=applied) is not None
+
+
+def _line_spacing_request(target: TableFontTarget) -> _Json:
+    return {
+        "updateParagraphStyle": {
+            "range": {"tabId": target.tab_id, "startIndex": target.start, "endIndex": target.end},
+            "paragraphStyle": {"lineSpacing": TABLE_LINE_SPACING_PERCENT},
+            "fields": "lineSpacing",
+        }
+    }
 
 
 def _run_request(target: TableFontTarget, run: TableRunRange) -> _Json:
@@ -528,9 +543,20 @@ def _paragraph_targets(
                     runs,
                     weight=weight if font else None,
                     header=header,
+                    line_spacing=_single_line_spaced(document, table.tab_id, paragraph_style),
                 )
             )
     return targets
+
+
+def _single_line_spaced(document: _Json, tab_id: DocsTabId, paragraph_style: _Json) -> bool:
+    spacing = paragraph_style.get("lineSpacing")
+    if spacing is None:
+        named = _named_paragraph_styles(document, tab_id)
+        spacing = named.get(str(paragraph_style.get("namedStyleType", "NORMAL_TEXT")), {}).get(
+            "lineSpacing"
+        )
+    return _matches(spacing, _SINGLE_LINE_SPACING_PERCENT)
 
 
 def _links_readable(
@@ -556,6 +582,7 @@ def _target(
     *,
     weight: int | None,
     header: bool,
+    line_spacing: bool,
 ) -> TableFontTarget:
     target = TableFontTarget(
         tab_id=table.tab_id,
@@ -570,6 +597,7 @@ def _target(
         header=header,
         runs=runs,
         residual_sha256="0" * 64,
+        line_spacing=line_spacing,
     )
     return target.model_copy(
         update={"residual_sha256": _residual_sha256(located.element, target, applied=False)}
@@ -715,6 +743,17 @@ def _resolved_colors(
     return result
 
 
+def _named_paragraph_styles(document: _Json, tab_id: DocsTabId) -> dict[str, _Json]:
+    named = obj(
+        _tabs(document).get(tab_id, {}).get("namedStyles") or document.get("namedStyles") or {}
+    )
+    result: dict[str, _Json] = {}
+    for value in array(named.get("styles", [])):
+        style = obj(value)
+        result[str(style.get("namedStyleType"))] = obj(style.get("paragraphStyle", {}))
+    return result
+
+
 def _named_text_styles(document: _Json, tab_id: DocsTabId) -> dict[str, _Json]:
     named = obj(
         _tabs(document).get(tab_id, {}).get("namedStyles") or document.get("namedStyles") or {}
@@ -816,6 +855,8 @@ def _residual_sha256(element: _Json, target: TableFontTarget, *, applied: bool) 
     segments = _segments(element)
     paragraph = deepcopy(obj(element["paragraph"]))
     paragraph.pop("elements")
+    if target.line_spacing:
+        _project_line_spacing(paragraph, check=applied)
     canonical: list[JsonValue] = []
     previous: _Json | None = None
     for segment in segments:
@@ -831,6 +872,13 @@ def _residual_sha256(element: _Json, target: TableFontTarget, *, applied: bool) 
             previous = {"content": segment.content, "style": style}
             canonical.append(previous)
     return _sha({"paragraph": paragraph, "runs": canonical})
+
+
+def _project_line_spacing(paragraph: _Json, *, check: bool) -> None:
+    spacing = obj(paragraph.get("paragraphStyle", {})).pop("lineSpacing", None)
+    expected = TABLE_LINE_SPACING_PERCENT if check else _SINGLE_LINE_SPACING_PERCENT
+    if (check or spacing is not None) and not _matches(spacing, expected):
+        raise ValueError
 
 
 def _project_font(style: _Json, target: TableFontTarget, *, check: bool) -> None:
