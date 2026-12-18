@@ -16,8 +16,11 @@ resource "google_cloud_run_v2_job" "backend_migrations_dammam" {
       max_retries     = 0
       timeout         = "600s"
       vpc_access {
-        connector = google_vpc_access_connector.dammam[0].id
-        egress    = "PRIVATE_RANGES_ONLY"
+        egress = "PRIVATE_RANGES_ONLY"
+        network_interfaces {
+          network    = google_compute_network.vpc.id
+          subnetwork = google_compute_subnetwork.dammam[0].id
+        }
       }
       containers {
         image   = local.dammam_image
