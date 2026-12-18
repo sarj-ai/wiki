@@ -15,6 +15,7 @@ from pydantic import (
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
+    ValidationError,
 )
 
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
@@ -484,15 +485,36 @@ def _with_whole_rows(table: TableStyleTarget, element: _Json) -> TableStyleTarge
         texts = _cell_texts(element, table)
         rows = array(obj(element["table"])["tableRows"])
         styles = [obj(obj(row).get("tableRowStyle", {})) for row in rows]
+        spanned = _row_spanned_rows(element, table)
     except _PLAN_ERRORS:
         return table
     whole_rows = tuple(
         index
         for index, (cells, style) in enumerate(zip(texts, styles, strict=True))
         if "preventOverflow" not in style
+        and index not in spanned
         and all(utf16_length(text) <= _WHOLE_ROW_MAX_CELL_CHARS for text in cells)
     )
     return table.model_copy(update={"whole_rows": whole_rows})
+
+
+def _table_merges(element: _Json, table: TableStyleTarget) -> tuple[_MergedCell, ...]:
+    return _required_merges(array(obj(element["table"])["tableRows"]), table.columns)
+
+
+def _required_merges(rows: list[JsonValue], columns: int) -> tuple[_MergedCell, ...]:
+    if (merges := _merged_cells([obj(row) for row in rows], columns)) is None:
+        raise ValueError
+    return merges
+
+
+def _row_spanned_rows(element: _Json, table: TableStyleTarget) -> frozenset[int]:
+    return frozenset(
+        row
+        for merge in _table_merges(element, table)
+        if merge.rows > 1
+        for row in range(merge.row, merge.row + merge.rows)
+    )
 
 
 def _with_fitted_widths(
@@ -501,9 +523,10 @@ def _with_fitted_widths(
     try:
         total = _default_width_total(document, table, _table_columns(element))
         rows = _cell_texts(element, table)
+        merges = _table_merges(element, table)
     except _PLAN_ERRORS:
         return table
-    if total is None:
+    if total is None or any(merge.columns > 1 for merge in merges):
         return table
     widths = fitted_table_column_widths(rows, total=total, header_rows=table.header_rows)
     even = total / table.columns
@@ -570,6 +593,9 @@ def _table_target(
         return None
     if header_rows == 0 and _bold_label_row(table_rows):
         header_rows = 1
+    merges = _merged_cells(table_rows, columns)
+    if merges is None or any(merge.crosses_row(header_rows) for merge in merges):
+        return None
     return TableStyleTarget(
         tab_id=tab_id,
         body_ordinal=ordinal,
@@ -619,14 +645,105 @@ def _cell_all_bold(cell: _Json) -> bool:
 
 def _unstyled_cell(cell: _Json) -> bool:
     style = obj(cell.get("tableCellStyle", {}))
-    if set(style) - _CELL_KEYS:
-        return False
-    if style.get("rowSpan", 1) != 1 or style.get("columnSpan", 1) != 1:
+    if set(style) - _CELL_KEYS or _cell_span(style) is None:
         return False
     if style.get("backgroundColor", {}) not in ({}, {"color": {}}):
         return False
     paddings = {_padding_points(style, key) for key in _PADDING_KEYS}
     return paddings <= {0.0} or paddings == {_DOCS_DEFAULT_PADDING_PT}
+
+
+class _CellSpan(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    rows: PositiveInt = Field(default=1, alias="rowSpan", strict=True)
+    columns: PositiveInt = Field(default=1, alias="columnSpan", strict=True)
+
+
+def _cell_span(style: _Json) -> _CellSpan | None:
+    try:
+        return _CellSpan.model_validate(style)
+    except ValidationError:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class _CellPosition:
+    row: int
+    column: int
+
+
+@dataclass(frozen=True, slots=True)
+class _MergedCell:
+    row: int
+    column: int
+    rows: int
+    columns: int
+
+    def covers(self, cell: _CellPosition) -> bool:
+        return (
+            self.row <= cell.row < self.row + self.rows
+            and self.column <= cell.column < self.column + self.columns
+        )
+
+    def positions(self) -> frozenset[_CellPosition]:
+        return frozenset(
+            _CellPosition(row, column)
+            for row in range(self.row, self.row + self.rows)
+            for column in range(self.column, self.column + self.columns)
+        )
+
+    def crosses_row(self, boundary: int) -> bool:
+        return self.row < boundary < self.row + self.rows
+
+    def interior_borders(self, cell: _CellPosition) -> frozenset[str]:
+        if not self.covers(cell):
+            return frozenset()
+        inside = {
+            "borderTop": cell.row > self.row,
+            "borderBottom": cell.row < self.row + self.rows - 1,
+            "borderLeft": cell.column > self.column,
+            "borderRight": cell.column < self.column + self.columns - 1,
+        }
+        return frozenset(key for key, interior in inside.items() if interior)
+
+
+def _merged_cells(rows: list[_Json], columns: int) -> tuple[_MergedCell, ...] | None:
+    merges: list[_MergedCell] = []
+    for row_index, row in enumerate(rows):
+        for column, value in enumerate(array(row["tableCells"])):
+            span = _cell_span(obj(obj(value).get("tableCellStyle", {})))
+            if span is None:
+                return None
+            if span.rows > 1 or span.columns > 1:
+                merges.append(_MergedCell(row_index, column, span.rows, span.columns))
+    cells = [[obj(cell) for cell in array(row["tableCells"])] for row in rows]
+    return tuple(merges) if _merges_fit(merges, cells, columns) else None
+
+
+def _merges_fit(merges: list[_MergedCell], cells: list[list[_Json]], columns: int) -> bool:
+    covered: set[_CellPosition] = set()
+    for merge in merges:
+        if merge.row + merge.rows > len(cells) or merge.column + merge.columns > columns:
+            return False
+        region = merge.positions()
+        if region & covered:
+            return False
+        covered |= region
+        hidden = region - {_CellPosition(merge.row, merge.column)}
+        if not all(_blank_cell(cells[cell.row][cell.column]) for cell in hidden):
+            return False
+    return True
+
+
+def _blank_cell(cell: _Json) -> bool:
+    return _cell_span(obj(cell.get("tableCellStyle", {}))) == _CellSpan() and all(
+        not plain_text(obj(item)).strip() for item in array(cell["content"])
+    )
+
+
+def _interior_borders(merges: tuple[_MergedCell, ...], cell: _CellPosition) -> frozenset[str]:
+    return frozenset(key for merge in merges for key in merge.interior_borders(cell))
 
 
 def _padding_points(style: _Json, key: str) -> float | None:
@@ -950,20 +1067,26 @@ def _project_cells(tabs: dict[DocsTabId, _Json], table: TableStyleTarget, *, app
         raise ValueError
     _project_widths(value, table, applied=applied)
     _project_whole_rows(rows, table, applied=applied)
+    merges = _required_merges(rows, table.columns)
     for index, row in enumerate(rows):
         expected = _cell_style(header=index < table.header_rows)
         cells = array(obj(row)["tableCells"])
         if len(cells) != table.columns:
             raise ValueError
-        for cell_value in cells:
-            cell = obj(cell_value)
-            style = obj(cell.get("tableCellStyle", {}))
-            for key, wanted in expected.items():
-                if applied and not _matches(style.get(key), wanted):
-                    raise ValueError
-                style.pop(key, None)
-            if "tableCellStyle" in cell and not style:
-                cell.pop("tableCellStyle")
+        for column, cell_value in enumerate(cells):
+            interior = _interior_borders(merges, _CellPosition(index, column))
+            _project_cell(obj(cell_value), expected, interior, applied=applied)
+
+
+def _project_cell(cell: _Json, expected: _Json, interior: frozenset[str], *, applied: bool) -> None:
+    style = obj(cell.get("tableCellStyle", {}))
+    for key, wanted in expected.items():
+        written = style.pop(key, None)
+        matched = written is None if key in interior else _matches(written, wanted)
+        if applied and not matched:
+            raise ValueError
+    if "tableCellStyle" in cell and not style:
+        cell.pop("tableCellStyle")
 
 
 def _project_whole_rows(rows: list[JsonValue], table: TableStyleTarget, *, applied: bool) -> None:
