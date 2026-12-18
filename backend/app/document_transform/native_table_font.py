@@ -1,3 +1,4 @@
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
@@ -31,6 +32,8 @@ type _Json = dict[str, JsonValue]
 TABLE_FONT_FAMILY = CURRENT_BRAND_MANIFEST.document.font_family
 TABLE_FONT_SIZE_PT = CURRENT_BRAND_MANIFEST.document.table_size_pt or 10
 TABLE_LINE_SPACING_PERCENT = CURRENT_BRAND_MANIFEST.document.line_spacing_percent
+ARABIC_FONT_FAMILY: Literal["Tajawal"] = "Tajawal"
+_BODY_SPACE_BELOW_PT = CURRENT_BRAND_MANIFEST.document.paragraph_space_below_pt
 _SINGLE_LINE_SPACING_PERCENT = 100
 _COLORS = CURRENT_BRAND_MANIFEST.colors
 _BORDER_WIDTH_PT = 0.5
@@ -122,6 +125,7 @@ class TableRunRange(BaseModel):
     header: bool = Field(strict=True)
     color: bool = Field(strict=True)
     bold: bool | None = Field(default=None, strict=True)
+    family: Literal["Tajawal"] | None = None
 
 
 class TableFontTarget(BaseModel):
@@ -169,6 +173,18 @@ class ListFontTarget(BaseModel):
     runs: tuple[TableRunRange, ...] = Field(min_length=1, max_length=_MAX_RUNS)
 
 
+class ScriptParagraphTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tab_id: DocsTabId
+    body_ordinal: NonNegativeInt = Field(strict=True)
+    start: NonNegativeInt = Field(strict=True)
+    end: PositiveInt = Field(strict=True)
+    weight: int = Field(ge=100, le=900, multiple_of=100, strict=True)
+    runs: tuple[TableRunRange, ...] = Field(min_length=1, max_length=_MAX_RUNS)
+    source_element: dict[str, JsonValue]
+
+
 class TableFontPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -176,6 +192,7 @@ class TableFontPlan(BaseModel):
     tables: tuple[TableStyleTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
     targets: tuple[TableFontTarget, ...] = Field(max_length=_MAX_TARGETS)
     lists: tuple[ListFontTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
+    paragraphs: tuple[ScriptParagraphTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
     inventory_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     parents_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     skipped_paragraphs: NonNegativeInt = Field(le=100_000, strict=True)
@@ -203,7 +220,9 @@ class _Segment(NamedTuple):
 
 
 def plan_table_fonts(
-    document: _Json, list_starts: frozenset[tuple[DocsTabId, int]] = frozenset()
+    document: _Json,
+    list_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
+    script_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
 ) -> TableFontPlan:
     tables: list[TableStyleTarget] = []
     targets: list[TableFontTarget] = []
@@ -224,13 +243,16 @@ def plan_table_fonts(
             skipped += count - sum(1 for target in planned.targets if target.font)
     proof_tables, proof_targets = tuple(tables), tuple(targets)
     proof_lists = _list_targets(document, list_starts)
+    proof_paragraphs = _body_targets(document, script_starts, _plan_script_paragraph)
     projected = _project(document, proof_tables, proof_targets, applied=False)
     _project_lists(projected, proof_lists, applied=False)
+    _project_script_paragraphs(projected, proof_paragraphs, applied=False)
     return TableFontPlan(
         tables=proof_tables,
         targets=proof_targets,
         lists=proof_lists,
-        inventory_sha256=_inventory(projected, proof_lists),
+        paragraphs=proof_paragraphs,
+        inventory_sha256=_inventory(projected, proof_lists, proof_paragraphs),
         parents_sha256=_parents(document),
         skipped_paragraphs=skipped,
     )
@@ -242,8 +264,9 @@ def project_table_fonts(
     try:
         result = _project(document, plan.tables, plan.targets, applied=applied)
         _project_lists(result, plan.lists, applied=applied)
+        _project_script_paragraphs(result, plan.paragraphs, applied=applied)
         parents = _parents(document)
-        inventory = _inventory(result, plan.lists)
+        inventory = _inventory(result, plan.lists, plan.paragraphs)
     except _PROOF_ERRORS:
         return None
     if parents != plan.parents_sha256 or inventory != plan.inventory_sha256:
@@ -280,7 +303,34 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
             requests.append(_line_spacing_request(target))
     for item in plan.lists:
         requests.extend(_list_run_request(item, run) for run in item.runs)
+    for paragraph in plan.paragraphs:
+        requests.extend(_list_run_request(paragraph, run) for run in paragraph.runs)
+        requests.append(_script_layout_request(paragraph))
     return requests
+
+
+def _script_layout_request(target: ScriptParagraphTarget) -> _Json:
+    return {
+        "updateParagraphStyle": {
+            "range": {"tabId": target.tab_id, "startIndex": target.start, "endIndex": target.end},
+            "paragraphStyle": {
+                "lineSpacing": TABLE_LINE_SPACING_PERCENT,
+                "spaceBelow": {"magnitude": _BODY_SPACE_BELOW_PT, "unit": "PT"},
+            },
+            "fields": "lineSpacing,spaceBelow",
+        }
+    }
+
+
+def script_font_proof_document(document: _Json, plan: TableFontPlan, *, applied: bool) -> _Json:
+    if not plan.paragraphs or project_table_fonts(document, plan, applied=applied) is None:
+        return document
+    result = deepcopy(document)
+    tabs = _tabs(result)
+    for target in plan.paragraphs:
+        content = array(obj(tabs[target.tab_id]["body"])["content"])
+        content[target.body_ordinal] = deepcopy(target.source_element)
+    return result
 
 
 def _column_width_requests(table: TableStyleTarget) -> list[_Json]:
@@ -300,9 +350,12 @@ def _column_width_requests(table: TableStyleTarget) -> list[_Json]:
     ]
 
 
-def _list_run_request(target: ListFontTarget, run: TableRunRange) -> _Json:
+def _list_run_request(target: ListFontTarget | ScriptParagraphTarget, run: TableRunRange) -> _Json:
     text_style: _Json = {
-        "weightedFontFamily": {"fontFamily": TABLE_FONT_FAMILY, "weight": target.weight}
+        "weightedFontFamily": {
+            "fontFamily": run.family or TABLE_FONT_FAMILY,
+            "weight": target.weight,
+        }
     }
     if run.bold is not None:
         text_style["bold"] = run.bold
@@ -333,7 +386,7 @@ def _run_request(target: TableFontTarget, run: TableRunRange) -> _Json:
     text_style: _Json = {}
     if run.font:
         text_style["weightedFontFamily"] = {
-            "fontFamily": TABLE_FONT_FAMILY,
+            "fontFamily": run.family or TABLE_FONT_FAMILY,
             "weight": target.weight,
         }
         text_style["fontSize"] = {"magnitude": TABLE_FONT_SIZE_PT, "unit": "PT"}
@@ -533,8 +586,10 @@ def _paragraph_targets(
         ):
             return None
         weight = _uniform_weight(document, table.tab_id, paragraph_style, segments)
-        font = weight is not None and not _non_latin("".join(s.content for s in segments))
-        runs = _run_ranges(segments, font=font, header=header)
+        pieces = _script_pieces(segments) if weight is not None else None
+        font = pieces is not None
+        written = pieces or _ScriptPieces(segments, {})
+        runs = _run_ranges(written.segments, font=font, header=header, families=written.families)
         if runs:
             targets.append(
                 _target(
@@ -679,18 +734,26 @@ def _uniform_weight(
     return next(iter(weights)) if len(weights) == 1 else None
 
 
-def _run_ranges(segments: list[_Segment], *, font: bool, header: bool) -> tuple[TableRunRange, ...]:
+def _run_ranges(
+    segments: list[_Segment],
+    *,
+    font: bool,
+    header: bool,
+    families: Mapping[int, Literal["Tajawal"]] | None = None,
+) -> tuple[TableRunRange, ...]:
     ranges: list[TableRunRange] = []
     for segment in segments:
         if segment.terminator:
             continue
+        styled = font and not _code_style(segment.style)
         item = TableRunRange(
             start=segment.start,
             end=segment.end,
-            font=font and not _code_style(segment.style),
+            font=styled,
             header=header,
             color=header and "link" not in segment.style,
             bold=_authored_bold(segment.style) if font and not header else None,
+            family=families.get(segment.start) if styled and families else None,
         )
         if not (item.font or item.header or item.color):
             continue
@@ -698,8 +761,8 @@ def _run_ranges(segments: list[_Segment], *, font: bool, header: bool) -> tuple[
         if (
             previous is not None
             and previous.end == item.start
-            and (previous.font, previous.header, previous.color, previous.bold)
-            == (item.font, item.header, item.color, item.bold)
+            and (previous.font, previous.header, previous.color, previous.bold, previous.family)
+            == (item.font, item.header, item.color, item.bold, item.family)
         ):
             ranges[-1] = previous.model_copy(update={"end": item.end})
         else:
@@ -863,7 +926,9 @@ def _residual_sha256(element: _Json, target: TableFontTarget, *, applied: bool) 
         style = deepcopy(segment.style)
         check = applied and not segment.terminator
         if target.font and not _code_style(style):
-            _project_font(style, target, check=check)
+            _project_font(
+                style, target, check=check, family=_segment_family(target, segment, check=check)
+            )
         if target.header:
             _project_header(style, check=check)
         if previous is not None and previous["style"] == style:
@@ -881,11 +946,24 @@ def _project_line_spacing(paragraph: _Json, *, check: bool) -> None:
         raise ValueError
 
 
-def _project_font(style: _Json, target: TableFontTarget, *, check: bool) -> None:
-    family = obj(style.get("weightedFontFamily", {}))
+def _segment_family(target: TableFontTarget, segment: _Segment, *, check: bool) -> str:
+    if not check:
+        return TABLE_FONT_FAMILY
+    families = {
+        run.family
+        for run in target.runs
+        if run.font and run.start < segment.end and segment.start < run.end
+    }
+    if len(families) != 1:
+        raise ValueError
+    return next(iter(families)) or TABLE_FONT_FAMILY
+
+
+def _project_font(style: _Json, target: TableFontTarget, *, check: bool, family: str) -> None:
+    written = obj(style.get("weightedFontFamily", {}))
     if check and (
-        family.get("fontFamily") != TABLE_FONT_FAMILY
-        or family.get("weight") != target.weight
+        written.get("fontFamily") != family
+        or written.get("weight") != target.weight
         or not _matches(style.get("fontSize"), {"magnitude": TABLE_FONT_SIZE_PT, "unit": "PT"})
     ):
         raise ValueError
@@ -1080,22 +1158,32 @@ def _at(tabs: dict[DocsTabId, _Json], target: TableFontTarget) -> _Json:
     return obj(array(obj(cells[target.cell])["content"])[target.paragraph])
 
 
-def _inventory(document: _Json, lists: tuple[ListFontTarget, ...] = ()) -> str:
+def _inventory(
+    document: _Json,
+    lists: tuple[ListFontTarget, ...] = (),
+    paragraphs: tuple[ScriptParagraphTarget, ...] = (),
+) -> str:
     tables: list[JsonValue] = []
     tabs = _tabs(document)
     for tab_id, tab in tabs.items():
         for ordinal, element in enumerate(array(obj(tab.get("body", {})).get("content", []))):
             if "table" in obj(element):
                 tables.append([tab_id, ordinal, element])
-    if not lists:
+    if not lists and not paragraphs:
         return _sha(tables)
-    paragraphs: list[JsonValue] = []
+    items: list[JsonValue] = []
     for target in lists:
         paragraph = obj(_list_element(tabs, target)["paragraph"])
-        paragraphs.append(
+        items.append(
             [target.tab_id, target.body_ordinal, paragraph["bullet"], paragraph["elements"]]
         )
-    return _sha({"tables": tables, "lists": paragraphs})
+    payload: _Json = {"tables": tables, "lists": items}
+    if paragraphs:
+        payload["paragraphs"] = [
+            [target.tab_id, target.body_ordinal, _list_element(tabs, target)]
+            for target in paragraphs
+        ]
+    return _sha(payload)
 
 
 _LIST_PARAGRAPH_KEYS = frozenset({"elements", "paragraphStyle", "bullet"})
@@ -1104,21 +1192,163 @@ _LIST_PARAGRAPH_KEYS = frozenset({"elements", "paragraphStyle", "bullet"})
 def _list_targets(
     document: _Json, list_starts: frozenset[tuple[DocsTabId, int]]
 ) -> tuple[ListFontTarget, ...]:
-    if not list_starts:
+    return _body_targets(document, list_starts, _plan_list)
+
+
+def _body_targets[T](
+    document: _Json,
+    starts: frozenset[tuple[DocsTabId, int]],
+    plan: Callable[[_Json, DocsTabId, list[JsonValue], int], T | None],
+) -> tuple[T, ...]:
+    if not starts:
         return ()
-    targets: list[ListFontTarget] = []
+    targets: list[T] = []
     for tab_id, tab in _tabs(document).items():
         content = array(obj(tab.get("body", {})).get("content", []))
         for ordinal, value in enumerate(content):
-            if (tab_id, obj(value).get("startIndex")) not in list_starts:
+            if (tab_id, obj(value).get("startIndex")) not in starts:
                 continue
             try:
-                target = _plan_list(document, tab_id, content, ordinal)
+                target = plan(document, tab_id, content, ordinal)
             except _PLAN_ERRORS:
                 target = None
             if target is not None:
                 targets.append(target)
     return tuple(targets)
+
+
+class _ScriptPieces(NamedTuple):
+    segments: list[_Segment]
+    families: Mapping[int, Literal["Tajawal"]]
+
+
+def _script_pieces(segments: list[_Segment]) -> _ScriptPieces | None:
+    visible = [segment for segment in segments if not segment.terminator]
+    scripts = _resolved_scripts("".join(segment.content for segment in visible))
+    if scripts is None:
+        return None
+    pieces: list[_Segment] = []
+    families: dict[int, Literal["Tajawal"]] = {}
+    offset = 0
+    for segment in segments:
+        if segment.terminator:
+            pieces.append(segment)
+            continue
+        cursor = segment.start
+        for chunk, script in _script_chunks(segment.content, scripts[offset:]):
+            end = cursor + utf16_length(chunk)
+            pieces.append(segment._replace(start=cursor, end=end, content=chunk))
+            if script == "arabic":
+                families[cursor] = ARABIC_FONT_FAMILY
+            cursor = end
+        offset += len(segment.content)
+    return _ScriptPieces(pieces, families)
+
+
+def _resolved_scripts(text: str) -> list[str] | None:
+    letters = [_letter_script(character) for character in text]
+    if "other" in letters:
+        return None
+    current = next((script for script in letters if script is not None), "latin")
+    resolved: list[str] = []
+    for script in letters:
+        current = script or current
+        resolved.append(current)
+    return resolved
+
+
+def _letter_script(character: str) -> str | None:
+    if not character.isalpha():
+        return None
+    name = unicodedata.name(character, "")
+    if "LATIN" in name:
+        return "latin"
+    return "arabic" if "ARABIC" in name else "other"
+
+
+def _script_chunks(text: str, scripts: list[str]) -> list[tuple[str, str]]:
+    chunks: list[tuple[str, str]] = []
+    for character, script in zip(text, scripts, strict=False):
+        if chunks and chunks[-1][1] == script:
+            chunks[-1] = (chunks[-1][0] + character, script)
+        else:
+            chunks.append((character, script))
+    return chunks
+
+
+def _plan_script_paragraph(
+    document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
+) -> ScriptParagraphTarget | None:
+    element = obj(content[ordinal])
+    paragraph = obj(element["paragraph"])
+    if (segments := _styleable_segments(element)) is None or not _table_position_known(
+        content, ordinal
+    ):
+        return None
+    paragraph_style = obj(paragraph.get("paragraphStyle", {}))
+    weight = _uniform_weight(document, tab_id, paragraph_style, segments)
+    pieces = _script_pieces(segments)
+    if (
+        weight is None
+        or pieces is None
+        or not pieces.families
+        or any(_code_style(segment.style) for segment in segments)
+        or _script_paragraph_done(paragraph_style, pieces, weight)
+    ):
+        return None
+    runs = _run_ranges(pieces.segments, font=True, header=False, families=pieces.families)
+    return ScriptParagraphTarget(
+        tab_id=tab_id,
+        body_ordinal=ordinal,
+        start=integer(element["startIndex"]),
+        end=integer(element["endIndex"]) - 1,
+        weight=weight,
+        runs=runs,
+        source_element=deepcopy(element),
+    )
+
+
+def _script_paragraph_done(paragraph_style: _Json, pieces: _ScriptPieces, weight: int) -> bool:
+    return (
+        _matches(paragraph_style.get("lineSpacing"), TABLE_LINE_SPACING_PERCENT)
+        and _matches(
+            paragraph_style.get("spaceBelow"), {"magnitude": _BODY_SPACE_BELOW_PT, "unit": "PT"}
+        )
+        and all(
+            segment.style.get("weightedFontFamily")
+            == {
+                "fontFamily": pieces.families.get(segment.start, TABLE_FONT_FAMILY),
+                "weight": weight,
+            }
+            for segment in pieces.segments
+            if not segment.terminator
+        )
+    )
+
+
+def _project_script_paragraphs(
+    document: _Json, targets: tuple[ScriptParagraphTarget, ...], *, applied: bool
+) -> None:
+    tabs = _tabs(document)
+    if len({(target.tab_id, target.body_ordinal) for target in targets}) != len(targets):
+        raise ValueError
+    for target in targets:
+        element = _list_element(tabs, target)
+        paragraph = obj(element["paragraph"])
+        if (
+            element.get("startIndex") != target.start
+            or element.get("endIndex") != target.end + 1
+            or "bullet" in paragraph
+        ):
+            raise ValueError
+        paragraph["elements"] = _canonical_list_runs(element, target, applied=applied)
+        style = obj(paragraph.setdefault("paragraphStyle", {}))
+        spacing, below = style.pop("lineSpacing", None), style.pop("spaceBelow", None)
+        if applied and not (
+            _matches(spacing, TABLE_LINE_SPACING_PERCENT)
+            and _matches(below, {"magnitude": _BODY_SPACE_BELOW_PT, "unit": "PT"})
+        ):
+            raise ValueError
 
 
 def _plan_list(
@@ -1166,7 +1396,9 @@ def _split_whole_paragraph_run(
     return (run.model_copy(update={"end": middle}), run.model_copy(update={"start": middle}))
 
 
-def _list_element(tabs: dict[DocsTabId, _Json], target: ListFontTarget) -> _Json:
+def _list_element(
+    tabs: dict[DocsTabId, _Json], target: ListFontTarget | ScriptParagraphTarget
+) -> _Json:
     return obj(array(obj(tabs[target.tab_id]["body"])["content"])[target.body_ordinal])
 
 
@@ -1187,7 +1419,7 @@ def _project_lists(document: _Json, lists: tuple[ListFontTarget, ...], *, applie
 
 
 def _canonical_list_runs(
-    element: _Json, target: ListFontTarget, *, applied: bool
+    element: _Json, target: ListFontTarget | ScriptParagraphTarget, *, applied: bool
 ) -> list[JsonValue]:
     merged: list[_Segment] = []
     for segment in _segments(element):
@@ -1214,30 +1446,30 @@ def _canonical_list_runs(
 
 
 def _project_list_segment(
-    style: _Json, segment: _Segment, target: ListFontTarget, *, check: bool
+    style: _Json, segment: _Segment, target: ListFontTarget | ScriptParagraphTarget, *, check: bool
 ) -> None:
     covering = [run for run in target.runs if run.start < segment.end and segment.start < run.end]
     if not covering:
         return
     contiguous = all(left.end == right.start for left, right in pairwise(covering))
-    if (
-        not contiguous
-        or covering[0].start > segment.start
-        or covering[-1].end < segment.end
-        or len({run.bold for run in covering}) != 1
-    ):
+    uniform = len({run.bold for run in covering}) == 1 and (
+        not check or len({run.family for run in covering}) == 1
+    )
+    if not contiguous or covering[0].start > segment.start or covering[-1].end < segment.end:
+        raise ValueError
+    if not uniform:
         raise ValueError
     bold = covering[0].bold
     if check and (
         style.get("weightedFontFamily")
-        != {"fontFamily": TABLE_FONT_FAMILY, "weight": target.weight}
+        != {"fontFamily": covering[0].family or TABLE_FONT_FAMILY, "weight": target.weight}
         or (bold is not None and style.get("bold") is not bold)
     ):
         raise ValueError
     style.pop("weightedFontFamily", None)
 
 
-def _project_list_terminator(style: _Json, target: ListFontTarget) -> None:
+def _project_list_terminator(style: _Json, target: ListFontTarget | ScriptParagraphTarget) -> None:
     last = target.runs[-1]
     if last.end != target.end:
         return

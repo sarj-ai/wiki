@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import pairwise
@@ -110,9 +111,13 @@ def _cell(bounds: _CellBounds, text: str, style: Json, padding: Json) -> Json:
     }
 
 
-def table(document: Json) -> Json:
+def body_content(document: Json) -> list[JsonValue]:
     body = obj(obj(obj(array(document["tabs"])[0])["documentTab"])["body"])
-    return obj(array(body["content"])[-1])
+    return array(body["content"])
+
+
+def table(document: Json) -> Json:
+    return next(obj(item) for item in reversed(body_content(document)) if "table" in obj(item))
 
 
 def table_rows(document: Json) -> list[Json]:
@@ -166,17 +171,43 @@ def paragraph_text(element: Json) -> str:
 
 def apply_table_requests(document: Json, requests: list[Json]) -> Json:
     result = deepcopy(document)
-    rows = table_rows(result)
     for request in requests:
-        if "updateTableCellStyle" in request:
-            _apply_cell_style(rows, obj(request["updateTableCellStyle"]))
+        if "updateDocumentStyle" in request:
+            _apply_document_style(result, obj(request["updateDocumentStyle"]))
+        elif "updateTableCellStyle" in request:
+            _apply_cell_style(table_rows(result), obj(request["updateTableCellStyle"]))
         elif "updateTableColumnProperties" in request:
             _apply_column_width(table(result), obj(request["updateTableColumnProperties"]))
         elif "updateParagraphStyle" in request:
-            _apply_paragraph_style(rows, obj(request["updateParagraphStyle"]))
+            _apply_paragraph_style(
+                _paragraph_elements(result), obj(request["updateParagraphStyle"])
+            )
         else:
-            _apply_text_style(rows, obj(request["updateTextStyle"]))
+            _apply_text_style(_paragraph_elements(result), obj(request["updateTextStyle"]))
     return result
+
+
+def _apply_document_style(document: Json, update: Json) -> None:
+    tab = obj(obj(array(document["tabs"])[0])["documentTab"])
+    style = obj(tab.setdefault("documentStyle", {}))
+    for field in str(update["fields"]).split(","):
+        style[field] = deepcopy(obj(update["documentStyle"])[field])
+
+
+def _paragraph_elements(document: Json) -> list[Json]:
+    elements: list[Json] = []
+    for value in body_content(document):
+        item = obj(value)
+        if "paragraph" in item:
+            elements.append(item)
+        elif "table" in item:
+            elements.extend(
+                obj(element)
+                for row in array(obj(item["table"])["tableRows"])
+                for cell in array(obj(row)["tableCells"])
+                for element in array(obj(cell)["content"])
+            )
+    return elements
 
 
 def _apply_column_width(element: Json, update: Json) -> None:
@@ -187,19 +218,16 @@ def _apply_column_width(element: Json, update: Json) -> None:
     columns[integer(column)] = {field: deepcopy(written[field]) for field in ("widthType", "width")}
 
 
-def _apply_paragraph_style(rows: list[Json], update: Json) -> None:
+def _apply_paragraph_style(elements: list[Json], update: Json) -> None:
     bounds = obj(update["range"])
     low, high = integer(bounds["startIndex"]), integer(bounds["endIndex"])
     written = obj(update["paragraphStyle"])
-    for row in rows:
-        for cell in array(row["tableCells"]):
-            for value in array(obj(cell)["content"]):
-                element = obj(value)
-                if integer(element["endIndex"]) <= low or integer(element["startIndex"]) >= high:
-                    continue
-                style = obj(obj(element["paragraph"]).setdefault("paragraphStyle", {}))
-                for field in str(update["fields"]).split(","):
-                    style[field] = deepcopy(written[field])
+    for element in elements:
+        if integer(element["endIndex"]) <= low or integer(element["startIndex"]) >= high:
+            continue
+        style = obj(obj(element["paragraph"]).setdefault("paragraphStyle", {}))
+        for field in str(update["fields"]).split(","):
+            style[field] = deepcopy(written[field])
 
 
 def _apply_cell_style(rows: list[Json], update: Json) -> None:
@@ -214,13 +242,11 @@ def _apply_cell_style(rows: list[Json], update: Json) -> None:
             style[field] = deepcopy(obj(update["tableCellStyle"])[field])
 
 
-def _apply_text_style(rows: list[Json], update: Json) -> None:
+def _apply_text_style(elements: list[Json], update: Json) -> None:
     bounds = obj(update["range"])
     low, high = integer(bounds["startIndex"]), integer(bounds["endIndex"])
-    for row in rows:
-        for cell in array(row["tableCells"]):
-            for element in array(obj(cell)["content"]):
-                _style_paragraph(obj(element), low, high, update)
+    for element in elements:
+        _style_paragraph(element, low, high, update)
 
 
 def _style_paragraph(element: Json, low: int, high: int, update: Json) -> None:
@@ -250,3 +276,52 @@ def _write_text_fields(style: Json, update: Json) -> None:
         style.pop("bold", None)
     for field in fields:
         style[field] = deepcopy(obj(update["textStyle"])[field])
+
+
+@dataclass(frozen=True, slots=True)
+class BodyRun:
+    text: str
+    bold: bool = False
+
+
+def with_body_paragraph(document: Json, runs: tuple[BodyRun, ...], *, rtl: bool) -> Json:
+    content = body_content(document)
+    start = integer(obj(content[-1])["endIndex"])
+    elements: list[JsonValue] = []
+    cursor = start
+    for index, run in enumerate(runs):
+        text = run.text + ("\n" if index == len(runs) - 1 else "")
+        style: Json = {"bold": True} if run.bold else {}
+        elements.append(
+            {
+                "startIndex": cursor,
+                "endIndex": cursor + utf16(text),
+                "textRun": {"content": text, "textStyle": style},
+            }
+        )
+        cursor += utf16(text)
+    content.append(
+        {
+            "startIndex": start,
+            "endIndex": cursor,
+            "paragraph": {
+                "paragraphStyle": {
+                    "namedStyleType": "NORMAL_TEXT",
+                    "direction": "RIGHT_TO_LEFT" if rtl else "LEFT_TO_RIGHT",
+                },
+                "elements": elements,
+            },
+        }
+    )
+    return document
+
+
+ARABIC_CELL = "سيئة كثير"
+ARABIC_LINE = "يا هلا [الاسم]! وش تحب نناديك؟"
+MIXED_LINE = (BodyRun("Button: "), BodyRun("فاهم / Got it", bold=True))
+
+
+def arabic_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Json:
+    document = build((("Score", "Meaning"), ("1", ARABIC_CELL)))
+    with_body_paragraph(document, (BodyRun(ARABIC_LINE),), rtl=True)
+    return with_body_paragraph(document, MIXED_LINE, rtl=False)

@@ -28,6 +28,7 @@ from app.document_transform.ir import (
     TextBlock,
     TextHighlight,
     TextSpan,
+    has_arabic_letter,
     utf16_length,
 )
 from app.document_transform.native_code import plan_native_code_styles
@@ -799,8 +800,18 @@ def _unstyled_before_styled_prose(block: TextBlock, following: TextBlock) -> boo
     return (
         block.kind not in {BlockKind.HEADING, BlockKind.BLANK, BlockKind.TABLE}
         and block.requires_font_only_format
+        and not script_font_paragraph(block)
         and not _keeps_source_layout(following)
         and _adjacent_body_paragraph(block, following)
+    )
+
+
+def script_font_paragraph(block: TextBlock) -> bool:
+    return (
+        block.kind is BlockKind.PARAGRAPH
+        and block.preserved_font_family
+        and block.native_bullet_json is None
+        and has_arabic_letter(block.text)
     )
 
 

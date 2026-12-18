@@ -209,8 +209,7 @@
     "SARJ730": 1,
     "SARJ751": 1,
     "SARJ771": 1,
-    "SARJ781": 1,
-    "SARJ795": 3
+    "SARJ781": 1
   },
   "backend/app/document_transform/gateway.py": {
     "SARJ447": 7,

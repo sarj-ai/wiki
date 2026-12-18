@@ -23,6 +23,7 @@ from app.document_transform.brand import (
     build_custom_header_title_requests,
     mutation_sha256,
     preserve_in_place_native_list_text_styles,
+    script_font_paragraph,
 )
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.checkpoint_transitions import begin_copy, record_copy, verify_copy
@@ -124,6 +125,7 @@ from app.document_transform.native_table_font import (
     TableFontPlan,
     plan_table_fonts,
     project_table_fonts,
+    script_font_proof_document,
     table_font_proof_matches,
     table_font_requests,
 )
@@ -138,6 +140,7 @@ from app.document_transform.readability_json import bulletless_document
 from app.document_transform.readability_types import ReadabilityCheckpoint
 from app.document_transform.runner import DocumentTransformRunner
 from app.document_transform.schemas import (
+    WRITTEN_IN_PLACE_STAGES,
     AppliedTabNaming,
     CompletedInPlaceCheckpoint,
     ContentInPlaceCheckpoint,
@@ -219,7 +222,7 @@ _MAX_TABLE_STYLE_REQUESTS = 2000
 IN_PLACE_REQUEST_BUILDER_VERSION = (
     f"{REQUEST_BUILDER_VERSION}-header-title-v2-table-style-v1-list-font-v1"
     "-prose-gap-v1-highlight-v1-heading-gap-v1-table-widths-v1-native-tables-v1-bold-header-v1"
-    "-header-labels-v1-cell-lines-v1-inline-bold-v1"
+    "-header-labels-v1-cell-lines-v1-inline-bold-v1-arabic-font-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -2013,7 +2016,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
         ):
             raise InPlacePostMutationVerificationError
         if checkpoint.native_font_proof is not None and not verify_native_font_proof(
-            stage_result.document,
+            _font_proof_document(stage_result.document, checkpoint, applied=True),
             checkpoint.native_font_proof,
             preserved_block_ids=_preserved_block_ids(checkpoint),
             diagnostic_stage="content",
@@ -2496,10 +2499,12 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             ]
         )
         try:
-            candidate = plan_table_fonts(snapshot.google_document, list_font_anchors(original))
+            candidate = plan_table_fonts(
+                snapshot.google_document, list_font_anchors(original), script_font_anchors(original)
+            )
         except KeyError, IndexError, TypeError, ValueError, AttributeError, SourceTooLargeError:
             return preserved
-        if not candidate.tables and not candidate.lists:
+        if not candidate.tables and not candidate.lists and not candidate.paragraphs:
             return preserved if candidate.skipped_paragraphs else empty
         if _body_edit_moves_table_indexes(original, transformed):
             return preserved
@@ -2520,6 +2525,8 @@ class DocumentTransformExecutor(DocumentTransformRunner):
         )
         if candidate.tables and candidate.lists:
             detail += " List items were set in the Sarj font."
+        if _sets_arabic_font(candidate):
+            detail += " Arabic text was set in Tajawal with body line spacing; its direction and alignment were preserved."
         if candidate.skipped_paragraphs:
             detail += " Code, non-Latin script and rich table content kept their original fonts."
         return _TableFontScope(
@@ -3827,8 +3834,7 @@ def _validate_in_place_table_scope(
             project_table_fonts(
                 snapshot.google_document,
                 checkpoint.table_font_plan,
-                applied=checkpoint.stage
-                in {InPlaceCheckpointStage.METADATA, InPlaceCheckpointStage.COMPLETE},
+                applied=checkpoint.stage in WRITTEN_IN_PLACE_STAGES,
             )
             is None
         ):
@@ -3853,8 +3859,7 @@ def _validate_in_place_layout(
         checkpoint.paragraph_layout,
         applied=(
             not _is_complex_structure_safe_noop(checkpoint)
-            if checkpoint.stage
-            in {InPlaceCheckpointStage.METADATA, InPlaceCheckpointStage.COMPLETE}
+            if checkpoint.stage in WRITTEN_IN_PLACE_STAGES
             else None
         ),
     ):
@@ -3883,14 +3888,17 @@ def _validate_in_place_fonts(
         raise InPlaceNeedsReviewError
     _validate_in_place_visuals(checkpoint)
     if checkpoint.native_font_proof is not None and not verify_native_font_proof(
-        snapshot.google_document,
+        _font_proof_document(
+            snapshot.google_document,
+            checkpoint,
+            applied=checkpoint.stage in WRITTEN_IN_PLACE_STAGES,
+        ),
         checkpoint.native_font_proof,
         preserved_block_ids=_preserved_block_ids(checkpoint),
         diagnostic_stage="resume",
         font_policy=NativeFontVerificationPolicy(
             require_target_family=(
-                checkpoint.stage
-                in {InPlaceCheckpointStage.METADATA, InPlaceCheckpointStage.COMPLETE}
+                checkpoint.stage in WRITTEN_IN_PLACE_STAGES
                 and not _is_complex_structure_safe_noop(checkpoint)
             ),
             preserved_family_block_ids=checkpoint.preserved_font_block_ids,
@@ -4021,6 +4029,31 @@ def _in_place_preservation_findings(
             else []
         )
     )
+
+
+def script_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
+    return frozenset(
+        (block.source_range.tab_id, block.source_range.start_index)
+        for block in document.blocks
+        if block.source_range is not None
+        and block.source_range.segment_id is None
+        and script_font_paragraph(block)
+        and not block.preserved_visual_authority
+        and block.preserved_paragraph_style_sha256 is None
+    )
+
+
+def _sets_arabic_font(plan: TableFontPlan) -> bool:
+    return bool(plan.paragraphs) or any(
+        run.family is not None for target in plan.targets for run in target.runs
+    )
+
+
+def _font_proof_document(
+    document: dict[str, JsonValue], checkpoint: InPlaceCheckpoint, *, applied: bool
+) -> dict[str, JsonValue]:
+    plan = checkpoint.table_font_plan
+    return document if plan is None else script_font_proof_document(document, plan, applied=applied)
 
 
 def list_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
