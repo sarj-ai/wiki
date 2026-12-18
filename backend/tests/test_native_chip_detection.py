@@ -120,7 +120,12 @@ def test_a_year_can_only_come_from_explicit_context() -> None:
     (anchored,) = detect_date_spans("November 14", context=_NYC)
     assert anchored.date_value
     (unanchored,) = detect_date_spans("November 14", context=NativeChipContext())
-    assert unanchored.skip_reason == "ambiguous_or_invalid_date"
+    assert unanchored.skip_reason == "year_not_stated"
+    assert unanchored.date_value is None
+    (invalid,) = detect_date_spans("February 30", context=NativeChipContext())
+    assert invalid.skip_reason == "ambiguous_or_invalid_date"
+    (leap_day,) = detect_date_spans("February 29", context=NativeChipContext())
+    assert leap_day.skip_reason == "year_not_stated"
 
 
 def test_weekday_date_conflict_is_preserved_for_review() -> None:
@@ -240,5 +245,5 @@ def test_unresolved_paragraph_date_does_not_borrow_a_day_from_the_title() -> Non
     text = "Friday, November 13, at 6:45 pm. Exhibition ends January 10, 2027."
     context = native_chip_context("NYC · Sunday, November 15, 2026", text)
     spans = detect_date_spans(text, context=context)
-    assert any(span.skip_reason == "ambiguous_or_invalid_date" for span in spans)
+    assert any(span.skip_reason == "year_not_stated" for span in spans)
     assert not any(span.date_value and span.date_value.has_time for span in spans)
