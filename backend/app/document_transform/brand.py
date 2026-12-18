@@ -614,12 +614,12 @@ def _block_text_style_requests(
         for text_range in ranges
     ]
     if not preserve_native_style:
-        requests.extend(_bold_requests(block, range_value))
+        requests.extend(_emphasis_requests(block, range_value))
         requests.extend(_highlight_requests(block, range_value))
     return requests
 
 
-def _bold_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
+def _emphasis_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
     match range_value:
         case {"startIndex": int() as start, "endIndex": int() as end} if end - start == (
             utf16_length(block.text)
@@ -635,11 +635,15 @@ def _bold_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsReque
                     "startIndex": start + span.start,
                     "endIndex": start + span.end,
                 },
-                "textStyle": {"bold": True},
-                "fields": "bold",
+                "textStyle": {key: True},
+                "fields": key,
             }
         }
-        for span in authored_bold_spans(block)
+        for key, spans in (
+            ("bold", authored_bold_spans(block)),
+            ("italic", authored_italic_spans(block)),
+        )
+        for span in spans
     ]
 
 
@@ -944,6 +948,21 @@ def authored_bold_spans(block: TextBlock) -> tuple[TextSpan, ...]:
     if block.authored_bold or block.authored_label_end is None:
         return block.authored_bold
     return (TextSpan(0, block.authored_label_end),)
+
+
+def authored_italic_spans(block: TextBlock) -> tuple[TextSpan, ...]:
+    if not checks_run_italic(block):
+        return ()
+    return block.authored_italic
+
+
+def checks_run_italic(block: TextBlock) -> bool:
+    return (
+        block.kind is BlockKind.PARAGRAPH
+        and not block.requires_font_only_format
+        and block.source_style_text_sha256 == block.sha256
+        and "italic" not in dict(block.authored_emphasis)
+    )
 
 
 def authored_label_end(block: TextBlock) -> int | None:

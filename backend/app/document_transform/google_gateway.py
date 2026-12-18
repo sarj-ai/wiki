@@ -35,7 +35,9 @@ from app.document_transform.brand import (
     SarjBrandProfile,
     authored_bold_spans,
     authored_highlights,
+    authored_italic_spans,
     authored_label_end,
+    checks_run_italic,
     paragraph_alignment,
     paragraph_bold,
     paragraph_color,
@@ -3979,7 +3981,13 @@ def _typography_verification_ir(
         return replace(
             actual,
             blocks=tuple(
-                replace(block, authored_label_end=None, authored_highlights=(), authored_bold=())
+                replace(
+                    block,
+                    authored_label_end=None,
+                    authored_highlights=(),
+                    authored_bold=(),
+                    authored_italic=(),
+                )
                 for block in actual.blocks
             ),
         )
@@ -4005,6 +4013,7 @@ def _typography_verification_ir(
                     authored_label_end=authored_label_end(planned),
                     authored_highlights=authored_highlights(planned),
                     authored_bold=authored_bold_spans(planned),
+                    authored_italic=authored_italic_spans(planned),
                     pagination_keep_with_next=planned.pagination_keep_with_next,
                     suppress_space_above=planned.suppress_space_above,
                     suppress_space_below=planned.suppress_space_below,
@@ -4014,7 +4023,11 @@ def _typography_verification_ir(
                 )
                 if observed.sha256 == planned.sha256
                 else replace(
-                    observed, authored_label_end=None, authored_highlights=(), authored_bold=()
+                    observed,
+                    authored_label_end=None,
+                    authored_highlights=(),
+                    authored_bold=(),
+                    authored_italic=(),
                 )
             )
             continue
@@ -4885,9 +4898,10 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
         )
     expected_size = _brand_font_size(block)
     expected_color = paragraph_color(block, SarjBrandProfile())
-    labelled = _bold_runs(elements, block, authored_bold_spans(block))
+    labelled = _span_runs(elements, block, authored_bold_spans(block))
+    italic = _span_runs(elements, block, authored_italic_spans(block))
     highlights = _run_highlights(elements, block)
-    if labelled is None or highlights is None:
+    if labelled is None or italic is None or highlights is None:
         return False
     runs: list[dict[str, JsonValue]] = []
     for part in elements:
@@ -4908,6 +4922,7 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
             label=id(run) in labelled,
         )
         and (not authored_highlights(block) or _highlight_matches(run, highlights.get(id(run))))
+        and (not checks_run_italic(block) or _run_italic(run) is (id(run) in italic))
         for run in runs
     )
 
@@ -4959,7 +4974,12 @@ def _highlight_matches(run: dict[str, JsonValue], expected: str | None) -> bool:
     return _color_matches(background, expected)
 
 
-def _bold_runs(
+def _run_italic(run: dict[str, JsonValue]) -> bool:
+    style = run.get("textStyle")
+    return isinstance(style, dict) and style.get("italic") is True
+
+
+def _span_runs(
     elements: list[JsonValue], block: TextBlock, spans: tuple[TextSpan, ...]
 ) -> set[int] | None:
     run_spans = _visible_run_spans(elements, block) if spans else {}

@@ -145,14 +145,19 @@ def test_mixed_authored_emphasis_stays_run_scoped() -> None:
     raw = _document([_run("Strong lead-in. ", bold=True), _run("Ordinary prose.\n", italic=True)])
     assert not parse_google_document(raw, title="Report").blocks[0].authored_emphasis
     assert parse_google_document(raw, title="Report").blocks[0].editable
-    font, bold = _font_requests(raw)
+    font, bold, italic = _font_requests(raw)
     assert font["textStyle"]["bold"] is False
+    assert "italic" not in font["fields"]
     assert bold == {
         "range": {"startIndex": 1, "endIndex": 17, "tabId": "tab"},
         "textStyle": {"bold": True},
         "fields": "bold",
     }
-    assert all("italic" not in request["fields"] for request in (font, bold))
+    assert italic == {
+        "range": {"startIndex": 17, "endIndex": 32, "tabId": "tab"},
+        "textStyle": {"italic": True},
+        "fields": "italic",
+    }
 
 
 def test_decorative_weight_and_italics_do_not_protect_a_native_filler_paragraph() -> None:
