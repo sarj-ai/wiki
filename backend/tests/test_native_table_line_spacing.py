@@ -55,7 +55,7 @@ def test_single_line_cells_get_the_body_line_spacing(source: Json) -> None:
     assert plan.targets
     assert all(target.line_spacing for target in plan.targets)
     requests = table_font_requests(plan)
-    assert len(_spacing_requests(requests)) == len(plan.targets)
+    assert len(_spacing_requests(requests)) == 1
     actual = apply_table_requests(source, requests)
     assert _line_spacing(actual, 1, 0) == {
         "namedStyleType": "NORMAL_TEXT",
@@ -133,3 +133,47 @@ def test_checkpointed_table_paragraph_targets_still_load_without_line_spacing() 
     dumped = plan.targets[0].model_dump(mode="json")
     dumped.pop("line_spacing")
     assert not TableFontTarget.model_validate(dumped).line_spacing
+
+
+def _grid(rows: int, columns: int) -> tuple[tuple[str, ...], ...]:
+    return tuple(tuple(f"r{row}c{column}" for column in range(columns)) for row in range(rows))
+
+
+def test_large_single_spaced_table_gets_one_line_spacing_write() -> None:
+    source = with_cell_line_spacing(imported_document(_grid(250, 4)), 100)
+    plan = plan_table_fonts(source)
+    requests = table_font_requests(plan)
+    assert len(plan.targets) == 1000
+    assert len(_spacing_requests(requests)) == 1
+    assert len(requests) < 2 * len(plan.targets)
+    actual = apply_table_requests(source, requests)
+    assert table_font_proof_matches(actual, plan, applied=True)
+
+
+def _blank_middle_cell() -> Json:
+    rows = _grid(3, 3)
+    blank = (rows[0], (rows[1][0], "", rows[1][2]), rows[2])
+    return with_cell_line_spacing(imported_document(blank), 100)
+
+
+def _authored_middle_cell() -> Json:
+    source = with_cell_line_spacing(imported_document(_grid(3, 3)), 100)
+    obj(obj(cell_paragraph(source, 1, 1)["paragraph"])["paragraphStyle"])["lineSpacing"] = 150
+    return source
+
+
+@pytest.mark.parametrize(
+    ("source", "kept"),
+    [
+        pytest.param(_blank_middle_cell(), 100, id="blank-cell"),
+        pytest.param(_authored_middle_cell(), 150, id="authored-cell"),
+    ],
+)
+def test_line_spacing_writes_stop_at_cells_outside_the_plan(source: Json, kept: int) -> None:
+    plan = plan_table_fonts(source)
+    requests = table_font_requests(plan)
+    assert len(_spacing_requests(requests)) == 2
+    actual = apply_table_requests(source, requests)
+    assert obj(_line_spacing(actual, 1, 1))["lineSpacing"] == kept
+    assert obj(_line_spacing(actual, 2, 2))["lineSpacing"] == TABLE_LINE_SPACING_PERCENT
+    assert table_font_proof_matches(actual, plan, applied=True)
