@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 from itertools import pairwise
 import json
@@ -32,6 +32,9 @@ type _Json = dict[str, JsonValue]
 TABLE_FONT_FAMILY = CURRENT_BRAND_MANIFEST.document.font_family
 TABLE_FONT_SIZE_PT = CURRENT_BRAND_MANIFEST.document.table_size_pt or 10
 TABLE_LINE_SPACING_PERCENT = CURRENT_BRAND_MANIFEST.document.line_spacing_percent
+_SAME_CELL_GAP = 1
+_NEXT_CELL_GAP = 2
+_NEXT_ROW_GAP = 3
 ARABIC_FONT_FAMILY: Literal["Tajawal"] = "Tajawal"
 _BODY_SPACE_BELOW_PT = CURRENT_BRAND_MANIFEST.document.paragraph_space_below_pt
 _SINGLE_LINE_SPACING_PERCENT = 100
@@ -146,6 +149,12 @@ class TableFontTarget(BaseModel):
     runs: tuple[TableRunRange, ...] = Field(max_length=_MAX_RUNS)
     residual_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     line_spacing: bool = Field(default=False, strict=True)
+
+
+@dataclass(frozen=True, slots=True)
+class _LineSpacingSpan:
+    first: TableFontTarget
+    last: TableFontTarget
 
 
 class TableStyleTarget(BaseModel):
@@ -299,8 +308,7 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
         requests.extend(_column_width_requests(table))
     for target in plan.targets:
         requests.extend(_run_request(target, run) for run in target.runs)
-        if target.line_spacing:
-            requests.append(_line_spacing_request(target))
+    requests.extend(_line_spacing_request(span) for span in _line_spacing_spans(plan.targets))
     for item in plan.lists:
         requests.extend(_list_run_request(item, run) for run in item.runs)
     for paragraph in plan.paragraphs:
@@ -372,10 +380,42 @@ def table_font_proof_matches(document: _Json | None, plan: TableFontPlan, *, app
     return document is not None and project_table_fonts(document, plan, applied=applied) is not None
 
 
-def _line_spacing_request(target: TableFontTarget) -> _Json:
+def _line_spacing_spans(targets: tuple[TableFontTarget, ...]) -> list[_LineSpacingSpan]:
+    spans: list[_LineSpacingSpan] = []
+    for target in targets:
+        if not target.line_spacing:
+            continue
+        if spans and _next_cell_paragraph(spans[-1].last, target):
+            spans[-1] = replace(spans[-1], last=target)
+        else:
+            spans.append(_LineSpacingSpan(first=target, last=target))
+    return spans
+
+
+def _next_cell_paragraph(previous: TableFontTarget, target: TableFontTarget) -> bool:
+    same_table = (previous.tab_id, previous.body_ordinal) == (target.tab_id, target.body_ordinal)
+    return same_table and _structural_gap(previous, target) == target.start - previous.end
+
+
+def _structural_gap(previous: TableFontTarget, target: TableFontTarget) -> int | None:
+    same_row = target.row == previous.row
+    if same_row and target.cell == previous.cell:
+        return _SAME_CELL_GAP if target.paragraph == previous.paragraph + 1 else None
+    if target.paragraph != 0:
+        return None
+    if same_row and target.cell == previous.cell + 1:
+        return _NEXT_CELL_GAP
+    return _NEXT_ROW_GAP if target.row == previous.row + 1 and target.cell == 0 else None
+
+
+def _line_spacing_request(span: _LineSpacingSpan) -> _Json:
     return {
         "updateParagraphStyle": {
-            "range": {"tabId": target.tab_id, "startIndex": target.start, "endIndex": target.end},
+            "range": {
+                "tabId": span.first.tab_id,
+                "startIndex": span.first.start,
+                "endIndex": span.last.end,
+            },
             "paragraphStyle": {"lineSpacing": TABLE_LINE_SPACING_PERCENT},
             "fields": "lineSpacing",
         }
