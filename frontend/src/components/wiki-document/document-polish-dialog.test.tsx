@@ -1292,7 +1292,7 @@ describe("DocumentPolishDialog", () => {
     expect(create).toHaveBeenCalledOnce();
   });
 
-  it("names save-result toggles independently of their icons and descriptions", async () => {
+  it("defaults to Edit original and names save-result toggles independently of their icons and descriptions", async () => {
     vi.mocked(DOCUMENT_TRANSFORM_API.capabilities).mockResolvedValue({
       copy: true,
       inPlace: true,
@@ -1318,16 +1318,16 @@ describe("DocumentPolishDialog", () => {
     expect(original).toHaveAccessibleDescription(
       "Updates this file; Drive history stays available.",
     );
-    expect(copy).toHaveAttribute("aria-pressed", "true");
-    expect(original).toHaveAttribute("aria-pressed", "false");
-    clickButton(original);
-    expect(original).toHaveAccessibleName("Edit original");
     expect(original).toHaveAttribute("aria-pressed", "true");
     expect(copy).toHaveAttribute("aria-pressed", "false");
     clickButton(copy);
     expect(copy).toHaveAccessibleName("New copy");
     expect(copy).toHaveAttribute("aria-pressed", "true");
     expect(original).toHaveAttribute("aria-pressed", "false");
+    clickButton(original);
+    expect(original).toHaveAccessibleName("Edit original");
+    expect(original).toHaveAttribute("aria-pressed", "true");
+    expect(copy).toHaveAttribute("aria-pressed", "false");
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -1536,16 +1536,11 @@ describe("DocumentPolishDialog", () => {
       const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
       await vi.waitFor(() => {
-        expect(findButtonNow("New copy")).toHaveAttribute(
+        expect(findButtonNow("Edit original")).toHaveAttribute(
           "aria-pressed",
           "true",
         );
       });
-      clickButton(findButtonNow("Edit original"));
-      expect(findButtonNow("Edit original")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
       await vi.waitFor(() =>
         expect(findButtonNow("Polish original")).toBeEnabled(),
       );
@@ -1641,7 +1636,7 @@ describe("DocumentPolishDialog", () => {
       presentationInPlace: false,
     });
     await vi.waitFor(() => {
-      expect(findButtonNow("Create polished copy")).toBeEnabled();
+      expect(findButtonNow("Polish original")).toBeEnabled();
       expect(document.body).toHaveTextContent("Edit original");
     });
   });
