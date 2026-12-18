@@ -26,6 +26,7 @@ MAX_DOC_TABS = 50
 MAX_DOCUMENT_BLOCKS = 750
 _MIN_TABLE_COLUMNS = 2
 _MAX_AUTHORED_LEAD_IN_LENGTH = 160
+_MAX_SHORT_TITLE_WORDS = 6
 _MAX_AUTHORED_LABEL_LENGTH = 80
 _MIN_TERMINAL_TEXT_RUN_COUNT = 2
 _RGB_CHANNEL_MAX = 255
@@ -129,6 +130,18 @@ class TextBlock:
             self.kind == BlockKind.PARAGRAPH
             and len(self.text) <= _MAX_AUTHORED_LEAD_IN_LENGTH
             and dict(self.authored_emphasis).get("bold") is True
+        )
+
+    @property
+    def is_bold_label_line(self) -> bool:
+        return self.is_authored_lead_in and (
+            self.text.endswith(":") or is_short_bold_title(self.text)
+        )
+
+    @property
+    def keeps_with_next_by_default(self) -> bool:
+        return self.kind is BlockKind.HEADING or (
+            self.is_bold_label_line and not self.requires_font_only_format
         )
 
     @property
@@ -1070,3 +1083,12 @@ def _classify_block(paragraph_style: dict[object, object]) -> BlockClassificatio
     if named_style == "SUBTITLE":
         return BlockClassification(BlockKind.HEADING, 2)
     return BlockClassification(BlockKind.PARAGRAPH, None)
+
+
+def is_short_bold_title(text: str) -> bool:
+    return (
+        0 < len(text.split()) <= _MAX_SHORT_TITLE_WORDS
+        and text == text.strip()
+        and not any(character in text for character in "\n\r\v\f\u2028\u2029")
+        and not text.endswith((".", "!", "?", ";", ",", "\u2026"))
+    )

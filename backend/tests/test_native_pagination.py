@@ -3,13 +3,19 @@ from dataclasses import replace
 from typing import Any
 import uuid
 
+from pydantic import JsonValue
 import pytest
 
 from app.document_transform.brand import SarjBrandProfile, build_copy_mutations
 from app.document_transform.errors import OutputConflictError
 from app.document_transform.google_gateway import verify_brand_application
 from app.document_transform.ir import parse_google_document, utf16_length
-from app.document_transform.native_pagination import apply_native_pagination, plan_native_pagination
+from app.document_transform.native_pagination import (
+    apply_native_pagination,
+    existing_native_pagination,
+    plan_native_pagination,
+)
+from app.document_transform.readability_json import array, obj
 from app.document_transform.schemas import (
     DocumentTransformCheckpoint,
     DocumentTransformRequest,
@@ -110,6 +116,41 @@ def test_unplanned_native_formatting_keeps_only_heading_lines_together() -> None
     ]
     assert [item["keepWithNext"] for item in styles] == [True, False, False, False]
     assert [item.get("keepLinesTogether") for item in styles] == [True, None, None, None]
+
+
+def _bold_label_before_list(*, formatted: bool) -> JsonValue:
+    native: JsonValue = _document(listing=True)
+    tab = obj(obj(array(obj(native)["tabs"])[0])["documentTab"])
+    first = obj(obj(array(obj(tab["body"])["content"])[0])["paragraph"])
+    first["paragraphStyle"] = (
+        {"namedStyleType": "NORMAL_TEXT", "keepWithNext": True, "keepLinesTogether": True}
+        if formatted
+        else {"namedStyleType": "NORMAL_TEXT"}
+    )
+    return native
+
+
+def test_bold_label_line_keeps_with_its_list_without_grouping_the_list() -> None:
+    original = parse_google_document(obj(_bold_label_before_list(formatted=False)), title="Review")
+    requests: list[JsonValue] = [
+        *build_copy_mutations(
+            original, original, profile=SarjBrandProfile(), headers=(), logo_uri=""
+        )
+    ]
+    styles = [
+        obj(obj(update)["paragraphStyle"])
+        for raw in requests
+        if (update := obj(raw).get("updateParagraphStyle")) is not None
+    ]
+    assert [style["keepWithNext"] for style in styles] == [True, False, False, False]
+    assert [style.get("keepLinesTogether") for style in styles] == [True, None, None, None]
+
+
+def test_formatted_bold_label_line_is_not_mistaken_for_an_existing_group() -> None:
+    native = obj(_bold_label_before_list(formatted=True))
+    original = parse_google_document(native, title="Review")
+    assert plan_native_pagination(native, original)
+    assert existing_native_pagination(native, original) == ()
 
 
 def test_negative_native_ranges_cannot_establish_pagination_provenance() -> None:

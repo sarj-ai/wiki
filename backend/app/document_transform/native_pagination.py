@@ -927,6 +927,6 @@ def _existing_rule_style(
             matches = matches and exact
     if rule.keep_with_next is not None:
         exact = style.keep_with_next is rule.keep_with_next and style.keep_lines_together is True
-        found = found or (exact and block.kind is not BlockKind.HEADING)
+        found = found or (exact and not block.keeps_with_next_by_default)
         matches = matches and exact
     return _RuleStyleMatch(found=found, matches=matches)
