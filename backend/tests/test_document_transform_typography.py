@@ -160,6 +160,31 @@ def test_mixed_authored_emphasis_stays_run_scoped() -> None:
     }
 
 
+@pytest.mark.parametrize("mark", ["underline", "strikethrough"])
+def test_underline_and_strikethrough_inside_a_sentence_are_reapplied(mark: str) -> None:
+    raw = _document([_run("We will "), _run("only", **{mark: True}), _run(" ship one role.\n")])
+    block = parse_google_document(raw, title="Report").blocks[0]
+    assert block.editable
+    font, reapplied = _font_requests(raw)
+    assert mark not in font["fields"]
+    assert reapplied == {
+        "range": {"startIndex": 9, "endIndex": 13, "tabId": "tab"},
+        "textStyle": {mark: True},
+        "fields": mark,
+    }
+
+
+def test_link_underline_is_not_reapplied_as_authored_underline() -> None:
+    raw = _document(
+        [
+            _run("Read the "),
+            _run("brief", underline=True, link={"url": "https://example.com"}),
+            _run(" first.\n"),
+        ]
+    )
+    assert all("underline" not in request["fields"] for request in _font_requests(raw))
+
+
 def test_decorative_weight_and_italics_do_not_protect_a_native_filler_paragraph() -> None:
     raw = _document(
         [
@@ -346,7 +371,7 @@ def test_numeric_microseconds_keep_paragraph_suggestions_protected(field: str) -
 def test_numeric_microseconds_do_not_rewrite_linked_or_mixed_style_text() -> None:
     linked = _document([_run("Read the 2 µs reference.\n", link={"url": "https://example.test"})])
     mixed = _document(
-        [_run("A transfer takes "), _run("2 µs", underline=True), _run(" in this reference.\n")]
+        [_run("A transfer takes "), _run("2 µs", smallCaps=True), _run(" in this reference.\n")]
     )
     for raw in (linked, mixed):
         before = deepcopy(raw)
@@ -525,7 +550,7 @@ def test_unchanged_mixed_native_paragraph_keeps_later_style_ranges_absolute() ->
 
 def test_font_verification_accepts_coalesced_runs_but_rejects_missing_font() -> None:
     expected = parse_google_document(
-        _document([_run("One "), _run("two\n", underline=True)]), title="Report"
+        _document([_run("One "), _run("two\n", smallCaps=True)]), title="Report"
     )
     output = _document([_run("One two\n", weightedFontFamily={"fontFamily": "Nunito"})])
     actual = parse_google_document(output, title="Report")

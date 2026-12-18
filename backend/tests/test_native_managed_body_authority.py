@@ -214,7 +214,7 @@ def test_superscript_remains_noneditable() -> None:
     assert visual_authority_block_ids(document, original) == ()
 
 
-def test_underlined_visible_rich_text_remains_noneditable() -> None:
+def test_small_caps_visible_rich_text_remains_noneditable() -> None:
     document = _document(12)
     _apply_body_formatting(document)
     paragraph = _paragraph(document)
@@ -225,7 +225,7 @@ def test_underlined_visible_rich_text_remains_noneditable() -> None:
     first["textRun"]["content"] = _SOURCE[:split]
     remainder["startIndex"] = first["endIndex"]
     remainder["textRun"]["content"] = _SOURCE[split:]
-    remainder["textRun"]["textStyle"]["underline"] = True
+    remainder["textRun"]["textStyle"]["smallCaps"] = True
     paragraph["elements"].insert(1, remainder)
     original = parse_google_document(document, title="Source")
     assert not original.blocks[0].editable

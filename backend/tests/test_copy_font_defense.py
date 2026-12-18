@@ -586,7 +586,7 @@ def sectioned_rich_document() -> dict[str, Any]:
             second["textRun"]["textStyle"].update(
                 {
                     "bold": True,
-                    "underline": True,
+                    "smallCaps": True,
                     "weightedFontFamily": {"fontFamily": "Arial", "weight": 700},
                 }
             )

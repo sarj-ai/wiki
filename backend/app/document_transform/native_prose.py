@@ -104,9 +104,14 @@ def brandable_prose(paragraph: dict[str, JsonValue], *, start: int, end: int) ->
         return False
     if any(element.text_run.text_style.link for element in parsed.elements):
         return False
+    reapplied_marks = (
+        {"bold", "italic"}
+        if "bullet" in paragraph
+        else {"bold", "italic", "underline", "strikethrough"}
+    )
     styles = [
         element.text_run.text_style.model_dump(
-            exclude={"bold", "italic", "weighted_font_family"}, exclude_unset=True
+            exclude={*reapplied_marks, "weighted_font_family"}, exclude_unset=True
         )
         for element in parsed.elements
         if element.text_run.content != "\n"

@@ -428,7 +428,7 @@ def _many_intervals(count: int, paragraphs: int = 1) -> dict[str, Any]:
                 },
             }
         )
-        body[-1]["paragraph"]["elements"][0]["textRun"]["textStyle"]["underline"] = True
+        body[-1]["paragraph"]["elements"][0]["textRun"]["textStyle"]["smallCaps"] = True
     return source
 
 
