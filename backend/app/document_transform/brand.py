@@ -27,6 +27,7 @@ from app.document_transform.ir import (
     SourceRange,
     TextBlock,
     TextHighlight,
+    TextSpan,
     utf16_length,
 )
 from app.document_transform.native_code import plan_native_code_styles
@@ -611,27 +612,34 @@ def _block_text_style_requests(
         }
         for text_range in ranges
     ]
-    label_end = authored_label_end(block)
-    if (
-        label_end is not None
-        and not preserve_native_style
-        and range_value["endIndex"] - range_value["startIndex"] == utf16_length(block.text)
-    ):
-        requests.append(
-            {
-                "updateTextStyle": {
-                    "range": {
-                        **range_value,
-                        "endIndex": range_value["startIndex"] + label_end,
-                    },
-                    "textStyle": {"bold": True},
-                    "fields": "bold",
-                }
-            }
-        )
     if not preserve_native_style:
+        requests.extend(_bold_requests(block, range_value))
         requests.extend(_highlight_requests(block, range_value))
     return requests
+
+
+def _bold_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
+    match range_value:
+        case {"startIndex": int() as start, "endIndex": int() as end} if end - start == (
+            utf16_length(block.text)
+        ):
+            pass
+        case _:
+            return []
+    return [
+        {
+            "updateTextStyle": {
+                "range": {
+                    **range_value,
+                    "startIndex": start + span.start,
+                    "endIndex": start + span.end,
+                },
+                "textStyle": {"bold": True},
+                "fields": "bold",
+            }
+        }
+        for span in authored_bold_spans(block)
+    ]
 
 
 def _highlight_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
@@ -912,6 +920,19 @@ def authored_highlights(block: TextBlock) -> tuple[TextHighlight, ...]:
     ):
         return ()
     return block.authored_highlights
+
+
+def authored_bold_spans(block: TextBlock) -> tuple[TextSpan, ...]:
+    if (
+        block.kind is not BlockKind.PARAGRAPH
+        or block.requires_font_only_format
+        or paragraph_bold(block)
+        or block.source_style_text_sha256 != block.sha256
+    ):
+        return ()
+    if block.authored_bold or block.authored_label_end is None:
+        return block.authored_bold
+    return (TextSpan(0, block.authored_label_end),)
 
 
 def authored_label_end(block: TextBlock) -> int | None:

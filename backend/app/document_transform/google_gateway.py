@@ -33,6 +33,7 @@ from pydantic import JsonValue, ValidationError
 from app.document_transform.brand import (
     DocsRequest,
     SarjBrandProfile,
+    authored_bold_spans,
     authored_highlights,
     authored_label_end,
     paragraph_alignment,
@@ -120,6 +121,7 @@ from app.document_transform.ir import (
     BlockKind,
     DocumentIR,
     TextBlock,
+    TextSpan,
     highlight_hex,
     parse_google_document,
     parse_markdown,
@@ -3977,7 +3979,7 @@ def _typography_verification_ir(
         return replace(
             actual,
             blocks=tuple(
-                replace(block, authored_label_end=None, authored_highlights=())
+                replace(block, authored_label_end=None, authored_highlights=(), authored_bold=())
                 for block in actual.blocks
             ),
         )
@@ -4002,6 +4004,7 @@ def _typography_verification_ir(
                     authored_emphasis=planned.authored_emphasis,
                     authored_label_end=authored_label_end(planned),
                     authored_highlights=authored_highlights(planned),
+                    authored_bold=authored_bold_spans(planned),
                     pagination_keep_with_next=planned.pagination_keep_with_next,
                     suppress_space_above=planned.suppress_space_above,
                     suppress_space_below=planned.suppress_space_below,
@@ -4010,7 +4013,9 @@ def _typography_verification_ir(
                     preserved_font_family=planned.preserved_font_family,
                 )
                 if observed.sha256 == planned.sha256
-                else replace(observed, authored_label_end=None, authored_highlights=())
+                else replace(
+                    observed, authored_label_end=None, authored_highlights=(), authored_bold=()
+                )
             )
             continue
         delta = observed.source_range.start_index - planned.source_range.start_index
@@ -4880,8 +4885,7 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
         )
     expected_size = _brand_font_size(block)
     expected_color = paragraph_color(block, SarjBrandProfile())
-    label_end = authored_label_end(block)
-    labelled = set[int]() if label_end is None else _label_runs(elements, block, label_end)
+    labelled = _bold_runs(elements, block, authored_bold_spans(block))
     highlights = _run_highlights(elements, block)
     if labelled is None or highlights is None:
         return False
@@ -4955,23 +4959,20 @@ def _highlight_matches(run: dict[str, JsonValue], expected: str | None) -> bool:
     return _color_matches(background, expected)
 
 
-def _label_runs(elements: list[JsonValue], block: TextBlock, label_end: int) -> set[int] | None:
-    source = block.source_range
-    if source is None:
+def _bold_runs(
+    elements: list[JsonValue], block: TextBlock, spans: tuple[TextSpan, ...]
+) -> set[int] | None:
+    run_spans = _visible_run_spans(elements, block) if spans else {}
+    if run_spans is None:
         return None
-    labelled: set[int] = set()
-    for part in elements:
-        if not isinstance(part, dict) or not isinstance(run := part.get("textRun"), dict):
-            continue
-        start, end = part.get("startIndex"), part.get("endIndex")
-        if type(start) is not int or type(end) is not int:
+    bolded: set[int] = set()
+    for run_id, span in run_spans.items():
+        overlapping = [item for item in spans if item.start < span.end and span.start < item.end]
+        if any(item.start > span.start or item.end < span.end for item in overlapping):
             return None
-        relative_start, relative_end = start - source.start_index, end - source.start_index
-        if relative_start < label_end < relative_end:
-            return None
-        if relative_end <= label_end:
-            labelled.add(id(run))
-    return labelled
+        if overlapping:
+            bolded.add(run_id)
+    return bolded
 
 
 def _text_run_has_brand(

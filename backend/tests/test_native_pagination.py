@@ -47,7 +47,13 @@ def _document(*, listing: bool = False) -> dict[str, Any]:
         end = start + utf16_length(text) + 1
         paragraph: dict[str, Any] = {
             "paragraphStyle": {"namedStyleType": style},
-            "elements": [{"textRun": {"content": text + "\n", "textStyle": {"bold": bold}}}],
+            "elements": [
+                {
+                    "startIndex": start,
+                    "endIndex": end,
+                    "textRun": {"content": text + "\n", "textStyle": {"bold": bold}},
+                }
+            ],
         }
         if listing and index:
             paragraph["bullet"] = {"listId": "list-one", "nestingLevel": 0}

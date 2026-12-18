@@ -694,6 +694,52 @@ async def test_leading_bold_label_must_read_back_exactly_as_planned(
     assert verification.brand is expected
 
 
+_INLINE_TEXT = ("We go with ", "Ashby", " now\n")
+
+
+def _with_runs(document: JsonObject, bolds: tuple[bool, ...]) -> JsonObject:
+    element = obj(array(obj(_tab(document)["body"])["content"])[0])
+    elements: list[JsonValue] = []
+    start = 1
+    for text, bold in zip(_INLINE_TEXT, bolds, strict=True):
+        elements.append(_branded_body_run(text, start, bold=bold))
+        start += len(text)
+    obj(element["paragraph"])["elements"] = elements
+    element["endIndex"] = start
+    return document
+
+
+@pytest.mark.parametrize(
+    ("output_bold", "expected"),
+    [
+        pytest.param((False, True, False), BrandVerification.FULL, id="kept"),
+        pytest.param((False, False, False), BrandVerification.MISMATCH, id="flattened"),
+        pytest.param((False, True, True), BrandVerification.MISMATCH, id="widened"),
+        pytest.param((True, True, False), BrandVerification.MISMATCH, id="unplanned-bold"),
+    ],
+)
+async def test_bold_inside_a_sentence_must_read_back_exactly_as_authored(
+    output_bold: tuple[bool, ...], expected: BrandVerification
+) -> None:
+    source = _with_runs(_title_only(f"{_TITLE}\n"), (False, True, False))
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    output = _with_runs(output, output_bold)
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected
+
+
 def _with_whole_bold_line(document: JsonObject, text: str, *, bold: bool) -> JsonObject:
     paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
     paragraph["elements"] = [_branded_body_run(f"{text}\n", 1, bold=bold)]
@@ -705,11 +751,11 @@ def _with_whole_bold_line(document: JsonObject, text: str, *, bold: bool) -> Jso
     [
         pytest.param("Candidate", True, BrandVerification.FULL, id="title-kept"),
         pytest.param("Candidate", False, BrandVerification.MISMATCH, id="title-flattened"),
-        pytest.param("Approved.", False, BrandVerification.FULL, id="sentence-flattened"),
-        pytest.param("Approved.", True, BrandVerification.MISMATCH, id="sentence-kept"),
+        pytest.param("Approved.", False, BrandVerification.MISMATCH, id="sentence-flattened"),
+        pytest.param("Approved.", True, BrandVerification.FULL, id="sentence-kept"),
     ],
 )
-async def test_short_bold_title_must_read_back_bold_and_bold_sentences_plain(
+async def test_whole_bold_titles_and_sentences_must_read_back_bold(
     text: str, output_bold: bool, expected: BrandVerification
 ) -> None:
     source = _with_whole_bold_line(_title_only(f"{_TITLE}\n"), text, bold=True)

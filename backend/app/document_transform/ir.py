@@ -72,6 +72,12 @@ class TextHighlight:
 
 
 @dataclass(frozen=True, slots=True)
+class TextSpan:
+    start: int
+    end: int
+
+
+@dataclass(frozen=True, slots=True)
 class TextBlock:
     id: str
     kind: BlockKind
@@ -95,6 +101,7 @@ class TextBlock:
     authored_emphasis: tuple[tuple[str, bool], ...] = ()
     authored_label_end: int | None = None
     authored_highlights: tuple[TextHighlight, ...] = ()
+    authored_bold: tuple[TextSpan, ...] = ()
     # Copy-only, durably attested layout expectation; never a semantic role.
     pagination_keep_with_next: bool | None = None
     suppress_space_above: bool = False
@@ -651,6 +658,7 @@ def _parse_structural_element(
         authored_emphasis=uniform_authored_emphasis(elements),
         authored_label_end=leading_bold_label_end(paragraph_data),
         authored_highlights=authored_highlight_ranges(paragraph_data),
+        authored_bold=authored_bold_ranges(paragraph_data),
         source_named_style=(
             paragraph_style["namedStyleType"]
             if isinstance(paragraph_style.get("namedStyleType"), str)
@@ -770,6 +778,31 @@ def authored_highlight_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextHigh
             start = ranges.pop().start
         ranges.append(TextHighlight(start, visible_end, color))
     return tuple(ranges)
+
+
+def authored_bold_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextSpan, ...]:
+    match paragraph.get("elements"):
+        case list() as elements:
+            pass
+        case _:
+            return ()
+    spans: list[TextSpan] = []
+    cursor = 0
+    for part in elements:
+        run = part.get("textRun") if isinstance(part, dict) else None
+        content = run.get("content") if isinstance(run, dict) else None
+        if not isinstance(run, dict) or not isinstance(content, str):
+            return ()
+        start = cursor
+        visible_end = start + utf16_length(content.removesuffix("\n"))
+        cursor = start + utf16_length(content)
+        style = run.get("textStyle")
+        if not isinstance(style, dict) or style.get("bold") is not True or visible_end == start:
+            continue
+        if spans and spans[-1].end == start:
+            start = spans.pop().start
+        spans.append(TextSpan(start, visible_end))
+    return tuple(spans)
 
 
 def highlight_hex(style: JsonValue) -> str | None:
