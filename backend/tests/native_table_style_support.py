@@ -1,4 +1,5 @@
 from copy import deepcopy
+from dataclasses import dataclass
 from itertools import pairwise
 
 from pydantic import JsonValue
@@ -21,6 +22,7 @@ def html_import_table_document(
     *,
     header_rows: int = 1,
     text_style: Json | None = None,
+    padding_pt: float | None = None,
 ) -> Json:
     document = deepcopy(base)
     document["documentId"] = "source"
@@ -33,7 +35,14 @@ def html_import_table_document(
         for text in row:
             paragraph_start = cursor + 1
             paragraph_end = paragraph_start + utf16(text) + 1
-            cells.append(_cell(cursor, paragraph_start, paragraph_end, text, text_style or {}))
+            cells.append(
+                _cell(
+                    _CellBounds(cursor, paragraph_start, paragraph_end),
+                    text,
+                    text_style or {},
+                    _padding(padding_pt),
+                )
+            )
             cursor = paragraph_end
         row_style: Json = {"minRowHeight": {"unit": "PT"}}
         if row_index < header_rows:
@@ -57,30 +66,41 @@ def html_import_table_document(
     return document
 
 
-def _cell(start: int, paragraph_start: int, paragraph_end: int, text: str, style: Json) -> Json:
+@dataclass(frozen=True, slots=True)
+class _CellBounds:
+    start: int
+    paragraph_start: int
+    paragraph_end: int
+
+
+def _padding(points: float | None) -> Json:
+    return {"unit": "PT"} if points is None else {"magnitude": points, "unit": "PT"}
+
+
+def _cell(bounds: _CellBounds, text: str, style: Json, padding: Json) -> Json:
     return {
-        "startIndex": start,
-        "endIndex": paragraph_end,
+        "startIndex": bounds.start,
+        "endIndex": bounds.paragraph_end,
         "tableCellStyle": {
             "backgroundColor": {},
             "columnSpan": 1,
             "rowSpan": 1,
             "contentAlignment": "TOP",
-            "paddingTop": {"unit": "PT"},
-            "paddingBottom": {"unit": "PT"},
-            "paddingLeft": {"unit": "PT"},
-            "paddingRight": {"unit": "PT"},
+            "paddingTop": deepcopy(padding),
+            "paddingBottom": deepcopy(padding),
+            "paddingLeft": deepcopy(padding),
+            "paddingRight": deepcopy(padding),
         },
         "content": [
             {
-                "startIndex": paragraph_start,
-                "endIndex": paragraph_end,
+                "startIndex": bounds.paragraph_start,
+                "endIndex": bounds.paragraph_end,
                 "paragraph": {
                     "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"},
                     "elements": [
                         {
-                            "startIndex": paragraph_start,
-                            "endIndex": paragraph_end,
+                            "startIndex": bounds.paragraph_start,
+                            "endIndex": bounds.paragraph_end,
                             "textRun": {"content": text + "\n", "textStyle": deepcopy(style)},
                         }
                     ],
