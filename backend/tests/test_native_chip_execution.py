@@ -15,6 +15,7 @@ from app.document_transform.native_chip_flow import (
 )
 from app.document_transform.schemas import (
     DocumentTransformRequest,
+    FindingSeverity,
     MarkdownSource,
     OutputStrategy,
     TransformMode,
@@ -210,3 +211,87 @@ async def test_already_written_legacy_quoted_conversions_recover_with_review_and
         )
         == result
     )
+
+
+def _one_paragraph_document(text: str) -> dict[str, JsonValue]:
+    end = 1 + len(text) + 1
+    return {
+        "title": "Roadmap",
+        "tabs": [
+            {
+                "tabProperties": {"tabId": "t.0", "index": 0},
+                "documentTab": {
+                    "body": {
+                        "content": [
+                            {"endIndex": 1, "sectionBreak": {"sectionStyle": {}}},
+                            {
+                                "startIndex": 1,
+                                "endIndex": end,
+                                "paragraph": {
+                                    "elements": [
+                                        {
+                                            "startIndex": 1,
+                                            "endIndex": end,
+                                            "textRun": {"content": f"{text}\n", "textStyle": {}},
+                                        }
+                                    ],
+                                    "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"},
+                                },
+                            },
+                        ]
+                    }
+                },
+            }
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "needs_review"),
+    [
+        pytest.param(
+            "Billing ships May 15.",
+            "native_date_skipped_year_not_stated",
+            False,
+            id="year-not-stated",
+        ),
+        pytest.param(
+            "Billing ships February 30.",
+            "native_date_skipped_ambiguous_or_invalid_date",
+            True,
+            id="invalid-date",
+        ),
+        pytest.param(
+            "Billing ships Sunday, November 14, 2026.",
+            "native_date_skipped_weekday_date_conflict",
+            True,
+            id="weekday-conflict",
+        ),
+    ],
+)
+async def test_only_a_date_without_a_stated_year_is_kept_without_review(
+    text: str, code: str, *, needs_review: bool
+) -> None:
+    gateway, store, request = _setup(OutputStrategy.IN_PLACE, TransformMode.FORMAT)
+    task_id = TaskId(uuid.uuid7())
+    base = await _executor(gateway, store, task_id).execute(operation_id=task_id, request=request)
+    gateway, store, request = _setup(OutputStrategy.IN_PLACE, TransformMode.FORMAT)
+    task_id = TaskId(uuid.uuid7())
+    document = _one_paragraph_document(text)
+
+    async def read(document_id: FileId) -> dict[str, JsonValue]:
+        return {
+            **deepcopy(document),
+            "documentId": document_id,
+            "revisionId": base.output_revision_id,
+        }
+
+    async def forbidden_write(_: FileId, __: NativeChipCheckpoint) -> None:
+        pytest.fail("A skipped date is never written")
+
+    gateway.native_chip_provider = NativeChipProvider(read, forbidden_write)
+    result = await _executor(gateway, store, task_id).execute(operation_id=task_id, request=request)
+    (finding,) = (finding for finding in result.findings if finding.code.startswith("native_date"))
+    assert finding.code == code
+    assert (finding.severity is FindingSeverity.REVIEW) is needs_review
+    assert result.needs_review is (base.needs_review or needs_review)

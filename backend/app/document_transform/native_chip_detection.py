@@ -39,6 +39,8 @@ _RECURRING = re.compile(
     r"\b(?:every|daily|weekly|opening hours|business hours|hours:)|\b(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\s*[–-]\s*(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\b",
     re.IGNORECASE,
 )
+YEAR_NOT_STATED = "year_not_stated"
+_ANY_LEAP_YEAR = 2028
 _WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _WEEKDAY_PREFIX = re.compile(r"\b(" + "|".join(_WEEKDAYS) + r"),?\s*$", re.IGNORECASE)
 _NYC = re.compile(
@@ -233,7 +235,7 @@ def _detected_date_spans(
     if value is None:
         return (
             _blocked_date_span(
-                text, match.start(), match.end(), reason="ambiguous_or_invalid_date"
+                text, match.start(), match.end(), reason=_unresolved_date_reason(match[0], context)
             ),
         )
     weekday = _WEEKDAY_PREFIX.search(text[: match.start()])
@@ -327,6 +329,16 @@ def _time_endpoint_end(match: re.Match[str], prefix: Literal["a", "b"]) -> int:
             return match.end(prefix + field)
     msg = "Time endpoint has no hour"
     raise ValueError(msg)
+
+
+def _unresolved_date_reason(text: str, context: NativeChipContext) -> str:
+    states_no_year = context.year is None and not re.search(r"\b\d{4}\b", text)
+    valid_in_a_leap_year = (
+        _parse_date(text, context=replace(context, year=_ANY_LEAP_YEAR)) is not None
+    )
+    return (
+        YEAR_NOT_STATED if states_no_year and valid_in_a_leap_year else "ambiguous_or_invalid_date"
+    )
 
 
 def _blocked_date_span(text: str, start: int, end: int, *, reason: str) -> BlockedNativeSpan:

@@ -83,6 +83,7 @@ from app.document_transform.naming import (
     suggested_document_title,
     title_case_document_name,
 )
+from app.document_transform.native_chip_detection import YEAR_NOT_STATED
 from app.document_transform.native_chip_flow import (
     CompletedNativeChipCheckpoint,
     legacy_protected_conversion_count,
@@ -2834,9 +2835,13 @@ def _native_chip_result(
                 f"Preserved the original {item.kind} text in tab {item.tab_id}, "
                 f"UTF-16 range {item.start}:{item.end}: {item.reason.replace('_', ' ')}."
             ),
+            severity=FindingSeverity.INFORMATIONAL
+            if item.reason == YEAR_NOT_STATED
+            else FindingSeverity.REVIEW,
         )
         for item in chips.skipped
     ]
+    needs_review = any(item.severity is FindingSeverity.REVIEW for item in skipped)
     converted = len(chips.spans)
     findings = [*result.findings, *skipped]
     if converted:
@@ -2853,7 +2858,7 @@ def _native_chip_result(
     result = result.model_copy(
         update={
             "findings": findings,
-            "needs_review": result.needs_review or bool(skipped),
+            "needs_review": result.needs_review or needs_review,
             "changed": result.changed or bool(converted),
             "output_revision_id": chips.revision_id,
             "applied_patch_count": result.applied_patch_count + converted,
