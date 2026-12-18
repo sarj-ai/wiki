@@ -152,7 +152,7 @@ export function DocumentPolishDialog({
   const router = useRouter();
   const [mode, setMode] = useState<DocumentTransformMode>("both");
   const [outputStrategy, setOutputStrategy] =
-    useState<DocumentTransformOutputStrategy>("copy");
+    useState<DocumentTransformOutputStrategy>("in_place");
   const [markdown, setMarkdown] = useState("");
   const [uploadedMarkdownId, setUploadedMarkdownId] = useState<null | string>(
     null,
@@ -401,7 +401,7 @@ export function DocumentPolishDialog({
     fileLoadPending.current = false;
     setLoadingMarkdownFile(false);
     setMode("both");
-    setOutputStrategy("copy");
+    setOutputStrategy("in_place");
     setMarkdown("");
     setUploadedMarkdownId(null);
     setMarkdownError(null);
