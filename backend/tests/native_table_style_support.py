@@ -143,6 +143,14 @@ def run_style(part: Json) -> Json:
     return obj(text_run(part).setdefault("textStyle", {}))
 
 
+def bold_cells(document: Json, rows: tuple[int, ...], columns: tuple[int, ...]) -> Json:
+    for row in rows:
+        for column in columns:
+            for part in paragraph_parts(cell_paragraph(document, row, column)):
+                run_style(part)["bold"] = True
+    return document
+
+
 def paragraph_text(element: Json) -> str:
     return "".join(str(text_run(part)["content"]) for part in paragraph_parts(element))
 
