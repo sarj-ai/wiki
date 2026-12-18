@@ -34,6 +34,7 @@ from tests.native_table_style_support import (
     TABLE_START,
     Json,
     apply_table_requests,
+    arabic_document,
     bold_cells,
     paragraph_text,
     table_rows,
@@ -451,7 +452,13 @@ class _TableStyleGateway(_Gateway):
         assert marker_name
         assert marker_range
         assert all(
-            set(request) <= {"updateTableCellStyle", "updateTextStyle", "updateParagraphStyle"}
+            set(request)
+            <= {
+                "updateDocumentStyle",
+                "updateTableCellStyle",
+                "updateTextStyle",
+                "updateParagraphStyle",
+            }
             for request in requests
         )
         formatted = apply_table_requests(self.document, requests)
@@ -476,6 +483,7 @@ class _TableStyleGateway(_Gateway):
             with_cell_line_spacing(imported_document(padding_pt=5), 100),
             id="docs-single-line-cells",
         ),
+        pytest.param(arabic_document(imported_document), id="arabic"),
     ],
 )
 async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
@@ -523,8 +531,8 @@ async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
     assert len(writes) == 1
     plan = store.checkpoints[-1].table_font_plan
     assert plan is not None
-    assert any("updateParagraphStyle" in write for write in writes[0]) == any(
-        target.line_spacing for target in plan.targets
+    assert any("updateParagraphStyle" in write for write in writes[0]) == (
+        any(target.line_spacing for target in plan.targets) or bool(plan.paragraphs)
     )
     assert cell_text() == source_text
     assert (

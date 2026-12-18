@@ -442,6 +442,11 @@ class InPlaceCheckpointStage(StrEnum):
     COMPLETE = "complete"
 
 
+WRITTEN_IN_PLACE_STAGES = frozenset(
+    {InPlaceCheckpointStage.METADATA, InPlaceCheckpointStage.COMPLETE}
+)
+
+
 class InPlacePlan(TabNamingStateModel):
     model_config = ConfigDict(extra="forbid", frozen=True, revalidate_instances="always")
 

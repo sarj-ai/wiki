@@ -805,6 +805,12 @@ def authored_bold_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextSpan, ...
     return tuple(spans)
 
 
+def has_arabic_letter(text: str) -> bool:
+    return any(
+        character.isalpha() and "ARABIC" in unicodedata.name(character, "") for character in text
+    )
+
+
 def highlight_hex(style: JsonValue) -> str | None:
     match style:
         case {"backgroundColor": {"color": {"rgbColor": dict() as rgb}}}:

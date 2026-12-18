@@ -408,14 +408,14 @@ _UNSUPPORTED = (
     "unknown",
     "mono",
     "family_without_weight",
-    "arabic",
+    "cyrillic",
     "mixed",
 )
 
 
 @pytest.mark.parametrize("change", _UNSUPPORTED)
 def test_unsupported_table_paragraphs_keep_their_font(change: str) -> None:
-    text = "مرحبا" if change == "arabic" else "Alpha"
+    text = "Привет" if change == "cyrillic" else "Alpha"
     source = imported_document((("Name", "Value"), (text, "Beta")))
     element = cell_paragraph(source, 1, 0)
     paragraph = obj(element["paragraph"])
