@@ -176,6 +176,8 @@ def apply_table_requests(document: Json, requests: list[Json]) -> Json:
             _apply_document_style(result, obj(request["updateDocumentStyle"]))
         elif "updateTableCellStyle" in request:
             _apply_cell_style(table_rows(result), obj(request["updateTableCellStyle"]))
+        elif "updateTableRowStyle" in request:
+            _apply_row_style(table_rows(result), obj(request["updateTableRowStyle"]))
         elif "updateTableColumnProperties" in request:
             _apply_column_width(table(result), obj(request["updateTableColumnProperties"]))
         elif "updateParagraphStyle" in request:
@@ -208,6 +210,13 @@ def _paragraph_elements(document: Json) -> list[Json]:
                 for element in array(obj(cell)["content"])
             )
     return elements
+
+
+def _apply_row_style(rows: list[Json], update: Json) -> None:
+    for index in array(update["rowIndices"]):
+        style = obj(rows[integer(index)].setdefault("tableRowStyle", {}))
+        for field in str(update["fields"]).split(","):
+            style[field] = deepcopy(obj(update["tableRowStyle"])[field])
 
 
 def _apply_column_width(element: Json, update: Json) -> None:

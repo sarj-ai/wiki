@@ -52,8 +52,10 @@ from tests.test_native_table_font import _document, _paragraph, imported_documen
 
 def _table_request(request: Json) -> bool:
     update = request.get("updateTextStyle")
-    return "updateTableCellStyle" in request or (
-        isinstance(update, dict) and integer(obj(update["range"])["startIndex"]) >= TABLE_START
+    return (
+        "updateTableCellStyle" in request
+        or "updateTableRowStyle" in request
+        or (isinstance(update, dict) and integer(obj(update["range"])["startIndex"]) >= TABLE_START)
     )
 
 
@@ -456,6 +458,7 @@ class _TableStyleGateway(_Gateway):
             <= {
                 "updateDocumentStyle",
                 "updateTableCellStyle",
+                "updateTableRowStyle",
                 "updateTextStyle",
                 "updateParagraphStyle",
             }

@@ -32,6 +32,7 @@ type _Json = dict[str, JsonValue]
 TABLE_FONT_FAMILY = CURRENT_BRAND_MANIFEST.document.font_family
 TABLE_FONT_SIZE_PT = CURRENT_BRAND_MANIFEST.document.table_size_pt or 10
 TABLE_LINE_SPACING_PERCENT = CURRENT_BRAND_MANIFEST.document.line_spacing_percent
+_WHOLE_ROW_MAX_CELL_CHARS = 400
 _SAME_CELL_GAP = 1
 _NEXT_CELL_GAP = 2
 _NEXT_ROW_GAP = 3
@@ -169,6 +170,7 @@ class TableStyleTarget(BaseModel):
     columns: PositiveInt = Field(le=_MAX_COLUMNS, strict=True)
     header_rows: NonNegativeInt = Field(strict=True)
     widths: tuple[PositiveInt, ...] = Field(default=(), max_length=_MAX_COLUMNS)
+    whole_rows: tuple[NonNegativeInt, ...] = Field(default=(), max_length=_MAX_TARGETS)
 
 
 class ListFontTarget(BaseModel):
@@ -306,6 +308,7 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
                 }
             )
         requests.extend(_column_width_requests(table))
+        requests.extend(_whole_row_requests(table))
     for target in plan.targets:
         requests.extend(_run_request(target, run) for run in target.runs)
     requests.extend(_line_spacing_request(span) for span in _line_spacing_spans(plan.targets))
@@ -355,6 +358,21 @@ def _column_width_requests(table: TableStyleTarget) -> list[_Json]:
             }
         }
         for column, width in enumerate(table.widths)
+    ]
+
+
+def _whole_row_requests(table: TableStyleTarget) -> list[_Json]:
+    if not table.whole_rows:
+        return []
+    return [
+        {
+            "updateTableRowStyle": {
+                "tableStartLocation": {"index": table.start, "tabId": table.tab_id},
+                "rowIndices": list(table.whole_rows),
+                "tableRowStyle": {"preventOverflow": True},
+                "fields": "preventOverflow",
+            }
+        }
     ]
 
 
@@ -457,9 +475,24 @@ def _plan_table(
         return None
     if table is None or targets is None:
         return None
-    return _PlannedTable(
-        _with_fitted_widths(document, table, obj(content[ordinal])), tuple(targets)
+    fitted = _with_fitted_widths(document, table, obj(content[ordinal]))
+    return _PlannedTable(_with_whole_rows(fitted, obj(content[ordinal])), tuple(targets))
+
+
+def _with_whole_rows(table: TableStyleTarget, element: _Json) -> TableStyleTarget:
+    try:
+        texts = _cell_texts(element, table)
+        rows = array(obj(element["table"])["tableRows"])
+        styles = [obj(obj(row).get("tableRowStyle", {})) for row in rows]
+    except _PLAN_ERRORS:
+        return table
+    whole_rows = tuple(
+        index
+        for index, (cells, style) in enumerate(zip(texts, styles, strict=True))
+        if "preventOverflow" not in style
+        and all(utf16_length(text) <= _WHOLE_ROW_MAX_CELL_CHARS for text in cells)
     )
+    return table.model_copy(update={"whole_rows": whole_rows})
 
 
 def _with_fitted_widths(
@@ -916,6 +949,7 @@ def _project_cells(tabs: dict[DocsTabId, _Json], table: TableStyleTarget, *, app
     ):
         raise ValueError
     _project_widths(value, table, applied=applied)
+    _project_whole_rows(rows, table, applied=applied)
     for index, row in enumerate(rows):
         expected = _cell_style(header=index < table.header_rows)
         cells = array(obj(row)["tableCells"])
@@ -930,6 +964,17 @@ def _project_cells(tabs: dict[DocsTabId, _Json], table: TableStyleTarget, *, app
                 style.pop(key, None)
             if "tableCellStyle" in cell and not style:
                 cell.pop("tableCellStyle")
+
+
+def _project_whole_rows(rows: list[JsonValue], table: TableStyleTarget, *, applied: bool) -> None:
+    for index in table.whole_rows:
+        row = obj(rows[index])
+        style = obj(row.get("tableRowStyle", {}))
+        kept_whole = style.pop("preventOverflow", None) is True
+        if applied and not kept_whole:
+            raise ValueError
+        if "tableRowStyle" in row and not style:
+            row.pop("tableRowStyle")
 
 
 def _project_widths(value: _Json, table: TableStyleTarget, *, applied: bool) -> None:
