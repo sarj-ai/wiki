@@ -4010,15 +4010,16 @@ def _in_place_preservation_findings(
         plan.paragraph_layout,
     )
     restyled = _sarj_font_paragraph_ids(plan.original, table_scope.plan)
+    coloured = _sarj_title_colour_ids(plan.original, table_scope.plan)
     return (
         list(preserved_findings)
         + [
             TransformFinding(
                 code="native_visual_authority_preserved",
                 block_id=block_id,
-                detail="Authored title size, color, alignment, and emphasis were preserved and the text was set in the Sarj font; wording cleanup was skipped for this paragraph. Full Sarj typography was not applied."
-                if block_id in restyled
-                else "Authored title size, color, alignment, font family, and emphasis were preserved unchanged; wording cleanup was skipped for this paragraph. Full Sarj typography was not applied.",
+                detail=_visual_authority_detail(
+                    restyled=block_id in restyled, coloured=block_id in coloured
+                ),
                 severity=FindingSeverity.INFORMATIONAL,
             )
             for block_id in visual_ids
@@ -4121,9 +4122,26 @@ def _sets_arabic_font(plan: TableFontPlan) -> bool:
 
 
 def _sarj_font_paragraph_ids(document: DocumentIR, plan: TableFontPlan | None) -> frozenset[str]:
-    starts = frozenset(
-        (target.tab_id, target.start) for target in (plan.paragraphs if plan else ())
+    return _paragraph_ids_at(
+        document,
+        frozenset((target.tab_id, target.start) for target in (plan.paragraphs if plan else ())),
     )
+
+
+def _sarj_title_colour_ids(document: DocumentIR, plan: TableFontPlan | None) -> frozenset[str]:
+    return _paragraph_ids_at(
+        document,
+        frozenset(
+            (target.tab_id, target.start)
+            for target in (plan.paragraphs if plan else ())
+            if target.color is not None
+        ),
+    )
+
+
+def _paragraph_ids_at(
+    document: DocumentIR, starts: frozenset[tuple[DocsTabId, int]]
+) -> frozenset[str]:
     return frozenset(
         block.id
         for block in document.blocks
@@ -4131,6 +4149,14 @@ def _sarj_font_paragraph_ids(document: DocumentIR, plan: TableFontPlan | None) -
         and block.source_range.segment_id is None
         and (block.source_range.tab_id, block.source_range.start_index) in starts
     )
+
+
+def _visual_authority_detail(*, restyled: bool, coloured: bool) -> str:
+    if coloured:
+        return "Authored title size, alignment, and emphasis were preserved and the title was set in the Sarj font and heading colour; wording cleanup was skipped for this paragraph. Full Sarj typography was not applied."
+    if restyled:
+        return "Authored title size, color, alignment, and emphasis were preserved and the text was set in the Sarj font; wording cleanup was skipped for this paragraph. Full Sarj typography was not applied."
+    return "Authored title size, color, alignment, font family, and emphasis were preserved unchanged; wording cleanup was skipped for this paragraph. Full Sarj typography was not applied."
 
 
 def authored_size_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
