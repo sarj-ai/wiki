@@ -24,6 +24,7 @@ from app.identifiers import DocsSegmentId, DocsTabId
 
 
 MAX_DOC_UTF16_UNITS = 500_000
+ARABIC_FONT_FAMILY: Literal["Tajawal"] = "Tajawal"
 MAX_DOC_TABS = 50
 MAX_DOCUMENT_BLOCKS = 750
 _MIN_TABLE_COLUMNS = 2
@@ -910,6 +911,11 @@ def has_arabic_letter(text: str) -> bool:
     return any(
         character.isalpha() and "ARABIC" in unicodedata.name(character, "") for character in text
     )
+
+
+def arabic_letters_only(text: str) -> bool:
+    letters = [character for character in text if character.isalpha()]
+    return bool(letters) and all("ARABIC" in unicodedata.name(letter, "") for letter in letters)
 
 
 def highlight_hex(style: JsonValue) -> str | None:

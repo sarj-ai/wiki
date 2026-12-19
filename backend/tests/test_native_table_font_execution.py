@@ -566,9 +566,30 @@ async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
     assert len(writes) == 1
 
 
-@pytest.mark.parametrize("edge", [RULE_EDGE, CODE_BLOCK_EDGE], ids=["rule", "code-block"])
-async def test_ruled_heading_is_formatted_in_place_verified_and_repeat_noop(edge: Json) -> None:
-    document = ruled_document(_branded_google_document(), edge=edge)
+@pytest.mark.parametrize(
+    ("source", "finding"),
+    [
+        pytest.param(
+            ruled_document(_branded_google_document(), edge=RULE_EDGE),
+            "horizontal rule",
+            id="rule",
+        ),
+        pytest.param(
+            ruled_document(_branded_google_document(), edge=CODE_BLOCK_EDGE),
+            "horizontal rule",
+            id="code-block",
+        ),
+        pytest.param(
+            ruled_document(_branded_google_document(), text="الخطوات الأساسية", prefixed=False),
+            "Arabic headings",
+            id="arabic",
+        ),
+    ],
+)
+async def test_ruled_heading_is_formatted_in_place_verified_and_repeat_noop(
+    source: Json, finding: str
+) -> None:
+    document = deepcopy(source)
     gateway = _TableStyleGateway(document)
     store = _CheckpointStore([])
     request = DocumentTransformRequest(
@@ -590,15 +611,15 @@ async def test_ruled_heading_is_formatted_in_place_verified_and_repeat_noop(edge
         )
 
     result = await executor().execute(operation_id=uuid.uuid7(), request=request)
-    assert result.changed
-    assert not result.needs_review
-    assert any("horizontal rule" in finding.detail for finding in result.findings)
-    assert (
-        array(ruled_heading(document)["elements"])[0]
-        == array(ruled_heading(ruled_document(_branded_google_document(), edge=edge))["elements"])[
-            0
-        ]
-    )
+    assert (result.changed, result.needs_review) == (True, False)
+    assert any(finding in item.detail for item in result.findings)
+    before, after = ruled_heading(source), ruled_heading(document)
+    kept = ("direction", "alignment", "namedStyleType")
+    assert [obj(after["paragraphStyle"]).get(key) for key in kept] == [
+        obj(before["paragraphStyle"]).get(key) for key in kept
+    ]
+    edge_kept = array(after["elements"])[0] == array(before["elements"])[0]
+    assert edge_kept or len(array(before["elements"])) == 1
     again = await executor().execute(operation_id=uuid.uuid7(), request=request)
     assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
 
