@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from itertools import batched
 from pathlib import Path
 import re
 import sys
@@ -21,6 +23,8 @@ class _FindingKey(NamedTuple):
 
 
 _PositiveInt = Annotated[int, Field(strict=True, gt=0)]
+_RENAME_STATUS_RE = re.compile(r"R\d{3}")
+_GIT_RENAME_RECORD_FIELDS = len(("status", "old path", "new path"))
 _VERSION_RE = re.compile(r'^(?:bundle|version)\s*=\s*"([^"]+)"', re.MULTILINE)
 CLI = typer.Typer(add_completion=False, add_help_option=False, pretty_exceptions_enable=False)
 
@@ -56,6 +60,7 @@ class CompareBaselines:
     base_path: str
     current_path: str
     rules: RulePolicy
+    renamed: Mapping[str, str] = field(default_factory=dict[str, str])
     kind: ClassVar[Literal["compare"]] = "compare"
 
 
@@ -73,7 +78,7 @@ def execute(command: BaselineCommand) -> int:
 
 
 def compare_baselines(command: CompareBaselines) -> int:
-    base = _load(command.base_path)
+    base = _carried_across_renames(_load(command.base_path), command.renamed)
     current = _load(command.current_path)
     base_rules = {rule for _, rule in base}
     growth: list[str] = []
@@ -96,6 +101,32 @@ def compare_baselines(command: CompareBaselines) -> int:
             + "\n"
         )
     return 0
+
+
+def _carried_across_renames(
+    base: dict[_FindingKey, int], renamed: Mapping[str, str]
+) -> dict[_FindingKey, int]:
+    occupied = {key.filename for key in base}
+    carried = {old: new for old, new in renamed.items() if old in occupied and new not in occupied}
+    return {
+        _FindingKey(carried.get(key.filename, key.filename), key.rule): count
+        for key, count in base.items()
+    }
+
+
+def _read_renames(path: str, prefix: str) -> dict[str, str]:
+    listing = Path(path).read_text(encoding="utf-8").removesuffix("\0")
+    fields = listing.split("\0") if listing else []
+    renamed: dict[str, str] = {}
+    for status, old, new in batched(fields, _GIT_RENAME_RECORD_FIELDS, strict=True):
+        if (
+            _RENAME_STATUS_RE.fullmatch(status) is None
+            or not old.startswith(prefix)
+            or not new.startswith(prefix)
+        ):
+            continue
+        renamed[old.removeprefix(prefix)] = new.removeprefix(prefix)
+    return renamed
 
 
 def check_initial(command: InitialBaseline) -> int:
@@ -157,7 +188,8 @@ def _parse(path: str) -> _Baseline:
 def _usage() -> Never:
     sys.stderr.write(
         "usage: check_baseline_growth.py [--standards-base FILE --standards-current FILE]\n"
-        "                                [--base-config FILE] BASE CURRENT\n"
+        "                                [--base-config FILE]\n"
+        "                                [--renames FILE [--rename-prefix PREFIX]] BASE CURRENT\n"
         "   or: check_baseline_growth.py --initial BASELINE CHANGED_FILES PREFIX\n"
     )
     raise SystemExit(2)
@@ -173,15 +205,21 @@ def _check_command(
     standards_base: Annotated[str | None, typer.Option()] = None,
     standards_current: Annotated[str | None, typer.Option()] = None,
     base_config: Annotated[str | None, typer.Option()] = None,
+    renames: Annotated[str | None, typer.Option()] = None,
+    rename_prefix: Annotated[str | None, typer.Option()] = None,
 ) -> None:
     if initial:
         if initial_prefix is None or any(
-            value is not None for value in (standards_base, standards_current, base_config)
+            value is not None
+            for value in (standards_base, standards_current, base_config, renames, rename_prefix)
         ):
             _usage()
         raise SystemExit(execute(InitialBaseline(base_path, current_path, initial_prefix)))
     if initial_prefix is not None or (standards_base is None) != (standards_current is None):
         _usage()
+    if renames is None and rename_prefix is not None:
+        _usage()
+    renamed = {} if renames is None else _read_renames(renames, rename_prefix or "")
     rules: RulePolicy = ExistingRules()
     if standards_base is not None and standards_current is not None:
         if _pin_version(standards_base) != _pin_version(standards_current):
@@ -190,7 +228,7 @@ def _check_command(
             )
     elif base_config is not None:
         _usage()
-    raise SystemExit(execute(CompareBaselines(base_path, current_path, rules)))
+    raise SystemExit(execute(CompareBaselines(base_path, current_path, rules, renamed)))
 
 
 def cli() -> None:

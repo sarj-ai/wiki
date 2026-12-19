@@ -10,6 +10,7 @@ temp_dir=$(mktemp -d)
 trap 'rm -rf "$temp_dir"' EXIT
 
 git diff --name-only "$base_sha" >"$temp_dir/changed-files"
+git diff --find-renames --diff-filter=R --name-status -z "$base_sha" >"$temp_dir/renames"
 git show "$base_sha:.sarj-standards.toml" >"$temp_dir/base-standards.toml"
 {
   for managed in oxlint.strict.mts eslint.strict.mjs; do
@@ -32,6 +33,7 @@ for baseline in python-standards-baseline.json frontend/oxlint-suppressions.json
   fi
   if git show "$base_sha:$baseline" >"$base_file" 2>/dev/null; then
     comparison=(--standards-base "$temp_dir/base-standards.toml" --standards-current .sarj-standards.toml)
+    comparison+=(--renames "$temp_dir/renames" --rename-prefix "$prefix")
     if [[ "$baseline" == frontend/* ]]; then
       comparison+=(--base-config "$temp_dir/base-eslint-configs.txt")
     fi

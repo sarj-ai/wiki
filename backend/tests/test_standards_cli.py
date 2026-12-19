@@ -2,6 +2,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 
@@ -123,6 +124,127 @@ def test_growth_cli_keeps_per_file_shrink_only_behavior(tmp_path: Path) -> None:
 
     assert result.exit_code == 1
     assert "relocated.py/rule: 0 -> 1" in result.stderr
+
+
+def _invoke_growth(arguments: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    return _run(ROOT / "scripts/standards_checks/check_baseline_growth.py", *arguments, cwd=cwd)
+
+
+_RENAMED = "R090\0old.py\0moved.py\0"
+
+
+@pytest.mark.parametrize(
+    ("renames", "after", "expected", "reported"),
+    [
+        pytest.param(
+            _RENAMED, {"moved.py": {"rule": 2}, "kept.py": {"rule": 1}}, 0, "", id="rename"
+        ),
+        pytest.param(
+            _RENAMED,
+            {"moved.py": {"rule": 3}, "kept.py": {"rule": 1}},
+            1,
+            "moved.py/rule: 2 -> 3",
+            id="rename-plus-finding",
+        ),
+        pytest.param(
+            _RENAMED,
+            {"moved.py": {"rule": 2, "other": 1}, "kept.py": {"rule": 1}},
+            1,
+            "moved.py/other: 0 -> 1",
+            id="rename-plus-rule",
+        ),
+        pytest.param(
+            _RENAMED,
+            {"moved.py": {"rule": 2}, "kept.py": {"rule": 2}},
+            1,
+            "kept.py/rule: 1 -> 2",
+            id="unmoved-growth",
+        ),
+        pytest.param(
+            _RENAMED,
+            {"moved.py": {"rule": 2}, "old.py": {"rule": 1}, "kept.py": {"rule": 1}},
+            1,
+            "old.py/rule: 0 -> 1",
+            id="old-path-reused",
+        ),
+        pytest.param(
+            "R090\0old.py\0kept.py\0",
+            {"kept.py": {"rule": 3}},
+            1,
+            "kept.py/rule: 1 -> 3",
+            id="onto-baselined-path",
+        ),
+        pytest.param(
+            "R0x0\0old.py\0moved.py\0",
+            {"moved.py": {"rule": 2}, "kept.py": {"rule": 1}},
+            1,
+            "moved.py/rule: 0 -> 2",
+            id="not-a-rename-record",
+        ),
+        pytest.param(
+            "",
+            {"moved.py": {"rule": 2}, "kept.py": {"rule": 1}},
+            1,
+            "moved.py/rule: 0 -> 2",
+            id="no-renames",
+        ),
+    ],
+)
+def test_growth_cli_carries_counts_across_renames_only(
+    tmp_path: Path, renames: str, after: dict[str, dict[str, int]], expected: int, reported: str
+) -> None:
+    before, current, moves = tmp_path / "before.json", tmp_path / "after.json", tmp_path / "renames"
+    before.write_text('{"old.py": {"rule": 2}, "kept.py": {"rule": 1}}')
+    current.write_text(json.dumps(after))
+    moves.write_text(renames)
+
+    result = _invoke_growth(
+        ["--renames", str(moves), "--rename-prefix", "", str(before), str(current)], tmp_path
+    )
+
+    assert result.returncode == expected
+    assert reported in result.stderr
+
+
+@pytest.mark.parametrize(("prefix", "expected"), [("frontend/", 0), ("backend/", 1)])
+def test_growth_cli_reads_git_renames_under_the_baseline_prefix(
+    tmp_path: Path, prefix: str, expected: int
+) -> None:
+    git_binary = shutil.which("git")
+    assert git_binary is not None
+    git = [git_binary, "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    isolated = {"HOME": str(tmp_path), "GIT_CONFIG_NOSYSTEM": "1"}
+    (tmp_path / "frontend").mkdir()
+    (tmp_path / "frontend/old.ts").write_text("".join(f"line {n}\n" for n in range(20)))
+    subprocess.run([*git, "init", "-q"], check=True, env=isolated)
+    subprocess.run([*git, "add", "."], check=True, env=isolated)
+    subprocess.run([*git, "commit", "-qm", "base"], check=True, env=isolated)
+    subprocess.run([*git, "mv", "frontend/old.ts", "frontend/new.ts"], check=True, env=isolated)
+    diff = [*git, "diff", "--find-renames", "--diff-filter=R", "--name-status", "-z", "HEAD"]
+    (tmp_path / "renames").write_bytes(
+        subprocess.run(diff, check=True, capture_output=True, env=isolated).stdout
+    )
+    (tmp_path / "before.json").write_text('{"old.ts": {"rule": 1}}')
+    (tmp_path / "after.json").write_text('{"new.ts": {"rule": 1}}')
+
+    result = _invoke_growth(
+        [
+            *("--renames", str(tmp_path / "renames"), "--rename-prefix", prefix),
+            *(str(tmp_path / "before.json"), str(tmp_path / "after.json")),
+        ],
+        tmp_path,
+    )
+
+    assert result.returncode == expected
+
+
+def test_growth_cli_requires_renames_for_a_rename_prefix(tmp_path: Path) -> None:
+    before = tmp_path / "before.json"
+    before.write_text('{"old.py": {"rule": 1}}')
+
+    result = _invoke_growth(["--rename-prefix", "", str(before), str(before)], tmp_path)
+
+    assert result.returncode == 2
 
 
 @pytest.mark.parametrize(
