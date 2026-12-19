@@ -23,6 +23,7 @@ from app.document_transform.brand import (
     build_custom_header_title_requests,
     mutation_sha256,
     preserve_in_place_native_list_text_styles,
+    ruled_heading_styles,
     script_font_paragraph,
 )
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
@@ -224,7 +225,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     f"{REQUEST_BUILDER_VERSION}-header-title-v2-table-style-v1-list-font-v1"
     "-prose-gap-v1-highlight-v1-heading-gap-v1-table-widths-v1-native-tables-v1-bold-header-v1"
     "-header-labels-v1-cell-lines-v1-inline-bold-v1-arabic-font-v1-inline-italic-v1-inline-marks-v1"
-    "-merged-cell-lines-v1-whole-rows-v1-label-keep-v1-merged-cells-v1-indent-v1"
+    "-merged-cell-lines-v1-whole-rows-v1-label-keep-v1-merged-cells-v1-indent-v1-ruled-headings-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -2502,11 +2503,14 @@ class DocumentTransformExecutor(DocumentTransformRunner):
         )
         try:
             candidate = plan_table_fonts(
-                snapshot.google_document, list_font_anchors(original), script_font_anchors(original)
+                snapshot.google_document,
+                list_font_anchors(original),
+                script_font_anchors(original),
+                ruled_heading_styles(original, self._brand),
             )
         except KeyError, IndexError, TypeError, ValueError, AttributeError, SourceTooLargeError:
             return preserved
-        if not candidate.tables and not candidate.lists and not candidate.paragraphs:
+        if not (candidate.tables or candidate.lists or candidate.paragraphs or candidate.headings):
             return preserved if candidate.skipped_paragraphs else empty
         if _body_edit_moves_table_indexes(original, transformed):
             return preserved
@@ -2524,11 +2528,15 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             _table_scope_detail(candidate)
             if candidate.tables
             else "List items were set in the Sarj font; wording, emphasis, links and bullets were preserved."
+            if candidate.lists or candidate.paragraphs
+            else ""
         )
         if candidate.tables and candidate.lists:
             detail += " List items were set in the Sarj font."
         if _sets_arabic_font(candidate):
             detail += " Arabic text was set in Tajawal with body line spacing; its direction and alignment were preserved."
+        if candidate.headings:
+            detail += " Headings that share a line with a horizontal rule were set in the Sarj heading style; the rule was kept."
         if candidate.skipped_paragraphs:
             detail += " Code, non-Latin script and rich table content kept their original fonts."
         return _TableFontScope(
@@ -2538,7 +2546,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             [
                 TransformFinding(
                     code="table_font_scope",
-                    detail=detail,
+                    detail=detail.strip(),
                     severity=FindingSeverity.INFORMATIONAL,
                 )
             ],

@@ -35,6 +35,7 @@ from app.document_transform.ir import (
 from app.document_transform.native_code import plan_native_code_styles
 from app.document_transform.native_prose import NATIVE_TEXT_STYLE_FIELDS
 from app.document_transform.native_terminal import terminal_blank_requests
+from app.document_transform.ruled_headings import HeadingAnchor, RuledHeadingStyle
 from app.identifiers import DocsTabId
 
 
@@ -834,6 +835,41 @@ def script_font_paragraph(block: TextBlock) -> bool:
         and block.preserved_font_family
         and block.native_bullet_json is None
         and has_arabic_letter(block.text)
+    )
+
+
+def ruled_heading_styles(
+    document: DocumentIR, profile: SarjBrandProfile
+) -> dict[HeadingAnchor, RuledHeadingStyle]:
+    styles: dict[HeadingAnchor, RuledHeadingStyle] = {}
+    for block in document.blocks:
+        source = block.source_range
+        if source is None or source.segment_id is not None or not _ruled_heading_candidate(block):
+            continue
+        spacing = paragraph_spacing(block, profile)
+        styles[HeadingAnchor(source.tab_id, source.start_index)] = RuledHeadingStyle(
+            family=profile.font_family,
+            size_pt=_font_size(block, profile),
+            color=paragraph_color(block, profile),
+            space_above_pt=spacing.above,
+            space_below_pt=spacing.below,
+            line_spacing=paragraph_line_spacing(block, profile),
+        )
+    return styles
+
+
+def _ruled_heading_candidate(block: TextBlock) -> bool:
+    return (
+        block.kind is BlockKind.HEADING
+        and block.level in {1, 2, 3, 4, 5, 6}
+        and not block.editable
+        and block.native_named_style is None
+        and not block.native_content
+        and not block.font_style_ranges
+        and block.protected_suffix is None
+        and block.pagination_keep_with_next is None
+        and not block.preserved_visual_authority
+        and block.preserved_paragraph_style_sha256 is None
     )
 
 

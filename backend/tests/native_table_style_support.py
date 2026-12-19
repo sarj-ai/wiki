@@ -307,6 +307,10 @@ def _style_paragraph(element: Json, low: int, high: int, update: Json) -> None:
     parts: list[JsonValue] = []
     for part in paragraph_parts(element):
         start, end = integer(part["startIndex"]), integer(part["endIndex"])
+        if "textRun" not in part:
+            assert end <= low or start >= high
+            parts.append(part)
+            continue
         cuts = sorted({start, end, min(max(low, start), end), min(max(high, start), end)})
         remaining = str(text_run(part)["content"])
         for left, right in pairwise(cuts):
@@ -377,3 +381,46 @@ def arabic_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Jso
     document = build((("Score", "Meaning"), ("1", ARABIC_CELL)))
     with_body_paragraph(document, (BodyRun(ARABIC_LINE),), rtl=True)
     return with_body_paragraph(document, MIXED_LINE, rtl=False)
+
+
+RULED_START = 11
+RULED_TEXT = "2. 🤖 Introduce a voice agent"
+_RULED_HEADING_3: Json = {
+    "namedStyleType": "HEADING_3",
+    "paragraphStyle": {"spaceAbove": {"magnitude": 12, "unit": "PT"}},
+    "textStyle": {"bold": True, "fontSize": {"magnitude": 14, "unit": "PT"}},
+}
+
+
+def _indexed(start: int, end: int, payload: Json) -> Json:
+    return {"startIndex": start, "endIndex": end, **payload}
+
+
+def _ruled_run(start: int, text: str, style: Json | None = None) -> Json:
+    return _indexed(
+        start, start + utf16(text), {"textRun": {"content": text, "textStyle": style or {}}}
+    )
+
+
+def ruled_document(
+    base: Json, *, named: str = "HEADING_3", text: str = RULED_TEXT, run_style: Json | None = None
+) -> Json:
+    document = deepcopy(base)
+    document["documentId"] = "source"
+    tab = obj(obj(array(document["tabs"])[0])["documentTab"])
+    array(obj(tab["namedStyles"])["styles"]).append(deepcopy(_RULED_HEADING_3))
+    end = RULED_START + 1 + utf16(text) + 1
+    paragraph: Json = {
+        "paragraphStyle": {"namedStyleType": named, "direction": "LEFT_TO_RIGHT"},
+        "elements": [
+            _indexed(RULED_START, RULED_START + 1, {"horizontalRule": {"textStyle": {}}}),
+            _ruled_run(RULED_START + 1, text + "\n", run_style),
+        ],
+    }
+    array(obj(tab["body"])["content"]).append(_indexed(RULED_START, end, {"paragraph": paragraph}))
+    return document
+
+
+def ruled_heading(document: Json) -> Json:
+    tab = obj(obj(array(document["tabs"])[0])["documentTab"])
+    return obj(obj(array(obj(tab["body"])["content"])[-1])["paragraph"])
