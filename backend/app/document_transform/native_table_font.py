@@ -84,6 +84,7 @@ _DURATION_PART = r"\d+(?:\.\d+)?[ \u00a0]?(?:d|h|hr|hrs|m|min|mins|s|sec|secs|ms
 _COMPOUND_DURATION = re.compile(
     rf"{_DURATION_PART}(?:[ \u00a0]+{_DURATION_PART}){{1,2}}", re.IGNORECASE
 )
+_POINT_CHANGE = re.compile(r"(?P<amount>[+−-][ \u00a0]?\d+(?:\.\d+)?)[ \u00a0]?(?:pts?|pp|bps?)")
 _PROOF_ERRORS = (*_PLAN_ERRORS, AttributeError)
 _STYLE_KEYS = frozenset(
     {
@@ -1028,6 +1029,7 @@ def _number_like(value: str) -> bool:
     return (
         numeric_table_value(value)
         or _COMPOUND_DURATION.fullmatch(value) is not None
+        or _POINT_CHANGE.fullmatch(value) is not None
         or (per_unit is not None and numeric_table_value(per_unit.group("amount")))
     )
 

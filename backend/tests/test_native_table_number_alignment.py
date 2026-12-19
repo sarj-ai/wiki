@@ -140,3 +140,28 @@ def test_duration_shape_must_be_numbers_with_time_units(value: str) -> None:
     rows = (("Item", "Wait"), ("Alpha", "1h 30m"), ("Beta", value))
     plan = plan_table_fonts(imported_document(rows))
     assert not any(target.align_end for target in plan.targets)
+
+
+KEY_METRICS = (
+    ("Metric", "Q3", "Q4", "Change"),
+    ("ARR ($M)", "3.66", "4.80", "+31%"),
+    ("Net revenue retention", "121%", "128%", "+7 pts"),
+    ("Monthly burn ($K)", "610", "585", "-4%"),
+    ("Churn", "1.2%", "0.9%", "-30 bps"),
+)
+
+
+def test_changes_given_in_points_are_end_aligned_with_the_numbers_beside_them() -> None:
+    source = imported_document(KEY_METRICS)
+    plan = plan_table_fonts(source)
+    actual = apply_table_requests(source, table_font_requests(plan))
+    assert [_alignment(actual, row, 3) for row in range(5)] == ["END"] * 5
+    assert [_alignment(actual, row, 0) for row in range(5)] == [None] * 5
+    assert table_font_proof_matches(actual, plan, applied=True)
+
+
+@pytest.mark.parametrize("value", ["7 pts", "+7 points", "+7 pts up", "pts", "+ pts", "+7 ppl"])
+def test_point_change_needs_a_sign_a_number_and_a_point_unit(value: str) -> None:
+    rows = (("Item", "Change"), ("Alpha", "+3 pts"), ("Beta", value))
+    plan = plan_table_fonts(imported_document(rows))
+    assert not any(target.align_end for target in plan.targets)
