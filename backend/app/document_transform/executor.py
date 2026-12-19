@@ -74,6 +74,7 @@ from app.document_transform.ir import (
     MAX_DOC_TABS,
     BlockKind,
     DocumentIR,
+    TextBlock,
     parse_google_document,
     parse_markdown,
     rewrite_markdown,
@@ -125,6 +126,7 @@ from app.document_transform.native_preservation import (
 )
 from app.document_transform.native_table_font import (
     TableFontPlan,
+    keeps_inline_code,
     plan_table_fonts,
     project_table_fonts,
     script_font_proof_document,
@@ -230,6 +232,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-number-columns-v1-code-shading-v1-line-blocks-v1-arabic-headings-v1-baseline-marks-v1"
     "-ruled-body-v1-title-colour-v1-import-spacers-v1-arabic-list-items-v1"
     "-per-unit-numbers-v1-duration-numbers-v1-point-changes-v1-footnote-lists-v1"
+    "-inline-code-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -4069,9 +4072,17 @@ def script_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]
         for block in document.blocks
         if block.source_range is not None
         and block.source_range.segment_id is None
-        and script_font_paragraph(block)
+        and (script_font_paragraph(block) or _inline_code_candidate(block))
         and not block.preserved_visual_authority
         and block.preserved_paragraph_style_sha256 is None
+    )
+
+
+def _inline_code_candidate(block: TextBlock) -> bool:
+    return (
+        block.kind is BlockKind.PARAGRAPH
+        and block.preserved_font_family
+        and block.native_bullet_json is None
     )
 
 
@@ -4092,7 +4103,10 @@ def _body_scope_detail(plan: TableFontPlan) -> str:
         sentence
         for planned, sentence in (
             (
-                any(not item.layout and item.color is None for item in plan.paragraphs),
+                any(
+                    not item.layout and item.color is None and not keeps_inline_code(item)
+                    for item in plan.paragraphs
+                ),
                 " Small print and other lines with an authored size were set in the Sarj font; their size, colour and alignment were kept.",
             ),
             (
@@ -4108,7 +4122,15 @@ def _body_scope_detail(plan: TableFontPlan) -> str:
                 " Code blocks were shaded and kept on one page; their text and font were kept.",
             ),
             (
-                any(item.source_element is not None for item in plan.lists),
+                any(map(keeps_inline_code, plan.paragraphs))
+                or any(map(keeps_inline_code, plan.lists)),
+                " Lines with inline code were set in the Sarj font; the code kept its own font and colour.",
+            ),
+            (
+                any(
+                    item.source_element is not None and not keeps_inline_code(item)
+                    for item in plan.lists
+                ),
                 " Arabic list items were set in Tajawal with list spacing; their bullets and direction were preserved.",
             ),
             (
