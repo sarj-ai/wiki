@@ -227,7 +227,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-header-labels-v1-cell-lines-v1-inline-bold-v1-arabic-font-v1-inline-italic-v1-inline-marks-v1"
     "-merged-cell-lines-v1-whole-rows-v1-label-keep-v1-merged-cells-v1-indent-v1-ruled-headings-v1"
     "-text-colors-v1-code-block-edges-v1-small-print-v1-status-shading-v1"
-    "-number-columns-v1"
+    "-number-columns-v1-code-shading-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -2510,10 +2510,17 @@ class DocumentTransformExecutor(DocumentTransformRunner):
                 script_font_anchors(original),
                 ruled_heading_styles(original, self._brand),
                 authored_size_font_anchors(original),
+                code_block_starts=code_block_anchors(original),
             )
         except KeyError, IndexError, TypeError, ValueError, AttributeError, SourceTooLargeError:
             return preserved
-        if not (candidate.tables or candidate.lists or candidate.paragraphs or candidate.headings):
+        if not (
+            candidate.tables
+            or candidate.lists
+            or candidate.paragraphs
+            or candidate.headings
+            or candidate.code_blocks
+        ):
             return preserved if candidate.skipped_paragraphs else empty
         if _body_edit_moves_table_indexes(original, transformed):
             return preserved
@@ -2538,6 +2545,10 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             detail += " List items were set in the Sarj font."
         if any(not paragraph.layout for paragraph in candidate.paragraphs):
             detail += " Small print and other lines with an authored size were set in the Sarj font; their size, colour and alignment were kept."
+        if candidate.code_blocks:
+            detail += (
+                " Code blocks were shaded and kept on one page; their text and font were kept."
+            )
         if _sets_arabic_font(candidate):
             detail += " Arabic text was set in Tajawal with body line spacing; its direction and alignment were preserved."
         if candidate.headings:
@@ -4094,6 +4105,19 @@ def authored_size_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabI
         and block.source_range.segment_id is None
         and block.kind is BlockKind.PARAGRAPH
         and block.preserved_visual_authority
+        and block.native_bullet_json is None
+    )
+
+
+def code_block_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
+    return frozenset(
+        (block.source_range.tab_id, block.source_range.start_index)
+        for block in document.blocks
+        if block.source_range is not None
+        and block.source_range.segment_id is None
+        and block.kind is BlockKind.CODE
+        and not block.editable
+        and not block.preserved_visual_authority
         and block.native_bullet_json is None
     )
 

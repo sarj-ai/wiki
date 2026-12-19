@@ -628,6 +628,20 @@ def _exact_source(source: str) -> dict[str, JsonValue]:
     return _code_native() if source == "code_font" else _mixed_script_native()
 
 
+def _formatted_output(source: str) -> dict[str, JsonValue]:
+    output = _exact_source(source)
+    if source == "code_font":
+        style = obj(_code_paragraph(output).setdefault("paragraphStyle", {}))
+        shade = 0xF5 / 0xFF
+        style["keepLinesTogether"] = True
+        style["shading"] = {
+            "backgroundColor": {
+                "color": {"rgbColor": {"red": shade, "green": shade, "blue": shade}}
+            }
+        }
+    return output
+
+
 @dataclass(frozen=True, slots=True)
 class _InPlaceRun:
     executor: DocumentTransformExecutor
@@ -653,7 +667,7 @@ def _in_place_run(document: dict[str, JsonValue], output: dict[str, JsonValue]) 
 @pytest.mark.parametrize("source", ["code_font", "mixed_script"])
 async def test_in_place_format_keeps_code_font_paragraph_exactly(source: str) -> None:
     document = _exact_source(source)
-    run = _in_place_run(document, deepcopy(document))
+    run = _in_place_run(document, _formatted_output(source))
     result = await run.executor.execute(
         operation_id=uuid.uuid7(), request=_in_place_request(TransformMode.FORMAT)
     )
@@ -665,7 +679,7 @@ async def test_in_place_format_keeps_code_font_paragraph_exactly(source: str) ->
 @pytest.mark.parametrize("source", ["code_font", "mixed_script"])
 async def test_in_place_format_rejects_a_font_change_on_an_exact_paragraph(source: str) -> None:
     document = _exact_source(source)
-    output = deepcopy(document)
+    output = _formatted_output(source)
     _code_style(output)["weightedFontFamily"] = {"fontFamily": "Nunito", "weight": 400}
     run = _in_place_run(document, output)
     with pytest.raises(InPlaceNeedsReviewError):

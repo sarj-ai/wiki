@@ -236,7 +236,11 @@ def _apply_paragraph_style(elements: list[Json], update: Json) -> None:
             continue
         style = obj(obj(element["paragraph"]).setdefault("paragraphStyle", {}))
         for field in str(update["fields"]).split(","):
-            style[field] = deepcopy(written[field])
+            parent, _, child = field.partition(".")
+            if child:
+                obj(style.setdefault(parent, {}))[child] = deepcopy(obj(written[parent])[child])
+            else:
+                style[field] = deepcopy(written[field])
 
 
 def _apply_cell_style(rows: list[Json], update: Json) -> None:
@@ -506,4 +510,18 @@ def with_body_shading(document: Json) -> Json:
     cell_style(document, 1, 1)["backgroundColor"] = {
         "color": {"rgbColor": {"red": 1, "green": 0.95, "blue": 0.8}}
     }
+    return document
+
+
+PRE_CODE = "trunk_pools:\v  ruh:\v    - carrier: stc-primary\v      weight: 100"
+PRE_CODE_STYLE: Json = {"weightedFontFamily": {"fontFamily": "Courier", "weight": 400}}
+
+
+def pre_code_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Json:
+    document = with_body_paragraph(
+        build((("Item", "Total"), ("Platform fee", "144,000"))), (BodyRun(PRE_CODE),), rtl=False
+    )
+    paragraph = obj(obj(body_content(document)[-1])["paragraph"])
+    obj(paragraph["paragraphStyle"])["shading"] = {"backgroundColor": {}}
+    obj(obj(array(paragraph["elements"])[0])["textRun"])["textStyle"] = deepcopy(PRE_CODE_STYLE)
     return document
