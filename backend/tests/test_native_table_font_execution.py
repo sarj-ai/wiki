@@ -44,6 +44,7 @@ from tests.native_table_style_support import (
     bold_cells,
     code_block_closer_document,
     paragraph_text,
+    pre_code_document,
     ruled_document,
     ruled_heading,
     small_print_document,
@@ -680,5 +681,38 @@ async def test_small_print_gets_only_the_sarj_family_and_is_not_rewritten() -> N
         small_print["paragraphStyle"]
         == obj(obj(body_content(source)[-1])["paragraph"])["paragraphStyle"]
     )
+    again = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
+
+
+async def test_preformatted_code_is_shaded_kept_together_and_not_rewritten() -> None:
+    source = pre_code_document(imported_document)
+    document = deepcopy(source)
+    gateway = _TableStyleGateway(document)
+    store = _CheckpointStore([])
+    request = DocumentTransformRequest(
+        source=DriveFileSource(
+            kind="drive_file", file_id=FileId("source"), expected_modified_time="now"
+        ),
+        mode=TransformMode.FORMAT,
+        output_strategy=OutputStrategy.IN_PLACE,
+    )
+
+    def executor() -> DocumentTransformExecutor:
+        return DocumentTransformExecutor(
+            gateway=gateway,
+            generator=_Generator(),
+            checkpoint_store=store,
+            task_id=TaskId(uuid.uuid7()),
+            lease_token=uuid.uuid7(),
+            checkpoint_generation=store.generation,
+        )
+
+    result = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    assert (result.changed, result.needs_review) == (True, False)
+    assert any("Code blocks were shaded" in finding.detail for finding in result.findings)
+    code = obj(obj(body_content(document)[-1])["paragraph"])
+    assert code["elements"] == obj(obj(body_content(source)[-1])["paragraph"])["elements"]
+    assert obj(code["paragraphStyle"])["keepLinesTogether"] is True
     again = await executor().execute(operation_id=uuid.uuid7(), request=request)
     assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)

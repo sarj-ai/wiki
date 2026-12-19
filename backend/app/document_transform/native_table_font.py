@@ -20,7 +20,12 @@ from pydantic import (
 )
 
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
-from app.document_transform.ir import MAX_DOC_TABS, has_arabic_letter, utf16_length
+from app.document_transform.ir import (
+    DOCS_CODE_BLOCK_BOUNDARY,
+    MAX_DOC_TABS,
+    has_arabic_letter,
+    utf16_length,
+)
 from app.document_transform.native_font_context import resolve_native_font_values
 from app.document_transform.readability_geometry import readable_table_width
 from app.document_transform.readability_json import array, integer, obj, plain_text
@@ -99,6 +104,8 @@ _CELL_KEYS = frozenset(
         "rowSpan",
     }
 )
+_CODE_BLOCK_RUN_KEYS = frozenset({"weightedFontFamily", "bold", "italic"})
+_CODE_BLOCK_STYLE_KEYS = ("keepLinesTogether", "shading")
 _PADDING_KEYS = ("paddingTop", "paddingBottom", "paddingLeft", "paddingRight")
 _BORDER_KEYS = ("borderTop", "borderBottom", "borderLeft", "borderRight")
 _CODE_TOKENS = (
@@ -215,6 +222,17 @@ class ScriptParagraphTarget(BaseModel):
     layout: bool = True
 
 
+class CodeBlockTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tab_id: DocsTabId
+    body_ordinal: NonNegativeInt = Field(strict=True)
+    start: NonNegativeInt = Field(strict=True)
+    end: PositiveInt = Field(strict=True)
+    shade: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+    source_element: dict[str, JsonValue]
+
+
 class TableFontPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -224,6 +242,7 @@ class TableFontPlan(BaseModel):
     lists: tuple[ListFontTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
     paragraphs: tuple[ScriptParagraphTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
     headings: tuple[RuledHeadingTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
+    code_blocks: tuple[CodeBlockTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
     inventory_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     parents_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     skipped_paragraphs: NonNegativeInt = Field(le=100_000, strict=True)
@@ -256,6 +275,8 @@ def plan_table_fonts(
     script_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
     heading_styles: Mapping[HeadingAnchor, RuledHeadingStyle] | None = None,
     authored_size_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
+    *,
+    code_block_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
 ) -> TableFontPlan:
     tables: list[TableStyleTarget] = []
     targets: list[TableFontTarget] = []
@@ -281,17 +302,22 @@ def plan_table_fonts(
         *_body_targets(document, authored_size_starts, _plan_authored_size_paragraph),
     )
     proof_headings = _heading_targets(document, heading_styles or {})
+    proof_code = _body_targets(document, code_block_starts, _plan_code_block)
     projected = _project(document, proof_tables, proof_targets, applied=False)
     _project_lists(projected, proof_lists, applied=False)
     _project_script_paragraphs(projected, proof_paragraphs, applied=False)
     project_ruled_headings(projected, proof_headings, applied=False)
+    _project_code_blocks(projected, proof_code, applied=False)
     return TableFontPlan(
         tables=proof_tables,
         targets=proof_targets,
         lists=proof_lists,
         paragraphs=proof_paragraphs,
         headings=proof_headings,
-        inventory_sha256=_inventory(projected, proof_lists, proof_paragraphs, proof_headings),
+        code_blocks=proof_code,
+        inventory_sha256=_inventory(
+            projected, proof_lists, proof_paragraphs, proof_headings, proof_code
+        ),
         parents_sha256=_parents(document),
         skipped_paragraphs=skipped,
     )
@@ -304,7 +330,7 @@ def project_table_fonts(
         result = _project(document, plan.tables, plan.targets, applied=applied)
         _project_body_targets(result, plan, applied=applied)
         parents = _parents(document)
-        inventory = _inventory(result, plan.lists, plan.paragraphs, plan.headings)
+        inventory = _inventory(result, plan.lists, plan.paragraphs, plan.headings, plan.code_blocks)
     except _PROOF_ERRORS:
         return None
     if parents != plan.parents_sha256 or inventory != plan.inventory_sha256:
@@ -316,6 +342,7 @@ def _project_body_targets(result: _Json, plan: TableFontPlan, *, applied: bool) 
     _project_lists(result, plan.lists, applied=applied)
     _project_script_paragraphs(result, plan.paragraphs, applied=applied)
     project_ruled_headings(result, plan.headings, applied=applied)
+    _project_code_blocks(result, plan.code_blocks, applied=applied)
 
 
 def table_font_requests(plan: TableFontPlan) -> list[_Json]:
@@ -354,7 +381,21 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
             requests.append(_script_layout_request(paragraph))
     for heading in plan.headings:
         requests.extend(ruled_heading_requests(heading))
+    requests.extend(_code_block_request(block) for block in plan.code_blocks)
     return requests
+
+
+def _code_block_request(target: CodeBlockTarget) -> _Json:
+    return {
+        "updateParagraphStyle": {
+            "range": {"tabId": target.tab_id, "startIndex": target.start, "endIndex": target.end},
+            "paragraphStyle": {
+                "keepLinesTogether": True,
+                "shading": {"backgroundColor": _rgb_color(target.shade)},
+            },
+            "fields": "keepLinesTogether,shading.backgroundColor",
+        }
+    }
 
 
 def _script_layout_request(target: ScriptParagraphTarget) -> _Json:
@@ -377,6 +418,10 @@ def script_font_proof_document(document: _Json, plan: TableFontPlan, *, applied:
             for target in plan.paragraphs
         ),
         *((target.tab_id, target.body_ordinal, target.source_element) for target in plan.headings),
+        *(
+            (target.tab_id, target.body_ordinal, target.source_element)
+            for target in plan.code_blocks
+        ),
     ]
     if not restored or project_table_fonts(document, plan, applied=applied) is None:
         return document
@@ -1492,6 +1537,7 @@ def _inventory(
     lists: tuple[ListFontTarget, ...] = (),
     paragraphs: tuple[ScriptParagraphTarget, ...] = (),
     headings: tuple[RuledHeadingTarget, ...] = (),
+    code_blocks: tuple[CodeBlockTarget, ...] = (),
 ) -> str:
     tables: list[JsonValue] = []
     tabs = _tabs(document)
@@ -1499,7 +1545,7 @@ def _inventory(
         for ordinal, element in enumerate(array(obj(tab.get("body", {})).get("content", []))):
             if "table" in obj(element):
                 tables.append([tab_id, ordinal, element])
-    if not lists and not paragraphs and not headings:
+    if not lists and not paragraphs and not headings and not code_blocks:
         return _sha(tables)
     items: list[JsonValue] = []
     for target in lists:
@@ -1517,6 +1563,11 @@ def _inventory(
         payload["headings"] = [
             [target.tab_id, target.body_ordinal, ruled_heading_element(tabs, target)]
             for target in headings
+        ]
+    if code_blocks:
+        payload["code_blocks"] = [
+            [target.tab_id, target.body_ordinal, _list_element(tabs, target)]
+            for target in code_blocks
         ]
     return _sha(payload)
 
@@ -1732,6 +1783,109 @@ def _project_script_paragraphs(
             raise ValueError
 
 
+def _plan_code_block(
+    _document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
+) -> CodeBlockTarget | None:
+    element = obj(content[ordinal])
+    if (
+        not _plain_code_paragraph(obj(element["paragraph"]))
+        or not _table_position_known(content, ordinal)
+        or DOCS_CODE_BLOCK_BOUNDARY in json.dumps(content, ensure_ascii=False)
+    ):
+        return None
+    return CodeBlockTarget(
+        tab_id=tab_id,
+        body_ordinal=ordinal,
+        start=integer(element["startIndex"]),
+        end=integer(element["endIndex"]) - 1,
+        shade=_COLORS.subtle,
+        source_element=deepcopy(element),
+    )
+
+
+def _plain_code_paragraph(paragraph: _Json) -> bool:
+    style = obj(paragraph.get("paragraphStyle", {}))
+    return (
+        "bullet" not in paragraph
+        and style.get("namedStyleType", "NORMAL_TEXT") == "NORMAL_TEXT"
+        and _code_block_layout_unset(style)
+        and _plain_code_runs(array(paragraph.get("elements", [])))
+    )
+
+
+def _plain_code_runs(parts: list[JsonValue]) -> bool:
+    texts: list[str] = []
+    for value in parts:
+        part = obj(value)
+        run = obj(part.get("textRun", {}))
+        style = obj(run.get("textStyle", {}))
+        content = run.get("content")
+        if (
+            set(part) != {"startIndex", "endIndex", "textRun"}
+            or not isinstance(content, str)
+            or not set(style) <= _CODE_BLOCK_RUN_KEYS
+            or (content.strip("\n") and not _code_style(style))
+        ):
+            return False
+        texts.append(content)
+    text = "".join(texts)
+    return bool(text.strip()) and text.endswith("\n")
+
+
+def _code_block_layout_unset(style: _Json) -> bool:
+    shading = style.get("shading")
+    return style.get("keepLinesTogether") in {None, False} and (
+        shading is None
+        or (
+            isinstance(shading, dict)
+            and set(shading) <= {"backgroundColor"}
+            and "color" not in obj(shading.get("backgroundColor", {}))
+        )
+    )
+
+
+def _project_code_blocks(
+    document: _Json, targets: tuple[CodeBlockTarget, ...], *, applied: bool
+) -> None:
+    tabs = _tabs(document)
+    if len({(target.tab_id, target.body_ordinal) for target in targets}) != len(targets):
+        raise ValueError
+    for target in targets:
+        element = _list_element(tabs, target)
+        paragraph = obj(element["paragraph"])
+        if (
+            element.get("startIndex") != target.start
+            or element.get("endIndex") != target.end + 1
+            or "bullet" in paragraph
+        ):
+            raise ValueError
+        style = obj(paragraph.setdefault("paragraphStyle", {}))
+        written: _Json = {key: style.pop(key) for key in _CODE_BLOCK_STYLE_KEYS if key in style}
+        expected = (
+            _code_block_shaded(written, target) if applied else _code_block_layout_unset(written)
+        )
+        if not expected:
+            raise ValueError
+        source = obj(obj(target.source_element["paragraph"]).get("paragraphStyle", {}))
+        style.update(
+            {key: deepcopy(source[key]) for key in _CODE_BLOCK_STYLE_KEYS if key in source}
+        )
+
+
+def _code_block_shaded(style: _Json, target: CodeBlockTarget) -> bool:
+    shading = style.get("shading")
+    if style.get("keepLinesTogether") is not True or not isinstance(shading, dict):
+        return False
+    background = obj(shading.get("backgroundColor", {}))
+    color = obj(background.get("color", {}))
+    return (
+        set(shading) == {"backgroundColor"}
+        and set(background) == {"color"}
+        and set(color) == {"rgbColor"}
+        and _matches(background, _rgb_color(target.shade))
+    )
+
+
 def _plan_list(
     document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
 ) -> ListFontTarget | None:
@@ -1778,7 +1932,7 @@ def _split_whole_paragraph_run(
 
 
 def _list_element(
-    tabs: dict[DocsTabId, _Json], target: ListFontTarget | ScriptParagraphTarget
+    tabs: dict[DocsTabId, _Json], target: ListFontTarget | ScriptParagraphTarget | CodeBlockTarget
 ) -> _Json:
     return obj(array(obj(tabs[target.tab_id]["body"])["content"])[target.body_ordinal])
 
