@@ -115,3 +115,28 @@ def test_per_unit_shape_must_be_a_number_over_one_word(value: str) -> None:
     rows = (("Item", "Price"), ("Alpha", "12"), ("Beta", value))
     plan = plan_table_fonts(imported_document(rows))
     assert not any(target.align_end for target in plan.targets)
+
+
+WAIT_TIMES = (
+    ("Metric", "Before", "After"),
+    ("Missed calls", "28%", "<5%"),
+    ("Avg. wait time", "2m 40s", "0s"),
+    ("Front-desk hours", "6h/day", "2h/day"),
+)
+
+
+def test_durations_written_in_parts_are_end_aligned_like_the_column_beside_them() -> None:
+    source = imported_document(WAIT_TIMES)
+    plan = plan_table_fonts(source)
+    actual = apply_table_requests(source, table_font_requests(plan))
+    assert [_alignment(actual, row, 1) for row in range(4)] == ["END"] * 4
+    assert [_alignment(actual, row, 2) for row in range(4)] == ["END"] * 4
+    assert [_alignment(actual, row, 0) for row in range(4)] == [None] * 4
+    assert table_font_proof_matches(actual, plan, applied=True)
+
+
+@pytest.mark.parametrize("value", ["2m and 40s", "2m 40s 3ms 1h", "2 minutes 40 seconds", "m 40s"])
+def test_duration_shape_must_be_numbers_with_time_units(value: str) -> None:
+    rows = (("Item", "Wait"), ("Alpha", "1h 30m"), ("Beta", value))
+    plan = plan_table_fonts(imported_document(rows))
+    assert not any(target.align_end for target in plan.targets)
