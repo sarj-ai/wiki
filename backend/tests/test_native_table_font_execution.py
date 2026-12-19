@@ -34,6 +34,7 @@ from app.identifiers import DocsRevisionId, FileId, TaskId
 from tests.native_table_style_support import (
     ARABIC_LIST_ITEMS,
     CODE_BLOCK_EDGE,
+    INLINE_CODE_STYLE,
     MANUAL_TITLE,
     MANUAL_TITLE_STYLE,
     RULE_EDGE,
@@ -49,6 +50,7 @@ from tests.native_table_style_support import (
     bold_cells,
     code_block_closer_document,
     imported_spacer_document,
+    inline_code_document,
     manual_title_document,
     paragraph_text,
     pre_code_document,
@@ -825,6 +827,47 @@ async def test_arabic_list_items_take_tajawal_and_keep_their_bullets() -> None:
         {"magnitude": 2, "unit": "PT"},
         {"magnitude": 6, "unit": "PT"},
     ]
+
+
+def _runs_by_text(document: Json) -> dict[str, Json]:
+    return {
+        str(obj(obj(part)["textRun"])["content"]).removesuffix("\n"): obj(
+            obj(obj(part)["textRun"])["textStyle"]
+        )
+        for element in body_content(document)
+        for part in array(obj(obj(element).get("paragraph", {})).get("elements", []))
+        if "textRun" in obj(part)
+    }
+
+
+async def test_inline_code_lines_take_the_sarj_font_and_keep_their_code() -> None:
+    source = inline_code_document(imported_document)
+    document = deepcopy(source)
+    gateway = _TableStyleGateway(document)
+    store = _CheckpointStore([])
+
+    result = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    assert (result.changed, result.needs_review) == (True, False)
+    assert any("inline code" in finding.detail for finding in result.findings)
+    assert not any("Arabic list items" in finding.detail for finding in result.findings)
+    runs = _runs_by_text(document)
+    nunito: Json = {"fontFamily": "Nunito", "weight": 400}
+    assert [runs[text].get("weightedFontFamily") for text in ("Use ", " instead of ", ".")] == [
+        nunito
+    ] * 3
+    assert [runs[text] for text in ("speech_rate", "voice_speed", "call.ended")] == [
+        INLINE_CODE_STYLE
+    ] * 3
+    assert runs["New "]["weightedFontFamily"] == nunito
+    assert [
+        obj(obj(element).get("paragraph", {})).get("bullet") for element in body_content(document)
+    ][-2:] == [{"listId": "kix.list.code", "textStyle": {}}, None]
+    again = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
 
 
 async def test_imported_blank_line_is_shrunk_and_kept() -> None:
