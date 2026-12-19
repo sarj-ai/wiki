@@ -201,6 +201,7 @@ from app.document_transform.native_paragraph_layout import (
     capture_paragraph_layout,
     paragraph_layout_sha256,
 )
+from app.document_transform.native_preservation import exactly_preserved_plain_blocks
 from app.document_transform.native_prose import linked_prose_tail
 from app.document_transform.native_safety_diagnostics import (
     SafetyStage,
@@ -215,7 +216,11 @@ from app.document_transform.native_visual_authority import (
     visual_authority_block_ids,
 )
 from app.document_transform.provider_diagnostics import native_provider_diagnostics
-from app.document_transform.readability_json import array as json_array, obj as json_object
+from app.document_transform.readability_json import (
+    array as json_array,
+    bulletless_document,
+    obj as json_object,
+)
 from app.document_transform.readability_provider import ReadabilityProvider
 from app.document_transform.readability_types import ReadabilityCheckpoint
 from app.document_transform.schemas import (
@@ -1220,22 +1225,10 @@ class GoogleDocumentGateway(DocumentGateway):
             self._header_identity,
         )
         parsed = parse_google_document(document, title=title)
-        existing_layout = apply_native_pagination(
-            parsed, existing_native_pagination(document, parsed)
-        )
         try:
-            existing_layout = apply_paragraph_layout(
-                existing_layout, capture_paragraph_layout(document, parsed, parsed)
-            )
+            existing_layout = _formatted_layout_as_planned(document, parsed)
         except (KeyError, IndexError, TypeError, ValueError, AttributeError) as error:
             raise InPlaceNeedsReviewError from error
-        existing_layout = apply_native_font_preservation(
-            existing_layout,
-            preserved_native_font_blocks(document, existing_layout, existing_layout),
-        )
-        existing_layout = apply_visual_authority(
-            existing_layout, visual_authority_block_ids(document, existing_layout)
-        )
         logger.info(
             "document in-place preflight checks={checks}",
             checks={
@@ -1248,6 +1241,7 @@ class GoogleDocumentGateway(DocumentGateway):
         )
         brand = _inspect_in_place_brand(
             document,
+            parsed,
             existing_layout,
             header_state,
             header_title=header_title,
@@ -2071,9 +2065,23 @@ def _verify_in_place_brand(
     return BrandVerification.MISMATCH
 
 
+def _formatted_layout_as_planned(document: dict[str, JsonValue], parsed: DocumentIR) -> DocumentIR:
+    layout = apply_native_pagination(parsed, existing_native_pagination(document, parsed))
+    visual_ids = visual_authority_block_ids(document, layout)
+    layout = apply_visual_authority(layout, visual_ids)
+    layout = apply_paragraph_layout(layout, capture_paragraph_layout(document, layout, layout))
+    preserved_font_ids = (
+        *preserved_native_font_blocks(bulletless_document(document), layout, layout),
+        *visual_ids,
+        *exactly_preserved_plain_blocks(layout, document),
+    )
+    return apply_native_font_preservation(layout, tuple(dict.fromkeys(preserved_font_ids)))
+
+
 def _inspect_in_place_brand(
     document: dict[str, JsonValue],
-    layout: DocumentIR,
+    parsed: DocumentIR,
+    planned: DocumentIR,
     headers: _InPlaceHeaderState,
     *,
     header_title: str,
@@ -2081,12 +2089,13 @@ def _inspect_in_place_brand(
 ) -> ExistingBrandVerification:
     if headers.missing or headers.unknown or headers.headers:
         return BrandVerification.MISMATCH
+    layout = _typography_verification_ir(parsed, planned, native_font_proof_binds_linked_prose=True)
     preserved_layout = any(
         block.preserved_paragraph_style_sha256
         or block.preserved_font_family
         or block.preserved_visual_authority
         or block.native_bullet_json is not None
-        for block in layout.blocks
+        for block in planned.blocks
     )
     if not preserved_layout and verify_brand_application(
         document,
@@ -2106,10 +2115,40 @@ def _inspect_in_place_brand(
         preserved_header_tabs=frozenset(
             binding.tab_id for binding in headers.custom_furniture if binding.header_ids
         ),
-        preserved_native_list_text_style_ids=_native_list_block_ids(layout),
+        preserved_native_list_text_style_ids=_native_list_block_ids(planned),
+        allow_preserved_visual_authority=_visual_authority_has_brand_family(document, planned),
     ):
         return BrandVerification.SUPPORTED
     return BrandVerification.MISMATCH
+
+
+def _visual_authority_has_brand_family(document: dict[str, JsonValue], planned: DocumentIR) -> bool:
+    paragraphs = _paragraphs_by_range(tuple(_document_tabs(document)))
+    return all(
+        _block_font_ranges_have_brand(paragraphs, block)
+        for block in planned.blocks
+        if block.preserved_visual_authority
+    )
+
+
+def _block_font_ranges_have_brand(
+    paragraphs: dict[ParagraphRangeKey, dict[str, JsonValue]], block: TextBlock
+) -> bool:
+    source = block.source_range
+    if source is None or not block.font_style_ranges:
+        return False
+    paragraph = paragraphs.get(
+        ParagraphRangeKey(
+            tab_id=source.tab_id, start_index=source.start_index, end_index=source.end_index
+        )
+    )
+    if paragraph is None:
+        return False
+    elements = json_array(paragraph.get("elements", []))
+    return all(
+        _font_range_has_brand(elements, font_range.start_index, font_range.end_index)
+        for font_range in block.font_style_ranges
+    )
 
 
 def _verify_footer_revision(

@@ -444,7 +444,7 @@
     "SARJ447": 12,
     "SARJ530": 5,
     "SARJ702": 4,
-    "SARJ788": 3
+    "SARJ788": 2
   },
   "backend/app/document_transform/native_payload.py": {
     "SARJ434": 1

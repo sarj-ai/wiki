@@ -39,6 +39,7 @@ from tests.native_table_style_support import (
     Json,
     apply_table_requests,
     arabic_document,
+    arabic_then_prose_document,
     body_content,
     bold_cells,
     code_block_closer_document,
@@ -497,6 +498,7 @@ class _TableStyleGateway(_Gateway):
             id="docs-single-line-cells",
         ),
         pytest.param(arabic_document(imported_document), id="arabic"),
+        pytest.param(arabic_then_prose_document(imported_document), id="arabic-then-prose"),
         pytest.param(with_body_shading(imported_document(padding_pt=5)), id="status-shading"),
     ],
 )
@@ -679,7 +681,4 @@ async def test_small_print_gets_only_the_sarj_family_and_is_not_rewritten() -> N
         == obj(obj(body_content(source)[-1])["paragraph"])["paragraphStyle"]
     )
     again = await executor().execute(operation_id=uuid.uuid7(), request=request)
-    assert not again.needs_review
-    assert not any(
-        _touches(write, TABLE_START + 40) for batch in gateway.writes[1:] for write in batch
-    )
+    assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
