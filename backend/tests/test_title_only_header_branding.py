@@ -788,6 +788,51 @@ async def test_inline_mark_inside_a_sentence_must_read_back_exactly_as_authored(
     assert verification.brand is expected
 
 
+def _with_baseline_runs(document: JsonObject, offsets: tuple[str | None, ...]) -> JsonObject:
+    _with_runs(document, (False, False, False))
+    paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
+    for part, offset in zip(array(paragraph["elements"]), offsets, strict=True):
+        if offset is not None:
+            obj(obj(obj(part)["textRun"])["textStyle"])["baselineOffset"] = offset
+    return document
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        pytest.param((None, "SUPERSCRIPT", None), BrandVerification.FULL, id="kept"),
+        pytest.param((None, "NONE", None), BrandVerification.MISMATCH, id="lost"),
+        pytest.param((None, "SUBSCRIPT", None), BrandVerification.MISMATCH, id="flipped"),
+        pytest.param(
+            (None, "SUPERSCRIPT", "SUPERSCRIPT"), BrandVerification.MISMATCH, id="widened"
+        ),
+        pytest.param(
+            ("SUBSCRIPT", "SUPERSCRIPT", None), BrandVerification.MISMATCH, id="unplanned"
+        ),
+    ],
+)
+async def test_footnote_marker_must_read_back_with_its_authored_baseline(
+    output: tuple[str | None, ...], expected: BrandVerification
+) -> None:
+    source = _with_baseline_runs(_title_only(f"{_TITLE}\n"), (None, "SUPERSCRIPT", None))
+    inspection = await _inspect(source)
+    output_document = deepcopy(source)
+    _apply_header_requests(output_document, _brand_requests(source, inspection))
+    output_document = _with_baseline_runs(output_document, output)
+
+    verification = await _gateway().verify_in_place(
+        document=output_document,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected
+
+
 def _with_whole_bold_line(
     document: JsonObject, text: str, *, bold: bool, keep_with_next: bool = False
 ) -> JsonObject:

@@ -667,6 +667,20 @@ def _emphasis_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsR
             ("strikethrough", authored_strikethrough_spans(block)),
         )
         for span in spans
+    ] + [
+        {
+            "updateTextStyle": {
+                "range": {
+                    **range_value,
+                    "startIndex": start + span.start,
+                    "endIndex": start + span.end,
+                },
+                "textStyle": {"baselineOffset": offset},
+                "fields": "baselineOffset",
+            }
+        }
+        for offset, spans in authored_baseline_spans(block).items()
+        for span in spans
     ]
 
 
@@ -1052,6 +1066,12 @@ def authored_strikethrough_spans(block: TextBlock) -> tuple[TextSpan, ...]:
     if not checks_run_mark(block, "strikethrough"):
         return ()
     return block.authored_strikethrough
+
+
+def authored_baseline_spans(block: TextBlock) -> dict[str, tuple[TextSpan, ...]]:
+    if not checks_run_mark(block, "baselineOffset"):
+        return {}
+    return {"SUPERSCRIPT": block.authored_superscript, "SUBSCRIPT": block.authored_subscript}
 
 
 def checks_run_mark(block: TextBlock, key: str) -> bool:

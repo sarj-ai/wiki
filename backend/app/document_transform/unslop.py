@@ -924,6 +924,8 @@ def _is_model_editable(block: TextBlock) -> bool:
         and block.kind not in {BlockKind.BLANK, BlockKind.CODE, BlockKind.QUOTE, BlockKind.TABLE}
         and len(block.text) <= MAX_MODEL_EDITABLE_BLOCK_CHARS
         and not custom_text_colors(block)
+        and not block.authored_superscript
+        and not block.authored_subscript
         and _has_model_rewrite_scope(block)
     )
 

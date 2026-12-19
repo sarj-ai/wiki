@@ -12,7 +12,7 @@ from app.document_transform.brand import SarjBrandProfile, build_copy_mutations
 from app.document_transform.errors import UnsupportedSourceError
 from app.document_transform.ir import parse_google_document, utf16_length
 from app.document_transform.native_font_defense import defend_native_font_requests
-from app.document_transform.readability_json import obj
+from app.document_transform.readability_json import array, obj
 
 
 def _document(runs: list[dict[str, Any]]) -> dict[str, Any]:
@@ -173,6 +173,61 @@ def test_underline_and_strikethrough_inside_a_sentence_are_reapplied(mark: str) 
         "textStyle": {mark: True},
         "fields": mark,
     }
+
+
+@pytest.mark.parametrize("offset", ["SUPERSCRIPT", "SUBSCRIPT"])
+def test_footnote_marker_inside_a_sentence_keeps_its_baseline(offset: str) -> None:
+    raw = _document(
+        [_run("ARR reached $4.8M"), _run("1", baselineOffset=offset), _run(" in Q4.\n")]
+    )
+    block = parse_google_document(raw, title="Report").blocks[0]
+    assert block.editable
+    font, reapplied = _font_requests(raw)
+    assert "baselineOffset" not in font["fields"]
+    assert reapplied == {
+        "range": {"startIndex": 18, "endIndex": 19, "tabId": "tab"},
+        "textStyle": {"baselineOffset": offset},
+        "fields": "baselineOffset",
+    }
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        pytest.param(
+            [_run("12345678901234", baselineOffset="SUPERSCRIPT"), _run(" long note.\n")],
+            id="long-shift",
+        ),
+        pytest.param([_run("1", baselineOffset="SUPERSCRIPT"), _run("\n")], id="marker-only"),
+        pytest.param(
+            [
+                _run("See"),
+                _run(
+                    "2",
+                    baselineOffset="SUPERSCRIPT",
+                    weightedFontFamily={"fontFamily": "Cambria Math"},
+                ),
+                _run(".\n"),
+            ],
+            id="math-font",
+        ),
+    ],
+)
+def test_unclear_baseline_runs_keep_the_paragraph_preserved(runs: list[dict[str, object]]) -> None:
+    assert not parse_google_document(_document(runs), title="Report").blocks[0].editable
+
+
+def test_footnote_marker_in_a_list_item_keeps_the_old_rule() -> None:
+    document: dict[str, JsonValue] = _document(
+        [_run("Latency p50"), _run("4", baselineOffset="SUPERSCRIPT"), _run(".\n")]
+    )
+    tab = obj(obj(array(document["tabs"])[0])["documentTab"])
+    first = obj(array(obj(tab["body"])["content"])[0])
+    obj(first["paragraph"])["bullet"] = {"listId": "list"}
+    raw = document
+    block = parse_google_document(raw, title="Report").blocks[0]
+    assert not block.editable
+    assert block.authored_superscript == ()
 
 
 def test_link_underline_is_not_reapplied_as_authored_underline() -> None:
