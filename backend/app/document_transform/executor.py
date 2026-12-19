@@ -226,7 +226,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-prose-gap-v1-highlight-v1-heading-gap-v1-table-widths-v1-native-tables-v1-bold-header-v1"
     "-header-labels-v1-cell-lines-v1-inline-bold-v1-arabic-font-v1-inline-italic-v1-inline-marks-v1"
     "-merged-cell-lines-v1-whole-rows-v1-label-keep-v1-merged-cells-v1-indent-v1-ruled-headings-v1"
-    "-text-colors-v1"
+    "-text-colors-v1-code-block-edges-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -2537,7 +2537,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
         if _sets_arabic_font(candidate):
             detail += " Arabic text was set in Tajawal with body line spacing; its direction and alignment were preserved."
         if candidate.headings:
-            detail += " Headings that share a line with a horizontal rule were set in the Sarj heading style; the rule was kept."
+            detail += " Headings that share a line with a horizontal rule or the end of a code block were set in the Sarj heading style; the rule and code block were kept."
         if candidate.skipped_paragraphs:
             detail += " Code, non-Latin script and rich table content kept their original fonts."
         return _TableFontScope(

@@ -32,6 +32,7 @@ _MAX_SHORT_TITLE_WORDS = 6
 _MAX_AUTHORED_LABEL_LENGTH = 80
 _MIN_TERMINAL_TEXT_RUN_COUNT = 2
 _RGB_CHANNEL_MAX = 255
+DOCS_CODE_BLOCK_BOUNDARY = "\ue907"
 _BLACK_TEXT = "#000000"
 _NUMERIC_MICROSECOND_UNIT_PATTERN = re.compile(r"(?<![\w.,])([0-9]+(?:\.[0-9]+)?[ \t]*)µs(?!\w)")
 
@@ -1004,6 +1005,8 @@ def _safe_font_ranges(
         end = part.get("endIndex")
         if not isinstance(content, str) or not isinstance(start, int) or not isinstance(end, int):
             continue
+        if DOCS_CODE_BLOCK_BOUNDARY in content:
+            return ()
         if (
             start < paragraph_range.start_index
             or end > paragraph_range.end_index + 1
@@ -1050,12 +1053,12 @@ def _font_run_is_safe(part: dict[Any, Any], run: dict[Any, Any]) -> bool:
         or style.get("baselineOffset", "NONE") != "NONE"
     ):
         return False
-    # Nunito's Latin branding must not replace a script-specific typeface.
     script_text = _NUMERIC_MICROSECOND_UNIT_PATTERN.sub(r"\1us", str(run.get("content", "")))
-    return all(
+    latin_letters_only = all(
         not character.isalpha() or "LATIN" in unicodedata.name(character, "")
         for character in script_text
     )
+    return DOCS_CODE_BLOCK_BOUNDARY not in script_text and latin_letters_only
 
 
 def _text_run_is_locked(part: object, style: object) -> bool:
