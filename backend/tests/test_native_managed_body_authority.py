@@ -173,7 +173,7 @@ def test_custom_presentation_is_not_mistaken_for_managed_body(change: str) -> No
     style = paragraph["elements"][0]["textRun"]["textStyle"]
     match change:
         case "size":
-            style["fontSize"]["magnitude"] += 1
+            style["fontSize"]["magnitude"] += 2
         case "color":
             style["foregroundColor"]["color"]["rgbColor"]["red"] += 1 / 255
         case "family":

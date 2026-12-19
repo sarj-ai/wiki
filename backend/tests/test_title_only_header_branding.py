@@ -1181,3 +1181,77 @@ async def test_quote_indent_must_read_back_as_planned(
 
     assert verification.content_preserved
     assert verification.brand is expected
+
+
+_RED = "#cc1a1a"
+
+
+def _with_colored_runs(document: JsonObject, colors: tuple[str | None, ...]) -> JsonObject:
+    _with_runs(document, (False, False, False))
+    paragraph = obj(obj(array(obj(_tab(document)["body"])["content"])[0])["paragraph"])
+    for part, color in zip(array(paragraph["elements"]), colors, strict=True):
+        if color is not None:
+            channels = (int(color[index : index + 2], 16) / 255 for index in (1, 3, 5))
+            rgb: JsonObject = dict(zip(("red", "green", "blue"), channels, strict=True))
+            obj(obj(obj(part)["textRun"])["textStyle"])["foregroundColor"] = {
+                "color": {"rgbColor": rgb}
+            }
+    return document
+
+
+async def test_text_color_inside_a_sentence_is_written_back_after_the_body_style() -> None:
+    source = _with_colored_runs(_title_only(f"{_TITLE}\n"), (None, _RED, None))
+    inspection = await _inspect(source)
+    parsed = parse_google_document(source, title=_TITLE)
+    requests: list[JsonValue] = [
+        *build_copy_mutations(
+            parsed,
+            parsed,
+            profile=SarjBrandProfile(),
+            headers=inspection.headers,
+            logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+        )
+    ]
+    body_text_styles = [
+        obj(obj(request)["updateTextStyle"])
+        for request in requests
+        if "updateTextStyle" in obj(request) and _segment_id(request) is None
+    ]
+    start = 1 + len(_INLINE_TEXT[0])
+
+    assert parsed.blocks[0].editable
+    assert body_text_styles[-1]["fields"] == "foregroundColor"
+    assert obj(body_text_styles[-1]["range"])["startIndex"] == start
+    assert obj(body_text_styles[-1]["range"])["endIndex"] == start + len(_INLINE_TEXT[1])
+
+
+@pytest.mark.parametrize(
+    ("output_colors", "expected"),
+    [
+        pytest.param((None, _RED, None), BrandVerification.FULL, id="kept"),
+        pytest.param((None, None, None), BrandVerification.MISMATCH, id="lost"),
+        pytest.param((None, _RED, _RED), BrandVerification.MISMATCH, id="widened"),
+        pytest.param((None, "#1a1acc", None), BrandVerification.MISMATCH, id="recolored"),
+        pytest.param((_RED, _RED, None), BrandVerification.MISMATCH, id="unplanned-color"),
+    ],
+)
+async def test_text_color_inside_a_sentence_must_read_back_exactly_as_authored(
+    output_colors: tuple[str | None, ...], expected: BrandVerification
+) -> None:
+    source = _with_colored_runs(_title_only(f"{_TITLE}\n"), (None, _RED, None))
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    output = _with_colored_runs(output, output_colors)
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected

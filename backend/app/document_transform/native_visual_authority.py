@@ -14,6 +14,7 @@ from app.document_transform.native_prose import _FontFamily
 
 _NORMAL_FONT_WEIGHT = 400
 _BODY_RGB_TOLERANCE = 1e-6
+_AUTHORED_TITLE_KEYS = ("fontSize",)
 
 
 class _VisualRecord(BaseModel):
@@ -160,7 +161,7 @@ def _has_authored_presentation(
             continue
         if protected_suffix is not None and style.link is not None:
             continue
-        if not style.model_fields_set.intersection({"font_size", "foreground_color"}):
+        if "font_size" not in style.model_fields_set:
             continue
         if parent is None or _differs(style.model_dump(by_alias=True, exclude_unset=True), parent):
             return True
@@ -246,7 +247,7 @@ def _is_current_body_color(value: object) -> bool:
 
 
 def _differs(style: dict[str, Any], parent: dict[str, Any]) -> bool:
-    for key in ("fontSize", "foregroundColor"):
+    for key in _AUTHORED_TITLE_KEYS:
         if key in style:
             actual, inherited = _presentation(key, style[key]), _presentation(key, parent.get(key))
             if actual is None or inherited is None or actual != inherited:

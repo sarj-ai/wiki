@@ -39,6 +39,7 @@ from app.document_transform.brand import (
     authored_italic_spans,
     authored_label_end,
     authored_strikethrough_spans,
+    authored_text_colors,
     authored_underline_spans,
     checks_run_mark,
     paragraph_alignment,
@@ -126,6 +127,7 @@ from app.document_transform.ir import (
     BlockKind,
     DocumentIR,
     TextBlock,
+    TextHighlight,
     TextSpan,
     authored_paragraph_indent,
     highlight_hex,
@@ -3989,6 +3991,7 @@ def _typography_verification_ir(
                     block,
                     authored_label_end=None,
                     authored_highlights=(),
+                    authored_colors=(),
                     authored_bold=(),
                     authored_italic=(),
                     authored_underline=(),
@@ -4019,6 +4022,7 @@ def _typography_verification_ir(
                     authored_emphasis=planned.authored_emphasis,
                     authored_label_end=authored_label_end(planned),
                     authored_highlights=authored_highlights(planned),
+                    authored_colors=authored_text_colors(planned),
                     authored_bold=authored_bold_spans(planned),
                     authored_italic=authored_italic_spans(planned),
                     authored_underline=authored_underline_spans(planned),
@@ -4036,6 +4040,7 @@ def _typography_verification_ir(
                     observed,
                     authored_label_end=None,
                     authored_highlights=(),
+                    authored_colors=(),
                     authored_bold=(),
                     authored_italic=(),
                     authored_underline=(),
@@ -4915,8 +4920,9 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
     expected_color = paragraph_color(block, SarjBrandProfile())
     labelled = _span_runs(elements, block, authored_bold_spans(block))
     marks = _run_marks(elements, block)
-    highlights = _run_highlights(elements, block)
-    if labelled is None or marks is None or highlights is None:
+    highlights = _run_colors(elements, block, authored_highlights(block))
+    colors = _run_colors(elements, block, authored_text_colors(block))
+    if labelled is None or marks is None or highlights is None or colors is None:
         return False
     runs: list[dict[str, JsonValue]] = []
     for part in elements:
@@ -4932,7 +4938,7 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
         _text_run_has_brand(
             run,
             expected_size,
-            expected_color,
+            colors.get(id(run), expected_color),
             block,
             label=id(run) in labelled,
         )
@@ -4963,8 +4969,9 @@ def _run_flag(run: dict[str, JsonValue], key: str) -> bool:
     return isinstance(style, dict) and style.get(key) is True
 
 
-def _run_highlights(elements: list[JsonValue], block: TextBlock) -> dict[int, str] | None:
-    highlights = authored_highlights(block)
+def _run_colors(
+    elements: list[JsonValue], block: TextBlock, highlights: tuple[TextHighlight, ...]
+) -> dict[int, str] | None:
     spans = _visible_run_spans(elements, block) if highlights else {}
     if spans is None:
         return None

@@ -6,7 +6,13 @@ import json
 import re
 
 from app.document_transform.inline_code import INLINE_CODE_POLICY_VERSION, mask_inline_code
-from app.document_transform.ir import BlockKind, DocumentIR, TextBlock, authored_title_ids
+from app.document_transform.ir import (
+    BlockKind,
+    DocumentIR,
+    TextBlock,
+    authored_title_ids,
+    custom_text_colors,
+)
 from app.document_transform.limits import MIN_MODEL_PROSE_WORDS
 from app.document_transform.quantity_notation import (
     UNIT_ANNOTATION_POLICY_VERSION,
@@ -917,6 +923,7 @@ def _is_model_editable(block: TextBlock) -> bool:
         block.editable
         and block.kind not in {BlockKind.BLANK, BlockKind.CODE, BlockKind.QUOTE, BlockKind.TABLE}
         and len(block.text) <= MAX_MODEL_EDITABLE_BLOCK_CHARS
+        and not custom_text_colors(block)
         and _has_model_rewrite_scope(block)
     )
 
