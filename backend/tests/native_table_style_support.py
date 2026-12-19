@@ -474,3 +474,21 @@ def code_block_closer_document(base: Json) -> Json:
         }
         array(obj(tab["body"])["content"]).append(_indexed(start, end, {"paragraph": paragraph}))
     return document
+
+
+SMALL_PRINT = "CONFIDENTIAL · Proposal SA-2027-014"
+SMALL_PRINT_STYLE: Json = {
+    "fontSize": {"magnitude": 9, "unit": "PT"},
+    "foregroundColor": {"color": {"rgbColor": {"red": 0.4, "green": 0.4, "blue": 0.4}}},
+}
+
+
+def small_print_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Json:
+    document = with_body_paragraph(
+        build((("Item", "Total"), ("Platform fee", "144,000"))), (BodyRun(SMALL_PRINT),), rtl=False
+    )
+    paragraph = obj(obj(body_content(document)[-1])["paragraph"])
+    obj(paragraph["paragraphStyle"])["alignment"] = "END"
+    for part in array(paragraph["elements"]):
+        obj(obj(part)["textRun"])["textStyle"] = deepcopy(SMALL_PRINT_STYLE)
+    return document

@@ -226,7 +226,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-prose-gap-v1-highlight-v1-heading-gap-v1-table-widths-v1-native-tables-v1-bold-header-v1"
     "-header-labels-v1-cell-lines-v1-inline-bold-v1-arabic-font-v1-inline-italic-v1-inline-marks-v1"
     "-merged-cell-lines-v1-whole-rows-v1-label-keep-v1-merged-cells-v1-indent-v1-ruled-headings-v1"
-    "-text-colors-v1-code-block-edges-v1"
+    "-text-colors-v1-code-block-edges-v1-small-print-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -2508,6 +2508,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
                 list_font_anchors(original),
                 script_font_anchors(original),
                 ruled_heading_styles(original, self._brand),
+                authored_size_font_anchors(original),
             )
         except KeyError, IndexError, TypeError, ValueError, AttributeError, SourceTooLargeError:
             return preserved
@@ -2529,11 +2530,13 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             _table_scope_detail(candidate)
             if candidate.tables
             else "List items were set in the Sarj font; wording, emphasis, links and bullets were preserved."
-            if candidate.lists or candidate.paragraphs
+            if candidate.lists
             else ""
         )
         if candidate.tables and candidate.lists:
             detail += " List items were set in the Sarj font."
+        if any(not paragraph.layout for paragraph in candidate.paragraphs):
+            detail += " Small print and other lines with an authored size were set in the Sarj font; their size, colour and alignment were kept."
         if _sets_arabic_font(candidate):
             detail += " Arabic text was set in Tajawal with body line spacing; its direction and alignment were preserved."
         if candidate.headings:
@@ -4000,13 +4003,16 @@ def _in_place_preservation_findings(
         plan.preserved_font_ids,
         plan.paragraph_layout,
     )
+    restyled = _sarj_font_paragraph_ids(plan.original, table_scope.plan)
     return (
         list(preserved_findings)
         + [
             TransformFinding(
                 code="native_visual_authority_preserved",
                 block_id=block_id,
-                detail="Authored title size, color, alignment, font family, and emphasis were preserved unchanged; wording cleanup was skipped for this paragraph. Full Sarj typography was not applied.",
+                detail="Authored title size, color, alignment, and emphasis were preserved and the text was set in the Sarj font; wording cleanup was skipped for this paragraph. Full Sarj typography was not applied."
+                if block_id in restyled
+                else "Authored title size, color, alignment, font family, and emphasis were preserved unchanged; wording cleanup was skipped for this paragraph. Full Sarj typography was not applied.",
                 severity=FindingSeverity.INFORMATIONAL,
             )
             for block_id in visual_ids
@@ -4015,7 +4021,9 @@ def _in_place_preservation_findings(
             TransformFinding(
                 code="native_font_family_preserved",
                 block_id=block_id,
-                detail="This paragraph's font family and authored styling were preserved unchanged because a safe, bounded font change could not be proved.",
+                detail="This paragraph's authored styling was kept apart from the Sarj font change described below."
+                if block_id in restyled
+                else "This paragraph's font family and authored styling were preserved unchanged because a safe, bounded font change could not be proved.",
                 severity=FindingSeverity.INFORMATIONAL,
             )
             for block_id in preserved_font_ids
@@ -4059,8 +4067,33 @@ def script_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]
 
 
 def _sets_arabic_font(plan: TableFontPlan) -> bool:
-    return bool(plan.paragraphs) or any(
+    return any(paragraph.layout for paragraph in plan.paragraphs) or any(
         run.family is not None for target in plan.targets for run in target.runs
+    )
+
+
+def _sarj_font_paragraph_ids(document: DocumentIR, plan: TableFontPlan | None) -> frozenset[str]:
+    starts = frozenset(
+        (target.tab_id, target.start) for target in (plan.paragraphs if plan else ())
+    )
+    return frozenset(
+        block.id
+        for block in document.blocks
+        if block.source_range is not None
+        and block.source_range.segment_id is None
+        and (block.source_range.tab_id, block.source_range.start_index) in starts
+    )
+
+
+def authored_size_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
+    return frozenset(
+        (block.source_range.tab_id, block.source_range.start_index)
+        for block in document.blocks
+        if block.source_range is not None
+        and block.source_range.segment_id is None
+        and block.kind is BlockKind.PARAGRAPH
+        and block.preserved_visual_authority
+        and block.native_bullet_json is None
     )
 
 
