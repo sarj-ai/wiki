@@ -20,7 +20,7 @@ from pydantic import (
 )
 
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
-from app.document_transform.ir import MAX_DOC_TABS, utf16_length
+from app.document_transform.ir import MAX_DOC_TABS, has_arabic_letter, utf16_length
 from app.document_transform.native_font_context import resolve_native_font_values
 from app.document_transform.readability_geometry import readable_table_width
 from app.document_transform.readability_json import array, integer, obj, plain_text
@@ -34,7 +34,11 @@ from app.document_transform.ruled_headings import (
     ruled_heading_requests,
 )
 from app.document_transform.table_contrast import table_text_has_readable_contrast
-from app.document_transform.table_layout import fitted_table_column_widths
+from app.document_transform.table_layout import (
+    fitted_table_column_widths,
+    missing_table_value,
+    numeric_columns,
+)
 from app.identifiers import DocsTabId
 
 
@@ -65,6 +69,8 @@ _DIMENSION_TOLERANCE = 0.05
 _TWIPS_PER_POINT = 20
 _MIN_WIDTH_CHANGE_TWIPS = 200
 _PLAN_ERRORS = (KeyError, IndexError, TypeError, ValueError)
+_NUMBER_ALIGNMENT = "END"
+_MIN_NUMBER_CELLS = 2
 _PROOF_ERRORS = (*_PLAN_ERRORS, AttributeError)
 _STYLE_KEYS = frozenset(
     {
@@ -161,6 +167,7 @@ class TableFontTarget(BaseModel):
     runs: tuple[TableRunRange, ...] = Field(max_length=_MAX_RUNS)
     residual_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     line_spacing: bool = Field(default=False, strict=True)
+    align_end: bool = Field(default=False, strict=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -338,6 +345,7 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
     for target in plan.targets:
         requests.extend(_run_request(target, run) for run in target.runs)
     requests.extend(_line_spacing_request(span) for span in _line_spacing_spans(plan.targets))
+    requests.extend(_align_end_request(target) for target in plan.targets if target.align_end)
     for item in plan.lists:
         requests.extend(_list_run_request(item, run) for run in item.runs)
     for paragraph in plan.paragraphs:
@@ -472,6 +480,16 @@ def _line_spacing_request(span: _LineSpacingSpan) -> _Json:
             },
             "paragraphStyle": {"lineSpacing": TABLE_LINE_SPACING_PERCENT},
             "fields": "lineSpacing",
+        }
+    }
+
+
+def _align_end_request(target: TableFontTarget) -> _Json:
+    return {
+        "updateParagraphStyle": {
+            "range": {"tabId": target.tab_id, "startIndex": target.start, "endIndex": target.end},
+            "paragraphStyle": {"alignment": _NUMBER_ALIGNMENT},
+            "fields": "alignment",
         }
     }
 
@@ -830,6 +848,7 @@ def _paragraph_targets(
 ) -> list[TableFontTarget] | None:
     targets: list[TableFontTarget] = []
     background = _cell_style(header=True)["backgroundColor"]
+    number_columns = _number_columns(element, table)
     for row, cell, paragraph, item in _paragraphs(element):
         header = row < table.header_rows
         segments = _styleable_segments(item)
@@ -856,9 +875,34 @@ def _paragraph_targets(
                     weight=weight if font else None,
                     header=header,
                     line_spacing=_single_line_spaced(document, table.tab_id, paragraph_style),
+                    align_end=cell in number_columns and _start_aligned(item, paragraph_style),
                 )
             )
     return targets
+
+
+def _number_columns(element: _Json, table: TableStyleTarget) -> frozenset[int]:
+    try:
+        texts = _cell_texts(element, table)
+        merges = _table_merges(element, table)
+    except _PLAN_ERRORS:
+        return frozenset()
+    if table.header_rows == 0 or any(merge.columns > 1 for merge in merges):
+        return frozenset()
+    body = texts[table.header_rows :]
+    return frozenset(
+        column
+        for column in numeric_columns(texts, header_rows=table.header_rows)
+        if sum(not missing_table_value(row[column]) for row in body) >= _MIN_NUMBER_CELLS
+    )
+
+
+def _start_aligned(item: _Json, paragraph_style: _Json) -> bool:
+    return (
+        paragraph_style.get("alignment", "START") == "START"
+        and paragraph_style.get("direction", "LEFT_TO_RIGHT") == "LEFT_TO_RIGHT"
+        and not has_arabic_letter(plain_text(item))
+    )
 
 
 def _single_line_spaced(document: _Json, tab_id: DocsTabId, paragraph_style: _Json) -> bool:
@@ -895,6 +939,7 @@ def _target(
     weight: int | None,
     header: bool,
     line_spacing: bool,
+    align_end: bool = False,
 ) -> TableFontTarget:
     target = TableFontTarget(
         tab_id=table.tab_id,
@@ -910,6 +955,7 @@ def _target(
         runs=runs,
         residual_sha256="0" * 64,
         line_spacing=line_spacing,
+        align_end=align_end,
     )
     return target.model_copy(
         update={"residual_sha256": _residual_sha256(located.element, target, applied=False)}
@@ -1195,6 +1241,8 @@ def _residual_sha256(element: _Json, target: TableFontTarget, *, applied: bool) 
     paragraph.pop("elements")
     if target.line_spacing:
         _project_line_spacing(paragraph, check=applied)
+    if target.align_end:
+        _project_alignment(paragraph, check=applied)
     canonical: list[JsonValue] = []
     previous: _Json | None = None
     for segment in segments:
@@ -1218,6 +1266,12 @@ def _project_line_spacing(paragraph: _Json, *, check: bool) -> None:
     spacing = obj(paragraph.get("paragraphStyle", {})).pop("lineSpacing", None)
     expected = TABLE_LINE_SPACING_PERCENT if check else _SINGLE_LINE_SPACING_PERCENT
     if (check or spacing is not None) and not _matches(spacing, expected):
+        raise ValueError
+
+
+def _project_alignment(paragraph: _Json, *, check: bool) -> None:
+    alignment = obj(paragraph.get("paragraphStyle", {})).pop("alignment", None)
+    if (alignment != _NUMBER_ALIGNMENT) if check else (alignment not in {None, "START"}):
         raise ValueError
 
 
