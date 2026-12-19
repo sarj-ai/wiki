@@ -11,7 +11,7 @@ from app.document_transform import google_gateway as gateway
 from app.document_transform.brand import SarjBrandProfile, build_copy_mutations
 from app.document_transform.errors import UnsupportedSourceError
 from app.document_transform.ir import parse_google_document, utf16_length
-from app.document_transform.native_font_defense import defend_native_font_requests
+from app.document_transform.native_fonts.defense import defend_native_font_requests
 from app.document_transform.readability_json import array, obj
 
 

@@ -22,13 +22,13 @@ from app.document_transform.copy_prose_typography import (
 )
 from app.document_transform.errors import UnsupportedSourceError
 from app.document_transform.ir import DocumentIR, parse_google_document
-from app.document_transform.native_font_defense import (
+from app.document_transform.native_fonts.defense import (
     apply_native_font_preservation,
     defend_native_font_requests,
     preserved_native_font_blocks,
 )
-from app.document_transform.native_font_noop import filter_redundant_native_fonts
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.noop import filter_redundant_native_fonts
+from app.document_transform.native_fonts.proof import (
     NativeFontProof,
     NativeFontVerificationPolicy,
     NativeVisualAuthoritySelection,

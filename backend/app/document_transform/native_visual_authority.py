@@ -8,7 +8,7 @@ from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.code_syntax import is_code_font_family
 from app.document_transform.errors import InPlaceNeedsReviewError
 from app.document_transform.ir import MAX_DOC_TABS, BlockKind, DocumentIR
-from app.document_transform.native_font_context import native_normal_text_style
+from app.document_transform.native_fonts.context import native_normal_text_style
 from app.document_transform.native_prose import _FontFamily
 
 

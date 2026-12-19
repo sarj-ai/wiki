@@ -91,13 +91,13 @@ from app.document_transform.native_chip_flow import (
     plan_native_chips,
 )
 from app.document_transform.native_code import plan_native_code_styles
-from app.document_transform.native_font_defense import (
+from app.document_transform.native_fonts.defense import (
     apply_native_font_preservation,
     defend_native_font_requests,
     preserved_native_font_blocks,
 )
-from app.document_transform.native_font_noop import filter_redundant_native_fonts
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.noop import filter_redundant_native_fonts
+from app.document_transform.native_fonts.proof import (
     NativeFontBlockId,
     NativeFontProof,
     NativeFontVerificationPolicy,

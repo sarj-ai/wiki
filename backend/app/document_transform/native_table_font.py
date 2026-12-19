@@ -28,7 +28,7 @@ from app.document_transform.ir import (
     has_arabic_letter,
     utf16_length,
 )
-from app.document_transform.native_font_context import resolve_native_font_values
+from app.document_transform.native_fonts.context import resolve_native_font_values
 from app.document_transform.readability_geometry import readable_table_width
 from app.document_transform.readability_json import array, integer, obj, plain_text
 from app.document_transform.ruled_headings import (

@@ -3,7 +3,7 @@ from typing import Any
 
 from app.document_transform.errors import InPlaceNeedsReviewError, UnsupportedSourceError
 from app.document_transform.ir import DocumentIR, parse_google_document
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.proof import (
     NativeFontVerificationPolicy,
     NativeVisualAuthoritySelection,
     capture_native_font_proof,

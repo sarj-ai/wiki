@@ -25,7 +25,7 @@ from app.document_transform.ir import (
     parse_google_document,
     utf16_length,
 )
-from app.document_transform.native_font_semantics import (
+from app.document_transform.native_fonts.semantics import (
     NativeFontSemantics,
     capture_font_semantics,
     semantic_font_digest,

@@ -6,7 +6,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool
 
 from app.document_transform.ir import MAX_DOC_UTF16_UNITS, _font_run_is_safe, utf16_length
-from app.document_transform.native_font_context import (
+from app.document_transform.native_fonts.context import (
     resolve_native_font_family,
     resolve_native_font_values,
 )

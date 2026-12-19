@@ -26,7 +26,7 @@ from app.document_transform.native_code_styles import (
     styled_paragraph,
     verify_native_code_styles as _verify,
 )
-from app.document_transform.native_font_proof import NativeFontBlockId
+from app.document_transform.native_fonts.proof import NativeFontBlockId
 from app.identifiers import DocsTabId
 
 

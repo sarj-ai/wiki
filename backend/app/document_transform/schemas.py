@@ -33,7 +33,7 @@ from app.document_transform.ir import MAX_DOC_TABS, MAX_DOCUMENT_BLOCKS
 from app.document_transform.limits import MAX_MARKDOWN_BYTES
 from app.document_transform.native_chip_flow import NativeChipCheckpoint
 from app.document_transform.native_date_flow import NativeDateCheckpoint
-from app.document_transform.native_font_proof import NativeFontBlockId, NativeFontProof
+from app.document_transform.native_fonts.proof import NativeFontBlockId, NativeFontProof
 from app.document_transform.native_footer_flow import NativeFooterCheckpoint
 from app.document_transform.native_pagination import MAX_PAGINATION_RULES, NativePaginationRule
 from app.document_transform.native_paragraph_layout import NativeParagraphLayout

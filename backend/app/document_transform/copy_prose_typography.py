@@ -5,7 +5,7 @@ from pydantic import JsonValue
 from app.document_transform.brand import copy_style_locations, font_only_paragraph_alignment
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.ir import DocumentIR, SourceRange, TextBlock, parse_google_document
-from app.document_transform.native_font_context import (
+from app.document_transform.native_fonts.context import (
     resolve_native_font_family,
     resolve_native_font_values,
 )

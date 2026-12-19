@@ -7462,17 +7462,17 @@
       "count": 5
     },
     {
-      "fingerprint": "01fa7c0f68d7bd61ebfd436a9366a109b48230921dcfd4bd91c7024c3743de39",
+      "fingerprint": "e13ff92dc34c5647d4e8f9d445c37337a02a7712b2a9e2ad12d6bdaecba07372",
       "source": "sarj-python-lint",
       "ruleId": "excessive-commentary",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 7
     },
     {
-      "fingerprint": "2e2c143a4f7544876dde2e8b6c4514362c503ead10037809051ee0f5c0f44562",
+      "fingerprint": "816dd873757382d1f0cb3ace6f3515bfb96074ddb197e82a38365e512597b645",
       "source": "sarj-python-lint",
       "ruleId": "excessive-commentary",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 1
     },
     {
@@ -8848,10 +8848,10 @@
       "count": 1
     },
     {
-      "fingerprint": "94b5297e18e1f1cb82be0c6d56a5c523b2cc30934ae1cc4c937ee2cd486992c0",
+      "fingerprint": "007b976c2c15bcf6ed14ecea0b4b5eb211e6858d08b671ef3dd767a3f1e28f5c",
       "source": "sarj-python-lint",
       "ruleId": "inline-single-use-local",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
@@ -9464,31 +9464,31 @@
       "count": 1
     },
     {
-      "fingerprint": "aba06be435923ccefcdd8d5630fef124588e6e9d8216c1739723ec6388d2077f",
+      "fingerprint": "659ecb3caa35a1ff13cf26b2bd39b7bf8b3536595b4fab03a86657b00d9fe04e",
       "source": "sarj-python-lint",
       "ruleId": "merge-converging-adjacent-guards",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 1
     },
     {
-      "fingerprint": "57ce330430dfa77ef95d2e527e73df7cac13019a2e91766fb820f59796536fb0",
+      "fingerprint": "20ec62d401c3c823a907b96eca3452e90a82de5c2c2fe58521f86a73df58cebe",
       "source": "sarj-python-lint",
       "ruleId": "merge-converging-adjacent-guards",
-      "path": "backend/app/document_transform/native_font_noop.py",
+      "path": "backend/app/document_transform/native_fonts/noop.py",
       "count": 4
     },
     {
-      "fingerprint": "718f00d513f01b06e9c5f07d231a5b680cd1b838884f9f818a2b876a242d6879",
+      "fingerprint": "be872bc0f851728db36c13a4ada9c59cb4652308bd99f82b9d6790ca69626941",
       "source": "sarj-python-lint",
       "ruleId": "merge-converging-adjacent-guards",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 5
     },
     {
-      "fingerprint": "9847a747e18757f8cc995ab962532028e91fc9e3c6e7774ec3b1c8948eff78aa",
+      "fingerprint": "3e3fba938763fd8342d4955a5930df015a74ed346ffa1934c0ecc3015600bdd1",
       "source": "sarj-python-lint",
       "ruleId": "merge-converging-adjacent-guards",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 1
     },
     {
@@ -9870,66 +9870,66 @@
       "count": 5
     },
     {
-      "fingerprint": "24df53b75f9a1e40cf18b8e372a69d7051911cf2814e4f6343abf3cdbb3a915e",
+      "fingerprint": "6e3a1d61f7c9ca0f8e00557607db8753f208052bce162b32a49cce4e9cc862bd",
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 1
     },
     {
-      "fingerprint": "eadaa8b9332a09c869bd82e84dae99c6fc9d856a70fdeb9400f798871ceea6b1",
+      "fingerprint": "7523d1247a75ae1eadabcdc4e42a5118699889d5a68fe1b762c75d58b8fd3824",
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 12
     },
     {
-      "fingerprint": "0a9c5d61b09b961164ec331515b96f0a750618467ef1ede7b182794562070338",
+      "fingerprint": "b57274f13fa65152c7aa4436a6200747247a2b64d43e974a19eff6507409fd45",
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
-      "path": "backend/app/document_transform/native_font_defense.py",
+      "path": "backend/app/document_transform/native_fonts/defense.py",
       "count": 12
     },
     {
-      "fingerprint": "81b39d4c2d70f453fec78a626fb2a92bb3fb743b78b9a4dfbb3c85b217b3ecdd",
+      "fingerprint": "80181ad4828ee2fce4064f0aa7ffe8439e4b8f1e36e663a29b5a0c250bc883e7",
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
-      "path": "backend/app/document_transform/native_font_defense.py",
+      "path": "backend/app/document_transform/native_fonts/defense.py",
       "count": 1
     },
     {
-      "fingerprint": "3db61c783be3c7d45b7378734ea7c99e0bcb083ad095724b732d3cf165d83ffc",
+      "fingerprint": "9a27055f2f7b429cf3f77482a6109e08f93cd0b1d390cf3522f152006819d502",
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
-      "path": "backend/app/document_transform/native_font_noop.py",
+      "path": "backend/app/document_transform/native_fonts/noop.py",
       "count": 2
     },
     {
-      "fingerprint": "e64d810a9bd9614645ee7ec4978c9e393fad894e3323f0bdc4e32da42bef61f4",
+      "fingerprint": "d064d5a3ee4b32788a8dd4a05e5b0c1bb36e74c1c9c6df269f8027e1000c94e7",
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
-      "path": "backend/app/document_transform/native_font_noop.py",
+      "path": "backend/app/document_transform/native_fonts/noop.py",
       "count": 12
     },
     {
-      "fingerprint": "5e6fc6a047d2652b9787def219c8a7c8fe6260850c28fdf12a82ad11de4ec817",
+      "fingerprint": "ee18a24034ca1d1920b1c0e7719f74937b7bc7dbc5d43531a74082ca5691696c",
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 23
     },
     {
-      "fingerprint": "f762345d4a8bf3e4c3f8e80fb126c12da8d7a8b745b987d5d155ddd7a6dea8fa",
+      "fingerprint": "aa0a6f49e10277ce479762ea0301e12022a713290065fcb5c117e4de5c66d25a",
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 3
     },
     {
-      "fingerprint": "f4b77000339a95cd438c7aeaf8981479f19a433d716174590e5cfe0dd63d33e8",
+      "fingerprint": "b6422d962663e9525220d6971cd0938d4d930b0db8bf9967d4e0ff62b15466d3",
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 13
     },
     {
@@ -10969,24 +10969,24 @@
       "count": 1
     },
     {
-      "fingerprint": "495c941a61126ee4a75f55f16bd5c4d1d86f8fc77a07837d1f7c017d12a90d4f",
+      "fingerprint": "a395d25eb9ecf54354217fc0fa0482e3504f65bc9e31bbba5d8da09af49694bd",
       "source": "sarj-python-lint",
       "ruleId": "no-check-then-subscript",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 1
     },
     {
-      "fingerprint": "ac9b7bb158d5f139660a57f023e16e864e7c696406ec1d8a291764f3d17296e7",
+      "fingerprint": "104a051f6b341f82aecaf9ff74a02c951b10bc7aeaebd6241c893d5f0d35a0a5",
       "source": "sarj-python-lint",
       "ruleId": "no-check-then-subscript",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 1
     },
     {
-      "fingerprint": "fb7e3dca46e6e9bd20980a218442bd69619d753072772b76f2e3e6608352540d",
+      "fingerprint": "4ba85ef8393a37d9140b6edc9ef272a445851834f6b15403f3adc1ded1a99ae8",
       "source": "sarj-python-lint",
       "ruleId": "no-check-then-subscript",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 1
     },
     {
@@ -11599,24 +11599,24 @@
       "count": 1
     },
     {
-      "fingerprint": "285bda715f37432106c94e73f8be25bc747537ae2e01296101b7e74bebf0cd61",
+      "fingerprint": "296c9385e8e3d62bce7a99bc0b7b6a29048d75bb2c02a490e6fe439268c35839",
       "source": "sarj-python-lint",
       "ruleId": "no-erased-nominal-argument",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
-      "fingerprint": "853070cfc48634c1d33da9a85d763524392bd34274ca3c4e499005dcef81c07a",
+      "fingerprint": "6ffaa50e81a6a2d20ea64cdeef17d4b81962edd3578e66f19d338aeef6ff374e",
       "source": "sarj-python-lint",
       "ruleId": "no-erased-nominal-argument",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 2
     },
     {
-      "fingerprint": "ad329488295e10243063c50e485edaff14e96ed108d4210c36006aad64bf4ef0",
+      "fingerprint": "437c8e1caf9ac19c4e76bde0282760a1c7e4e630b5b1495120887060aceb6227",
       "source": "sarj-python-lint",
       "ruleId": "no-erased-nominal-argument",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 2
     },
     {
@@ -11655,10 +11655,10 @@
       "count": 1
     },
     {
-      "fingerprint": "1621a53079b48954f14e8d5999287b55ff2db481d34d8d3f839ac80e08087451",
+      "fingerprint": "e1c40a595d4df1a0a460a6bd0467524adb9a54e6747c98bcad8bddf27b6c1b05",
       "source": "sarj-python-lint",
       "ruleId": "no-erased-numeric-bound",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 1
     },
     {
@@ -11732,17 +11732,17 @@
       "count": 1
     },
     {
-      "fingerprint": "a0cc610233dfa09f23fce442ad2955f58e4bfc72448a7fe109d9fa0c19e8ef91",
+      "fingerprint": "de19b0ff1c4a223e6ba793e0d9e0b6b02fb49caad82bbed101a1f48291154871",
       "source": "sarj-python-lint",
       "ruleId": "no-excessive-cognitive-complexity",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 1
     },
     {
-      "fingerprint": "559d3776ebfd3ae0ecec5cf8370d9ec76553fc9c53ec8c571109e952cd246060",
+      "fingerprint": "2246d1e74188704655954463b0609a4da5d990c313b8e68de03d4d296824d2ca",
       "source": "sarj-python-lint",
       "ruleId": "no-excessive-cognitive-complexity",
-      "path": "backend/app/document_transform/native_font_noop.py",
+      "path": "backend/app/document_transform/native_fonts/noop.py",
       "count": 1
     },
     {
@@ -12894,10 +12894,10 @@
       "count": 1
     },
     {
-      "fingerprint": "07f589181bcbdb0fdbba446d63196817c7cba0bae011054147dbe783e8345253",
+      "fingerprint": "e1b04f2c410e66c9e4794b8cf3d82ab122c16f61cd5f2b5a9a638b1d8ffaae85",
       "source": "sarj-python-lint",
       "ruleId": "no-literal-flag-argument",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
@@ -14091,10 +14091,10 @@
       "count": 1
     },
     {
-      "fingerprint": "75f01f8db03a3365b0acf512dafb7b0ea9cde745bd4ce2e7b004636b6c74ea37",
+      "fingerprint": "9895b3c17c33ac3d6352808c2178f976b7139b98a3be404e66c11c177282274b",
       "source": "sarj-python-lint",
       "ruleId": "no-nominal-wrap-of-raw-field",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
@@ -14693,24 +14693,24 @@
       "count": 3
     },
     {
-      "fingerprint": "023bf931e28615046f6972533985c60e572f1b86c0c645ec0384f56e764758da",
+      "fingerprint": "4abcbd5c47aabb6d905da95b3043f59c94005802e9e49c6e83d2a5c4ae87cef5",
       "source": "sarj-python-lint",
       "ruleId": "no-positional-tuple-record",
-      "path": "backend/app/document_transform/native_font_defense.py",
+      "path": "backend/app/document_transform/native_fonts/defense.py",
       "count": 1
     },
     {
-      "fingerprint": "1af181f16d0c7e5734bed7a853d1690d80b4f1147c7ae10051d5a903ca066ea9",
+      "fingerprint": "85bebcc9d65e2fd0e6a8dffd94cef37c668bfced1da181b6b35c67125287a042",
       "source": "sarj-python-lint",
       "ruleId": "no-positional-tuple-record",
-      "path": "backend/app/document_transform/native_font_defense.py",
+      "path": "backend/app/document_transform/native_fonts/defense.py",
       "count": 1
     },
     {
-      "fingerprint": "1b4960877a6f72a323dfb0c2bf24aef7f9652b76f4593984b53fb8dd59863b1d",
+      "fingerprint": "7350d941ca524b0db7077529a15f11190dcdfc9a06859087cc982fb06f6f7c65",
       "source": "sarj-python-lint",
       "ruleId": "no-positional-tuple-record",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
@@ -15316,10 +15316,10 @@
       "count": 1
     },
     {
-      "fingerprint": "3303913bbf3695abb3fe866ec7bae94509e450d9303824ac1d80661688e1e971",
+      "fingerprint": "3c7911afbe545489db3a7889b1cf64f8c27d77e649c5c80c20fcb9d2e1f288f9",
       "source": "sarj-python-lint",
       "ruleId": "no-pydantic-validator-decorator",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 2
     },
     {
@@ -16177,17 +16177,17 @@
       "count": 1
     },
     {
-      "fingerprint": "88144b45ad3dea35eafb4cbea6b70276cce20f4680500c2966bd3919dd2d2d50",
+      "fingerprint": "a3e44503488f790b05c526d0431b9f8390f7b8b2010f43da1876a4fb03c0f9f4",
       "source": "sarj-python-lint",
       "ruleId": "numeric-literal-separators",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
-      "fingerprint": "e721b3c8c6f6e4019ad7cfc3658d76354e90c72d0a6c386e540c5848d0672aac",
+      "fingerprint": "97fd3541d1f8868a79d5cbcc3a2e243a19ac335a13e4947946acbfb65ada1a5d",
       "source": "sarj-python-lint",
       "ruleId": "numeric-literal-separators",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 1
     },
     {
@@ -16618,24 +16618,24 @@
       "count": 1
     },
     {
-      "fingerprint": "dfb38002808223b04b35d18e073508798d233c524a5fb0f41a91008281200d3a",
+      "fingerprint": "51e0f405685140cefeabc133580fd68e6e01cb23df8448edf3f9dc5e134b06ab",
       "source": "sarj-python-lint",
       "ruleId": "prefer-dataclass-slots",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 1
     },
     {
-      "fingerprint": "363c4ce0af847dc1a82f9f1eb3f988df6a7663d5066e7c6224d27cab00d027ea",
+      "fingerprint": "97b625ee11a4274b3dd24f9700607a822da2981d1380fdc8dc144921b0f61400",
       "source": "sarj-python-lint",
       "ruleId": "prefer-dataclass-slots",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
-      "fingerprint": "5a985a08d8fbe9ce52d5426c3ad891f8c9c838889e276b02ceb65e4cc8889f60",
+      "fingerprint": "3d20e7f9c020ca8e140f8df6b75850129e955d2e7aaf1293b984e3530ab16efd",
       "source": "sarj-python-lint",
       "ruleId": "prefer-dataclass-slots",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
@@ -16793,17 +16793,17 @@
       "count": 1
     },
     {
-      "fingerprint": "dcf301b3ce772605a6c24ab1c91d3bf9e45f2fda892c346d6df07f79d3ccc686",
+      "fingerprint": "ac7e1a0b49cc3b2be29ad9ae40fb8619b9ba06481f3b2554dff01e12f1b2229c",
       "source": "sarj-python-lint",
       "ruleId": "prefer-digest-field-type",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 6
     },
     {
-      "fingerprint": "b3e2f54e47b6898a40afb8d73b6577ba0d4a6f902e78b76c344ab211c1375e37",
+      "fingerprint": "d134c907520aa39d1fc2851472d8647703b07306d80226fe2f0335ede1654f0d",
       "source": "sarj-python-lint",
       "ruleId": "prefer-digest-field-type",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 1
     },
     {
@@ -18074,31 +18074,31 @@
       "count": 1
     },
     {
-      "fingerprint": "a30c3fbb1c04c4c0e85f471dbe8ad001acc13505bf7d36a7f413b64c364029df",
+      "fingerprint": "0725bcd3a6bcce5aa9832b51128bafcdad7492d62fbd449fd6cb51b6bba7d41f",
       "source": "sarj-python-lint",
       "ruleId": "prefer-nominal-id-types",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 4
     },
     {
-      "fingerprint": "2f30fda7edbab13f5f15f7699df1462d2de0c44c43cfbbd44e37c77a3b7f8912",
+      "fingerprint": "639d1ba7258bd5b8094fe79db681427b6426ba3be5ca77fd14024fad65bf20e6",
       "source": "sarj-python-lint",
       "ruleId": "prefer-nominal-id-types",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
-      "fingerprint": "da21af1c90800f9e2c3dad3f12076082001703df9c0c5c8710dd35cf2d18dc97",
+      "fingerprint": "01cd8fd779d0123783ed2e5fcd902364e1a2010db5331658cfde7e6f0da9ce29",
       "source": "sarj-python-lint",
       "ruleId": "prefer-nominal-id-types",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 2
     },
     {
-      "fingerprint": "b3b827157cc6663e02c3ea5455bd1302aa91f00b7722c78fdd9efe0372cfea22",
+      "fingerprint": "7e8f256b37970d4acc5bce4c022c7dff6f4242eca36bb4d72efa700fb7f3002a",
       "source": "sarj-python-lint",
       "ruleId": "prefer-nominal-id-types",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 4
     },
     {
@@ -19124,31 +19124,31 @@
       "count": 1
     },
     {
-      "fingerprint": "720bc0c9117ad84107780b297483488699fa834146cf41f699a63e23019424a5",
+      "fingerprint": "bd79b55c8881ad12a2f94cb9b274adacda464b2d7bbb878c5d82ee6d5a4ba933",
       "source": "sarj-python-lint",
       "ruleId": "prefer-result-over-caught-builtin-error",
-      "path": "backend/app/document_transform/native_font_defense.py",
+      "path": "backend/app/document_transform/native_fonts/defense.py",
       "count": 1
     },
     {
-      "fingerprint": "598c3e6522d64c2165d53c1316f405f58b699381fab60010959b3b76ed1d8e33",
+      "fingerprint": "98dc4a9389b9ef5ef838a6878dbdf6e7f37505ab94bdbb753c8a5f97e153b677",
       "source": "sarj-python-lint",
       "ruleId": "prefer-result-over-caught-builtin-error",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
-      "fingerprint": "d482483d460145cfdd4c6d177166e65fb3d7dc196bbb35c1b7585fb681b5e374",
+      "fingerprint": "e9f3f35767f97d352c084945d4dd1921e4b291633f2eaa04e7d72900f47d4e2b",
       "source": "sarj-python-lint",
       "ruleId": "prefer-result-over-caught-builtin-error",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
-      "fingerprint": "fe92295854de19f790e1a6fed4336734b05423316c896c7343fbd3a29a822884",
+      "fingerprint": "d39df81c322aa1c90ef16f9f13c4660e3af3dc60883b05a11b2ae363e186b64c",
       "source": "sarj-python-lint",
       "ruleId": "prefer-result-over-caught-builtin-error",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
@@ -19999,31 +19999,31 @@
       "count": 2
     },
     {
-      "fingerprint": "3f6d46331db29eab567b89c4fa901433b0ca431ab36e7af3963bd697fb92653c",
+      "fingerprint": "29eb1d7b1577dc51a68d3ac640e2299a9c7ec7cce948d3e81a9f0e55a83c53f5",
       "source": "sarj-python-lint",
       "ruleId": "prefer-typed-settings-field",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
-      "fingerprint": "6e05faae6e8b854ba0d74e80c8dc8a37bd1c52f4c778dd55a986f8f96d650aba",
+      "fingerprint": "6ca5a421f1c8be2af21b0728047d1e9ed16189ccb3d98b5e984a7dfb72397872",
       "source": "sarj-python-lint",
       "ruleId": "prefer-typed-settings-field",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 1
     },
     {
-      "fingerprint": "27c2f2a3be5c7a7e8e47f33b82e20797c03b293c6ab5ab95812004113c5acd24",
+      "fingerprint": "986f6cd0dd311fb82499b94ed4bf46ffe5946f88dfe6b9be63a2f7f286349020",
       "source": "sarj-python-lint",
       "ruleId": "prefer-typed-settings-field",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 3
     },
     {
-      "fingerprint": "4b408a58caec40af5439b11a6a2beedc293f29b9dc36958a195680a49f3265bb",
+      "fingerprint": "d836966b17ea6842834249b0104dc71f2718636ce0266df762b389378bc03699",
       "source": "sarj-python-lint",
       "ruleId": "prefer-typed-settings-field",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 2
     },
     {
@@ -20335,10 +20335,10 @@
       "count": 1
     },
     {
-      "fingerprint": "237f69f25fe41983d341b6680c61f77fd859edec4ec17ecb9f29c8063df7de07",
+      "fingerprint": "d51f0d2b6e58dcd73a99b91f26ad4152053708835cbb3b5096abc58beeae2ffc",
       "source": "sarj-python-lint",
       "ruleId": "prefer-unique-collection-type",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 2
     },
     {
@@ -20629,10 +20629,10 @@
       "count": 1
     },
     {
-      "fingerprint": "da378f49472f8caf6a2fe8af6e9ac0b435a5b688906eb4f55278629a0dfe7e0c",
+      "fingerprint": "fbe424b2b766015362bd67cf69340037358c159c14f0a615beb35c682f0d937f",
       "source": "sarj-python-lint",
       "ruleId": "prefer-walrus-awaited-none-guard",
-      "path": "backend/app/document_transform/native_font_defense.py",
+      "path": "backend/app/document_transform/native_fonts/defense.py",
       "count": 1
     },
     {
@@ -29281,38 +29281,38 @@
       "count": 6
     },
     {
-      "fingerprint": "9cef6aac55804bdbf9024ef133f6b4f216185484b2e24c5d946d11d0a2252af9",
+      "fingerprint": "6a68fbda08f2905aa813b2bb9313f3c26f745f6fdd57fc049fc523f68763859f",
       "source": "sarj-python-lint",
       "ruleId": "require-pydantic-for-mapping-shape",
-      "path": "backend/app/document_transform/native_font_context.py",
+      "path": "backend/app/document_transform/native_fonts/context.py",
       "count": 3
     },
     {
-      "fingerprint": "8a364bdd373d91d6ffa45ccc15ed2df28f73abfabca57388e0415e4547327cbe",
+      "fingerprint": "0b51539d20cee991d5c4918ea9f5b4c513095a4b17adc1531ca538c94e9ab45b",
       "source": "sarj-python-lint",
       "ruleId": "require-pydantic-for-mapping-shape",
-      "path": "backend/app/document_transform/native_font_defense.py",
+      "path": "backend/app/document_transform/native_fonts/defense.py",
       "count": 21
     },
     {
-      "fingerprint": "15e519033d2a663473aeb23f61269b4c2ede119bb6d171d2f356f18ad8e835eb",
+      "fingerprint": "88278a57793b2160a911bd33013ab65e297be5f453d146315a4ed3ef97ad50d1",
       "source": "sarj-python-lint",
       "ruleId": "require-pydantic-for-mapping-shape",
-      "path": "backend/app/document_transform/native_font_noop.py",
+      "path": "backend/app/document_transform/native_fonts/noop.py",
       "count": 16
     },
     {
-      "fingerprint": "4baf3b85fc9bcc47ef0af61ebeba286490932f174ff4e6442ac49e51f0e081d7",
+      "fingerprint": "55c2069679b3d0cb4d4109f00af4b62fe3ae2f589125321f7eb1dcf289d28fe7",
       "source": "sarj-python-lint",
       "ruleId": "require-pydantic-for-mapping-shape",
-      "path": "backend/app/document_transform/native_font_proof.py",
+      "path": "backend/app/document_transform/native_fonts/proof.py",
       "count": 12
     },
     {
-      "fingerprint": "2ce7e8df0157b4cb437ceba89d8439e35209b4e85c5afe1e58b9a98c2276c6c2",
+      "fingerprint": "82483f72c6b711f6811e4b93efc15406b4f8628b4fcb4663f1744dec36d12fcb",
       "source": "sarj-python-lint",
       "ruleId": "require-pydantic-for-mapping-shape",
-      "path": "backend/app/document_transform/native_font_semantics.py",
+      "path": "backend/app/document_transform/native_fonts/semantics.py",
       "count": 19
     },
     {

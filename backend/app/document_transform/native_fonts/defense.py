@@ -10,8 +10,8 @@ from app.document_transform.ir import (
     _font_run_is_safe,
     utf16_length,
 )
-from app.document_transform.native_font_context import resolve_native_font_values
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.context import resolve_native_font_values
+from app.document_transform.native_fonts.proof import (
     MAX_NATIVE_FONT_INTERVALS,
     _position_deltas,
     native_font_target_interval_count,

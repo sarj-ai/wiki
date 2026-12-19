@@ -6,8 +6,8 @@ from pydantic import ValidationError
 import pytest
 
 from app.document_transform.ir import parse_google_document, utf16_length
-from app.document_transform.native_font_context import resolve_native_font_values
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.context import resolve_native_font_values
+from app.document_transform.native_fonts.proof import (
     NativeFontProof,
     NativeFontVerificationPolicy,
     capture_native_font_proof,

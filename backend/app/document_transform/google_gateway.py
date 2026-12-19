@@ -160,11 +160,11 @@ from app.document_transform.native_date_flow import (
     verify_versioned_dates_unchanged as verify_dates_unchanged,
     versioned_date_invariant_sha256,
 )
-from app.document_transform.native_font_defense import (
+from app.document_transform.native_fonts.defense import (
     apply_native_font_preservation,
     preserved_native_font_blocks,
 )
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.proof import (
     capture_native_font_proof,
     verify_native_font_proof,
     verify_native_unstyled_text,

@@ -27,7 +27,7 @@ from app.document_transform.gateway import (
 )
 from app.document_transform.google_gateway import GoogleDocumentGateway
 from app.document_transform.ir import DocumentIR, parse_google_document, utf16_length
-from app.document_transform.native_font_defense import apply_native_font_preservation
+from app.document_transform.native_fonts.defense import apply_native_font_preservation
 from app.document_transform.native_visual_authority import (
     apply_visual_authority,
     visual_authority_block_ids,

@@ -8,7 +8,7 @@ import pytest
 from app.document_transform.brand import SarjBrandProfile, build_copy_mutations
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.ir import parse_google_document, utf16_length
-from app.document_transform.native_font_context import native_normal_text_style
+from app.document_transform.native_fonts.context import native_normal_text_style
 from app.document_transform.native_visual_authority import visual_authority_block_ids
 from app.document_transform.schemas import OutputStrategy, TransformMode
 from app.identifiers import TaskId

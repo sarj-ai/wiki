@@ -1,11 +1,11 @@
 from pydantic import JsonValue
 import pytest
 
-from app.document_transform.native_font_context import (
+from app.document_transform.native_fonts.context import (
     NativeFontValues,
     resolve_native_font_values,
 )
-from app.document_transform.native_font_semantics import capture_font_semantics
+from app.document_transform.native_fonts.semantics import capture_font_semantics
 
 
 type Json = dict[str, JsonValue]

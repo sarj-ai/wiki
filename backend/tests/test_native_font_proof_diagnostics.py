@@ -5,7 +5,7 @@ from loguru import logger
 import pytest
 
 from app.document_transform.ir import parse_google_document
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.proof import (
     capture_native_font_proof,
     verify_native_font_proof,
 )
