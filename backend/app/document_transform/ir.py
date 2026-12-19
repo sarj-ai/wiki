@@ -32,6 +32,8 @@ _MAX_AUTHORED_LEAD_IN_LENGTH = 160
 _MAX_SHORT_TITLE_WORDS = 6
 _MAX_AUTHORED_LABEL_LENGTH = 80
 _MIN_TERMINAL_TEXT_RUN_COUNT = 2
+_MAX_BASELINE_MARKER_LENGTH = 12
+_BASELINE_MARKER_OFFSETS = frozenset({"SUPERSCRIPT", "SUBSCRIPT"})
 _RGB_CHANNEL_MAX = 255
 DOCS_CODE_BLOCK_BOUNDARY = "\ue907"
 SOFT_LINE_BREAK = "\v"
@@ -122,6 +124,8 @@ class TextBlock:
     authored_italic: tuple[TextSpan, ...] = ()
     authored_underline: tuple[TextSpan, ...] = ()
     authored_strikethrough: tuple[TextSpan, ...] = ()
+    authored_superscript: tuple[TextSpan, ...] = ()
+    authored_subscript: tuple[TextSpan, ...] = ()
     authored_indent: ParagraphIndent | None = None
     # Copy-only, durably attested layout expectation; never a semantic role.
     pagination_keep_with_next: bool | None = None
@@ -706,6 +710,8 @@ def _parse_structural_element(
         authored_italic=_authored_style_ranges(paragraph_data, "italic"),
         authored_underline=_authored_style_ranges(paragraph_data, "underline"),
         authored_strikethrough=_authored_style_ranges(paragraph_data, "strikethrough"),
+        authored_superscript=baseline_marker_ranges(paragraph_data, "SUPERSCRIPT"),
+        authored_subscript=baseline_marker_ranges(paragraph_data, "SUBSCRIPT"),
         authored_indent=authored_paragraph_indent(paragraph_data),
         source_named_style=(
             paragraph_style["namedStyleType"]
@@ -907,6 +913,87 @@ def _authored_style_ranges(
     return tuple(spans)
 
 
+def baseline_marker_ranges(
+    paragraph: dict[str, JsonValue], offset: Literal["SUPERSCRIPT", "SUBSCRIPT"]
+) -> tuple[TextSpan, ...]:
+    flags = _baseline_marker_flags(paragraph)
+    elements = paragraph.get("elements")
+    if not any(flags) or not isinstance(elements, list):
+        return ()
+    spans: list[TextSpan] = []
+    cursor = 0
+    for part, marker in zip(elements, flags, strict=True):
+        if (run := _text_run(part)) is None:
+            return ()
+        start = cursor
+        cursor = start + utf16_length(run.content)
+        if marker and run.style.get("baselineOffset") == offset:
+            spans.append(TextSpan(start, start + utf16_length(run.content.removesuffix("\n"))))
+    return tuple(spans)
+
+
+@dataclass(frozen=True, slots=True)
+class _StyledRun:
+    part: dict[str, JsonValue]
+    run: dict[str, JsonValue]
+    content: str
+    style: dict[str, JsonValue]
+
+
+def _text_run(part: JsonValue) -> _StyledRun | None:
+    if not isinstance(part, dict):
+        return None
+    run = part.get("textRun")
+    if not isinstance(run, dict):
+        return None
+    content, style = run.get("content"), run.get("textStyle", {})
+    if not isinstance(content, str) or not isinstance(style, dict):
+        return None
+    return _StyledRun(part, run, content, style)
+
+
+def _baseline_marker_flags(paragraph: dict[str, JsonValue]) -> tuple[bool, ...]:
+    elements = paragraph.get("elements")
+    style = paragraph.get("paragraphStyle", {})
+    if (
+        "bullet" in paragraph
+        or not isinstance(elements, list)
+        or not isinstance(style, dict)
+        or style.get("namedStyleType", "NORMAL_TEXT") != "NORMAL_TEXT"
+    ):
+        return ()
+    runs = [_text_run(part) for part in elements]
+    if any(run is None or _has_suggestion(run) for run in runs):
+        return ()
+    flags = tuple(run is not None and _is_baseline_marker(run) for run in runs)
+    plain_text = any(
+        not flag and run is not None and run.content.strip()
+        for run, flag in zip(runs, flags, strict=True)
+    )
+    return flags if plain_text and any(flags) else ()
+
+
+def _has_suggestion(run: _StyledRun) -> bool:
+    return any(
+        key.startswith("suggested") and bool(value)
+        for item in (run.part, run.run)
+        for key, value in item.items()
+    )
+
+
+def _is_baseline_marker(run: _StyledRun) -> bool:
+    visible = run.content.removesuffix("\n")
+    unshifted = {key: value for key, value in run.style.items() if key != "baselineOffset"}
+    return (
+        run.style.get("baselineOffset") in _BASELINE_MARKER_OFFSETS
+        and bool(visible.strip())
+        and utf16_length(visible) <= _MAX_BASELINE_MARKER_LENGTH
+        and not any(character in visible for character in "\n\r\v\f\u2028\u2029")
+        and not _text_run_is_locked(run.part, run.style)
+        and _font_run_is_safe(run.part, {**run.run, "textStyle": unshifted})
+    )
+
+
 def has_arabic_letter(text: str) -> bool:
     return any(
         character.isalpha() and "ARABIC" in unicodedata.name(character, "") for character in text
@@ -1103,9 +1190,16 @@ def _paragraph_is_editable(
             or _terminal_text_run_shape(runs, paragraph, start=start, end=end)
             or brandable_prose(paragraph, start=start, end=end)
         )
-        and not any(run[1] for run in runs)
+        and not _has_locked_run(runs, paragraph)
         and not has_suggestion
     )
+
+
+def _has_locked_run(runs: list[tuple[str, bool]], paragraph: dict[str, JsonValue]) -> bool:
+    markers = _baseline_marker_flags(paragraph)
+    if len(markers) != len(runs):
+        markers = (False,) * len(runs)
+    return any(locked and not marker for (_text, locked), marker in zip(runs, markers, strict=True))
 
 
 def _terminal_text_run_shape(

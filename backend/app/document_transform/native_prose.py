@@ -107,7 +107,14 @@ def brandable_prose(paragraph: dict[str, JsonValue], *, start: int, end: int) ->
     reapplied_marks = (
         {"bold", "italic"}
         if "bullet" in paragraph
-        else {"bold", "italic", "underline", "strikethrough", *_body_text_color(paragraph)}
+        else {
+            "bold",
+            "italic",
+            "underline",
+            "strikethrough",
+            "baseline_offset",
+            *_body_text_color(paragraph),
+        }
     )
     styles = [
         element.text_run.text_style.model_dump(

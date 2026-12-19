@@ -33,6 +33,7 @@ from pydantic import JsonValue, ValidationError
 from app.document_transform.brand import (
     DocsRequest,
     SarjBrandProfile,
+    authored_baseline_spans,
     authored_bold_spans,
     authored_highlights,
     authored_indent,
@@ -4035,6 +4036,8 @@ def _typography_verification_ir(
                     authored_italic=(),
                     authored_underline=(),
                     authored_strikethrough=(),
+                    authored_superscript=(),
+                    authored_subscript=(),
                     authored_indent=None,
                 )
                 for block in actual.blocks
@@ -4066,6 +4069,8 @@ def _typography_verification_ir(
                     authored_italic=authored_italic_spans(planned),
                     authored_underline=authored_underline_spans(planned),
                     authored_strikethrough=authored_strikethrough_spans(planned),
+                    authored_superscript=authored_baseline_spans(planned).get("SUPERSCRIPT", ()),
+                    authored_subscript=authored_baseline_spans(planned).get("SUBSCRIPT", ()),
                     authored_indent=authored_indent(planned),
                     pagination_keep_with_next=planned.pagination_keep_with_next,
                     suppress_space_above=planned.suppress_space_above,
@@ -4084,6 +4089,8 @@ def _typography_verification_ir(
                     authored_italic=(),
                     authored_underline=(),
                     authored_strikethrough=(),
+                    authored_superscript=(),
+                    authored_subscript=(),
                     authored_indent=None,
                 )
             )
@@ -4961,6 +4968,7 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
     marks = _run_marks(elements, block)
     highlights = _run_colors(elements, block, authored_highlights(block))
     colors = _run_colors(elements, block, authored_text_colors(block))
+    baselines = _run_baselines(elements, block)
     if labelled is None or marks is None or highlights is None or colors is None:
         return False
     runs: list[dict[str, JsonValue]] = []
@@ -4986,8 +4994,28 @@ def _paragraph_text_styles_have_brand(elements: list[JsonValue], block: TextBloc
             not checks_run_mark(block, key) or _run_flag(run, key) is (id(run) in marked)
             for key, marked in marks.items()
         )
+        and _baseline_matches(run, block, baselines)
         for run in runs
     )
+
+
+def _run_baselines(elements: list[JsonValue], block: TextBlock) -> dict[int, str] | None:
+    baselines: dict[int, str] = {}
+    for offset, spans in authored_baseline_spans(block).items():
+        if (shifted := _span_runs(elements, block, spans)) is None:
+            return None
+        baselines.update(dict.fromkeys(shifted, offset))
+    return baselines
+
+
+def _baseline_matches(
+    run: dict[str, JsonValue], block: TextBlock, baselines: dict[int, str] | None
+) -> bool:
+    if not checks_run_mark(block, "baselineOffset"):
+        return True
+    style = run.get("textStyle")
+    observed = style.get("baselineOffset", "NONE") if isinstance(style, dict) else None
+    return baselines is not None and observed == baselines.get(id(run), "NONE")
 
 
 def _run_marks(elements: list[JsonValue], block: TextBlock) -> dict[str, set[int]] | None:
