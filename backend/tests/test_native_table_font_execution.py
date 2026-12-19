@@ -584,6 +584,15 @@ async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
             "Arabic headings",
             id="arabic",
         ),
+        pytest.param(
+            ruled_document(
+                _branded_google_document(),
+                named="NORMAL_TEXT",
+                run_style={"fontSize": {"magnitude": 8, "unit": "PT"}},
+            ),
+            "Paragraphs that share a line",
+            id="ruled-body",
+        ),
     ],
 )
 async def test_ruled_heading_is_formatted_in_place_verified_and_repeat_noop(
