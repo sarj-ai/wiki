@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 import hashlib
 from itertools import pairwise
 import json
+import re
 from typing import Literal, NamedTuple
 import unicodedata
 
@@ -43,7 +44,7 @@ from app.document_transform.table_contrast import table_text_has_readable_contra
 from app.document_transform.table_layout import (
     fitted_table_column_widths,
     missing_table_value,
-    numeric_columns,
+    numeric_table_value,
 )
 from app.identifiers import DocsTabId
 
@@ -78,6 +79,7 @@ _MIN_WIDTH_CHANGE_TWIPS = 200
 _PLAN_ERRORS = (KeyError, IndexError, TypeError, ValueError)
 _NUMBER_ALIGNMENT = "END"
 _MIN_NUMBER_CELLS = 2
+_PER_UNIT = re.compile(r"(?P<amount>.+?)[ \u00a0]*/[ \u00a0]*[A-Za-z]{1,12}")
 _PROOF_ERRORS = (*_PLAN_ERRORS, AttributeError)
 _STYLE_KEYS = frozenset(
     {
@@ -1008,9 +1010,19 @@ def _number_columns(element: _Json, table: TableStyleTarget) -> frozenset[int]:
         return frozenset()
     body = texts[table.header_rows :]
     return frozenset(
-        column
-        for column in numeric_columns(texts, header_rows=table.header_rows)
-        if sum(not missing_table_value(row[column]) for row in body) >= _MIN_NUMBER_CELLS
+        column for column in range(table.columns) if _number_column([row[column] for row in body])
+    )
+
+
+def _number_column(values: list[str]) -> bool:
+    present = [value.strip() for value in values if not missing_table_value(value)]
+    return len(present) >= _MIN_NUMBER_CELLS and all(_number_like(value) for value in present)
+
+
+def _number_like(value: str) -> bool:
+    per_unit = _PER_UNIT.fullmatch(value)
+    return numeric_table_value(value) or (
+        per_unit is not None and numeric_table_value(per_unit.group("amount"))
     )
 
 
