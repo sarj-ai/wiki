@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
@@ -982,13 +982,10 @@ def _has_suggestion(run: _StyledRun) -> bool:
 
 
 def _is_baseline_marker(run: _StyledRun) -> bool:
-    visible = run.content.removesuffix("\n")
     unshifted = {key: value for key, value in run.style.items() if key != "baselineOffset"}
     return (
         run.style.get("baselineOffset") in _BASELINE_MARKER_OFFSETS
-        and bool(visible.strip())
-        and utf16_length(visible) <= _MAX_BASELINE_MARKER_LENGTH
-        and not any(character in visible for character in "\n\r\v\f\u2028\u2029")
+        and font_safe_baseline(run.style, run.content)
         and not _text_run_is_locked(run.part, run.style)
         and _font_run_is_safe(run.part, {**run.run, "textStyle": unshifted})
     )
@@ -1138,6 +1135,7 @@ def _font_run_is_safe(part: dict[Any, Any], run: dict[Any, Any]) -> bool:
         return False
     family = style.get("weightedFontFamily", {})
     font = str(family.get("fontFamily", "")) if isinstance(family, dict) else ""
+    marker_safe = _shift_is_font_safe(run)
     if (
         any(
             token in font.casefold()
@@ -1156,7 +1154,7 @@ def _font_run_is_safe(part: dict[Any, Any], run: dict[Any, Any]) -> bool:
                 "cascadia",
             )
         )
-        or style.get("baselineOffset", "NONE") != "NONE"
+        or not marker_safe
     ):
         return False
     script_text = _NUMERIC_MICROSECOND_UNIT_PATTERN.sub(r"\1us", str(run.get("content", "")))
@@ -1165,6 +1163,29 @@ def _font_run_is_safe(part: dict[Any, Any], run: dict[Any, Any]) -> bool:
         for character in script_text
     )
     return DOCS_CODE_BLOCK_BOUNDARY not in script_text and latin_letters_only
+
+
+def _shift_is_font_safe(run: Mapping[object, object]) -> bool:
+    match run:
+        case {"textStyle": {"baselineOffset": str() as offset}, "content": str() as content}:
+            return font_safe_baseline({"baselineOffset": offset}, content)
+        case {"textStyle": {"baselineOffset": object()}}:
+            return False
+        case _:
+            return True
+
+
+def font_safe_baseline(style: Mapping[str, object], content: str) -> bool:
+    offset = style.get("baselineOffset", "NONE")
+    if offset == "NONE":
+        return True
+    visible = content.removesuffix("\n")
+    return (
+        offset in _BASELINE_MARKER_OFFSETS
+        and bool(visible.strip())
+        and utf16_length(visible) <= _MAX_BASELINE_MARKER_LENGTH
+        and not any(character in visible for character in "\n\r\v\f\u2028\u2029")
+    )
 
 
 def _text_run_is_locked(part: object, style: object) -> bool:
@@ -1199,7 +1220,23 @@ def _has_locked_run(runs: list[tuple[str, bool]], paragraph: dict[str, JsonValue
     markers = _baseline_marker_flags(paragraph)
     if len(markers) != len(runs):
         markers = (False,) * len(runs)
-    return any(locked and not marker for (_text, locked), marker in zip(runs, markers, strict=True))
+    shifted = _shifted_runs(paragraph)
+    if len(shifted) != len(runs):
+        shifted = (any(shifted),) * len(runs)
+    return any(
+        (locked or shift) and not marker
+        for (_text, locked), marker, shift in zip(runs, markers, shifted, strict=True)
+    )
+
+
+def _shifted_runs(paragraph: dict[str, JsonValue]) -> tuple[bool, ...]:
+    elements = paragraph.get("elements")
+    if not isinstance(elements, list):
+        return ()
+    return tuple(
+        (run := _text_run(part)) is not None and run.style.get("baselineOffset", "NONE") != "NONE"
+        for part in elements
+    )
 
 
 def _terminal_text_run_shape(

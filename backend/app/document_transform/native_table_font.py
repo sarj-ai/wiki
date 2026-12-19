@@ -25,6 +25,7 @@ from app.document_transform.ir import (
     ARABIC_FONT_FAMILY,
     DOCS_CODE_BLOCK_BOUNDARY,
     MAX_DOC_TABS,
+    font_safe_baseline,
     has_arabic_letter,
     utf16_length,
 )
@@ -1100,7 +1101,10 @@ def _target(
 
 
 def _styleable_segments(
-    element: _Json, paragraph_keys: frozenset[str] = frozenset({"elements", "paragraphStyle"})
+    element: _Json,
+    paragraph_keys: frozenset[str] = frozenset({"elements", "paragraphStyle"}),
+    *,
+    shifted_markers: bool = False,
 ) -> list[_Segment] | None:
     try:
         paragraph = obj(element["paragraph"])
@@ -1119,12 +1123,22 @@ def _styleable_segments(
             set(style) - _STYLE_KEYS
             or not isinstance(family, dict)
             or set(family) - {"fontFamily", "weight"}
-            or style.get("baselineOffset", "NONE") != "NONE"
+            or not _baseline_allowed(segment, shifted_markers=shifted_markers)
         ):
             return None
     if not "".join(segment.content for segment in segments).strip():
         return None
     return segments
+
+
+def _baseline_allowed(segment: _Segment, *, shifted_markers: bool) -> bool:
+    if segment.style.get("baselineOffset", "NONE") == "NONE":
+        return True
+    return (
+        shifted_markers
+        and not segment.terminator
+        and font_safe_baseline(segment.style, segment.content)
+    )
 
 
 def _segments(element: _Json) -> list[_Segment]:
@@ -2127,7 +2141,9 @@ def _plan_list(
     paragraph = obj(element["paragraph"])
     if not isinstance(paragraph.get("bullet"), dict) or not _table_position_known(content, ordinal):
         return None
-    if (segments := _styleable_segments(element, _LIST_PARAGRAPH_KEYS)) is None:
+    if (
+        segments := _styleable_segments(element, _LIST_PARAGRAPH_KEYS, shifted_markers=True)
+    ) is None:
         return None
     visible = [segment for segment in segments if not segment.terminator]
     weight = _uniform_weight(document, tab_id, obj(paragraph.get("paragraphStyle", {})), segments)

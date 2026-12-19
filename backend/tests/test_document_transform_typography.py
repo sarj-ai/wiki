@@ -452,13 +452,29 @@ def test_numeric_microsecond_context_cannot_be_borrowed_from_an_adjacent_run() -
     assert block.font_style_ranges[0].end_index == 1 + utf16_length(prefix)
 
 
-def test_suggested_runs_and_superscript_are_preserved() -> None:
+def test_suggested_runs_are_preserved_and_footnote_markers_take_only_the_family() -> None:
     suggested = _run("Suggestion ")
     suggested["textRun"]["suggestedTextStyleChanges"] = {"id": {"textStyle": {"bold": True}}}
     raw = _document([suggested, _run("2", baselineOffset="SUPERSCRIPT"), _run(" prose\n")])
     requests = _font_requests(raw)
-    assert len(requests) == 1
-    assert requests[0]["range"]["startIndex"] == 13
+    assert [request["range"]["startIndex"] for request in requests] == [12, 13]
+    assert {request["fields"] for request in requests} == {"weightedFontFamily.fontFamily"}
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [
+        pytest.param("1234567890123", id="too-long"),
+        pytest.param("2\v3", id="line-break"),
+        pytest.param(" ", id="blank"),
+    ],
+)
+def test_shifted_runs_that_are_not_footnote_markers_keep_their_font(marker: str) -> None:
+    raw = _document([_run(marker, baselineOffset="SUPERSCRIPT"), _run(" prose\n")])
+    requests = _font_requests(raw)
+    assert [request["range"]["startIndex"] for request in requests] == [
+        1 + len(marker.encode("utf-16-le")) // 2
+    ]
 
 
 def test_object_paragraph_and_malformed_run_ranges_are_not_font_styled() -> None:
