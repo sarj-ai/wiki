@@ -43,7 +43,7 @@ resource "google_cloud_run_v2_service" "backend_dammam" {
       }
 
       resources {
-        limits = { cpu = "2", memory = "1Gi" }
+        limits = { cpu = "2", memory = "2Gi" }
       }
 
       startup_probe {

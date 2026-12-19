@@ -53,6 +53,7 @@ gcloud run services update "$SERVICE" \
   --project "$PROJECT_ID" \
   --region "$REGION" \
   --image "$candidate_image" \
+  --memory=2Gi \
   "${candidate_env_arguments[@]}" \
   --no-traffic \
   --quiet
