@@ -2,6 +2,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 
@@ -209,15 +210,20 @@ def test_growth_cli_carries_counts_across_renames_only(
 def test_growth_cli_reads_git_renames_under_the_baseline_prefix(
     tmp_path: Path, prefix: str, expected: int
 ) -> None:
-    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    git_binary = shutil.which("git")
+    assert git_binary is not None
+    git = [git_binary, "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    isolated = {"HOME": str(tmp_path), "GIT_CONFIG_NOSYSTEM": "1"}
     (tmp_path / "frontend").mkdir()
     (tmp_path / "frontend/old.ts").write_text("".join(f"line {n}\n" for n in range(20)))
-    subprocess.run([*git, "init", "-q"], check=True)
-    subprocess.run([*git, "add", "."], check=True)
-    subprocess.run([*git, "commit", "-qm", "base"], check=True)
-    subprocess.run([*git, "mv", "frontend/old.ts", "frontend/new.ts"], check=True)
+    subprocess.run([*git, "init", "-q"], check=True, env=isolated)
+    subprocess.run([*git, "add", "."], check=True, env=isolated)
+    subprocess.run([*git, "commit", "-qm", "base"], check=True, env=isolated)
+    subprocess.run([*git, "mv", "frontend/old.ts", "frontend/new.ts"], check=True, env=isolated)
     diff = [*git, "diff", "--find-renames", "--diff-filter=R", "--name-status", "-z", "HEAD"]
-    (tmp_path / "renames").write_bytes(subprocess.run(diff, check=True, capture_output=True).stdout)
+    (tmp_path / "renames").write_bytes(
+        subprocess.run(diff, check=True, capture_output=True, env=isolated).stdout
+    )
     (tmp_path / "before.json").write_text('{"old.ts": {"rule": 1}}')
     (tmp_path / "after.json").write_text('{"new.ts": {"rule": 1}}')
 
