@@ -383,6 +383,14 @@ def arabic_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Jso
     return with_body_paragraph(document, MIXED_LINE, rtl=False)
 
 
+def arabic_then_prose_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Json:
+    document = arabic_document(build)
+    with_body_paragraph(document, (BodyRun(ARABIC_LINE),), rtl=True)
+    return with_body_paragraph(
+        document, (BodyRun("Hey [first name]! Before we start."),), rtl=False
+    )
+
+
 RULED_START = 11
 RULED_TEXT = "2. 🤖 Introduce a voice agent"
 _RULED_HEADING_3: Json = {
