@@ -81,3 +81,37 @@ def test_authored_cell_alignment_is_kept() -> None:
     actual = apply_table_requests(source, table_font_requests(plan))
     assert _alignment(actual, 1, 2) == "CENTER"
     assert table_font_proof_matches(actual, plan, applied=True)
+
+
+UNIT_PRICES = (
+    ("Item", "Unit price (SAR)", "Owner"),
+    ("Platform fee", "12,000 / month", "Sales"),
+    ("Call minutes", "0.45 / minute", "Ops"),
+    ("Integration", "35,000", "Eng"),
+)
+
+
+def test_amounts_per_unit_are_end_aligned_with_plain_numbers() -> None:
+    source = imported_document(UNIT_PRICES)
+    plan = plan_table_fonts(source)
+    actual = apply_table_requests(source, table_font_requests(plan))
+    assert [_alignment(actual, row, 1) for row in range(4)] == ["END"] * 4
+    assert [_alignment(actual, row, 2) for row in range(4)] == [None] * 4
+    assert table_font_proof_matches(actual, plan, applied=True)
+    assert not table_font_proof_matches(_set_alignment(actual, 1, 1, "START"), plan, applied=True)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "12,000 / month and setup",
+        "Q3 / Q4",
+        "about / month",
+        "12 / month / year",
+        "12,000 per month",
+    ],
+)
+def test_per_unit_shape_must_be_a_number_over_one_word(value: str) -> None:
+    rows = (("Item", "Price"), ("Alpha", "12"), ("Beta", value))
+    plan = plan_table_fonts(imported_document(rows))
+    assert not any(target.align_end for target in plan.targets)
