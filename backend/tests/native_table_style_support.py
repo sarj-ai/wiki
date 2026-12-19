@@ -528,3 +528,59 @@ def pre_code_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> J
     obj(paragraph["paragraphStyle"])["shading"] = {"backgroundColor": {}}
     obj(obj(array(paragraph["elements"])[0])["textRun"])["textStyle"] = deepcopy(PRE_CODE_STYLE)
     return document
+
+
+MANUAL_TITLE = "Weekly status: Voice platform"
+MANUAL_TITLE_STYLE: Json = {"bold": True, "fontSize": {"magnitude": 20, "unit": "PT"}}
+
+
+def manual_title_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Json:
+    document = with_body_paragraph(
+        build((("Item", "Total"), ("Platform fee", "144,000"))), (BodyRun(MANUAL_TITLE),), rtl=False
+    )
+    paragraph = obj(obj(body_content(document)[-1])["paragraph"])
+    for part in array(paragraph["elements"]):
+        obj(obj(part)["textRun"])["textStyle"] = deepcopy(MANUAL_TITLE_STYLE)
+    return document
+
+
+IMPORTED_SPACER_STYLE: Json = {
+    "direction": "LEFT_TO_RIGHT",
+    "indentFirstLine": {"unit": "PT"},
+    "indentStart": {"unit": "PT"},
+    "namedStyleType": "NORMAL_TEXT",
+    "spaceAbove": {"unit": "PT"},
+    "spaceBelow": {"unit": "PT"},
+}
+
+
+def with_imported_spacer(document: Json) -> Json:
+    content = body_content(document)
+    start = integer(obj(content[-1])["endIndex"])
+    content.append(
+        {
+            "startIndex": start,
+            "endIndex": start + 1,
+            "paragraph": {
+                "paragraphStyle": deepcopy(IMPORTED_SPACER_STYLE),
+                "elements": [
+                    {
+                        "startIndex": start,
+                        "endIndex": start + 1,
+                        "textRun": {"content": "\n", "textStyle": {}},
+                    }
+                ],
+            },
+        }
+    )
+    return document
+
+
+def imported_spacer_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Json:
+    document = with_body_paragraph(
+        build((("Item", "Total"), ("Platform fee", "144,000"))),
+        (BodyRun("Check three things:"),),
+        rtl=False,
+    )
+    with_imported_spacer(document)
+    return with_body_paragraph(document, (BodyRun("Then call support."),), rtl=False)

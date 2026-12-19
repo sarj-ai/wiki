@@ -228,7 +228,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-merged-cell-lines-v1-whole-rows-v1-label-keep-v1-merged-cells-v1-indent-v1-ruled-headings-v1"
     "-text-colors-v1-code-block-edges-v1-small-print-v1-status-shading-v1"
     "-number-columns-v1-code-shading-v1-line-blocks-v1-arabic-headings-v1-baseline-marks-v1"
-    "-ruled-body-v1"
+    "-ruled-body-v1-title-colour-v1-import-spacers-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -2521,6 +2521,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             or candidate.paragraphs
             or candidate.headings
             or candidate.code_blocks
+            or candidate.blank_spacers
         ):
             return preserved if candidate.skipped_paragraphs else empty
         if _body_edit_moves_table_indexes(original, transformed):
@@ -2544,14 +2545,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
         )
         if candidate.tables and candidate.lists:
             detail += " List items were set in the Sarj font."
-        if any(not paragraph.layout for paragraph in candidate.paragraphs):
-            detail += " Small print and other lines with an authored size were set in the Sarj font; their size, colour and alignment were kept."
-        if candidate.code_blocks:
-            detail += (
-                " Code blocks were shaded and kept on one page; their text and font were kept."
-            )
-        if _sets_arabic_font(candidate):
-            detail += " Arabic text was set in Tajawal with body line spacing; its direction and alignment were preserved."
+        detail += _body_scope_detail(candidate)
         detail += _heading_scope_detail(candidate)
         if candidate.skipped_paragraphs:
             detail += " Code, non-Latin script and rich table content kept their original fonts."
@@ -4088,6 +4082,36 @@ def _heading_scope_detail(plan: TableFontPlan) -> str:
     if False in prefixed:
         detail += " Arabic headings were set in the Sarj heading style in Tajawal; their direction and alignment were kept."
     return detail
+
+
+def _body_scope_detail(plan: TableFontPlan) -> str:
+    sentences = [
+        sentence
+        for planned, sentence in (
+            (
+                any(not item.layout and item.color is None for item in plan.paragraphs),
+                " Small print and other lines with an authored size were set in the Sarj font; their size, colour and alignment were kept.",
+            ),
+            (
+                any(item.color is not None for item in plan.paragraphs),
+                " Titles set by hand in a large size took the Sarj heading colour.",
+            ),
+            (
+                bool(plan.blank_spacers),
+                " Empty lines left by a markdown import were made smaller; no text was removed.",
+            ),
+            (
+                bool(plan.code_blocks),
+                " Code blocks were shaded and kept on one page; their text and font were kept.",
+            ),
+            (
+                _sets_arabic_font(plan),
+                " Arabic text was set in Tajawal with body line spacing; its direction and alignment were preserved.",
+            ),
+        )
+        if planned
+    ]
+    return "".join(sentences)
 
 
 def _sets_arabic_font(plan: TableFontPlan) -> bool:
