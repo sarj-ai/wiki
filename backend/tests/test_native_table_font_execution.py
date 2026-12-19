@@ -31,11 +31,14 @@ from app.document_transform.schemas import (
 )
 from app.identifiers import DocsRevisionId, FileId, TaskId
 from tests.native_table_style_support import (
+    CODE_BLOCK_EDGE,
+    RULE_EDGE,
     TABLE_START,
     Json,
     apply_table_requests,
     arabic_document,
     bold_cells,
+    code_block_closer_document,
     paragraph_text,
     ruled_document,
     ruled_heading,
@@ -551,8 +554,9 @@ async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
     assert len(writes) == 1
 
 
-async def test_ruled_heading_is_formatted_in_place_verified_and_repeat_noop() -> None:
-    document = ruled_document(_branded_google_document())
+@pytest.mark.parametrize("edge", [RULE_EDGE, CODE_BLOCK_EDGE], ids=["rule", "code-block"])
+async def test_ruled_heading_is_formatted_in_place_verified_and_repeat_noop(edge: Json) -> None:
+    document = ruled_document(_branded_google_document(), edge=edge)
     gateway = _TableStyleGateway(document)
     store = _CheckpointStore([])
     request = DocumentTransformRequest(
@@ -579,7 +583,45 @@ async def test_ruled_heading_is_formatted_in_place_verified_and_repeat_noop() ->
     assert any("horizontal rule" in finding.detail for finding in result.findings)
     assert (
         array(ruled_heading(document)["elements"])[0]
-        == array(ruled_heading(ruled_document(_branded_google_document()))["elements"])[0]
+        == array(ruled_heading(ruled_document(_branded_google_document(), edge=edge))["elements"])[
+            0
+        ]
     )
     again = await executor().execute(operation_id=uuid.uuid7(), request=request)
     assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
+
+
+def _touches(request: Json, start: int) -> bool:
+    body = obj(next(iter(request.values())))
+    target = body.get("range")
+    return isinstance(target, dict) and integer(obj(target)["endIndex"]) > start
+
+
+async def test_code_block_paragraphs_get_no_format_writes() -> None:
+    source = code_block_closer_document(_branded_google_document())
+    document = deepcopy(source)
+    gateway = _TableStyleGateway(document)
+    store = _CheckpointStore([])
+    result = await DocumentTransformExecutor(
+        gateway=gateway,
+        generator=_Generator(),
+        checkpoint_store=store,
+        task_id=TaskId(uuid.uuid7()),
+        lease_token=uuid.uuid7(),
+        checkpoint_generation=store.generation,
+    ).execute(
+        operation_id=uuid.uuid7(),
+        request=DocumentTransformRequest(
+            source=DriveFileSource(
+                kind="drive_file", file_id=FileId("source"), expected_modified_time="now"
+            ),
+            mode=TransformMode.FORMAT,
+            output_strategy=OutputStrategy.IN_PLACE,
+        ),
+    )
+    assert not result.needs_review
+    assert not any(_touches(request, 11) for batch in gateway.writes for request in batch)
+    assert (
+        obj(obj(array(document["tabs"])[0])["documentTab"])["body"]
+        == obj(obj(array(source["tabs"])[0])["documentTab"])["body"]
+    )

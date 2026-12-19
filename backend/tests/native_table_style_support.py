@@ -402,8 +402,22 @@ def _ruled_run(start: int, text: str, style: Json | None = None) -> Json:
     )
 
 
+CODE_BLOCK_EDGE: Json = {
+    "textRun": {
+        "content": "\ue907",
+        "textStyle": {"foregroundColor": {"color": {"rgbColor": {"red": 0.2, "green": 0.3}}}},
+    }
+}
+RULE_EDGE: Json = {"horizontalRule": {"textStyle": {}}}
+
+
 def ruled_document(
-    base: Json, *, named: str = "HEADING_3", text: str = RULED_TEXT, run_style: Json | None = None
+    base: Json,
+    *,
+    named: str = "HEADING_3",
+    text: str = RULED_TEXT,
+    run_style: Json | None = None,
+    edge: Json | None = None,
 ) -> Json:
     document = deepcopy(base)
     document["documentId"] = "source"
@@ -413,7 +427,7 @@ def ruled_document(
     paragraph: Json = {
         "paragraphStyle": {"namedStyleType": named, "direction": "LEFT_TO_RIGHT"},
         "elements": [
-            _indexed(RULED_START, RULED_START + 1, {"horizontalRule": {"textStyle": {}}}),
+            _indexed(RULED_START, RULED_START + 1, deepcopy(edge or RULE_EDGE)),
             _ruled_run(RULED_START + 1, text + "\n", run_style),
         ],
     }
@@ -424,3 +438,39 @@ def ruled_document(
 def ruled_heading(document: Json) -> Json:
     tab = obj(obj(array(document["tabs"])[0])["documentTab"])
     return obj(obj(array(obj(tab["body"])["content"])[-1])["paragraph"])
+
+
+def code_block_closer_document(base: Json) -> Json:
+    document = deepcopy(base)
+    document["documentId"] = "source"
+    tab = obj(obj(array(document["tabs"])[0])["documentTab"])
+    code = "x = 1\n"
+    code_style: Json = {
+        "fontSize": {"magnitude": 9, "unit": "PT"},
+        "weightedFontFamily": {"fontFamily": "Roboto Mono", "weight": 400},
+    }
+    closer = RULED_START + 1 + utf16(code)
+    paragraphs = [
+        (
+            RULED_START,
+            [
+                _indexed(RULED_START, RULED_START + 1, deepcopy(CODE_BLOCK_EDGE)),
+                _ruled_run(RULED_START + 1, code, code_style),
+            ],
+        ),
+        (
+            closer,
+            [
+                _indexed(closer, closer + 1, deepcopy(CODE_BLOCK_EDGE)),
+                _ruled_run(closer + 1, "\n"),
+            ],
+        ),
+    ]
+    for start, elements in paragraphs:
+        end = integer(obj(elements[-1])["endIndex"])
+        paragraph: Json = {
+            "paragraphStyle": {"namedStyleType": "NORMAL_TEXT", "direction": "LEFT_TO_RIGHT"},
+            "elements": list(elements),
+        }
+        array(obj(tab["body"])["content"]).append(_indexed(start, end, {"paragraph": paragraph}))
+    return document

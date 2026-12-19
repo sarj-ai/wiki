@@ -5,7 +5,7 @@ from typing import NamedTuple
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, NonNegativeInt, PositiveInt
 
 from app.document_transform.code_syntax import is_code_font_family
-from app.document_transform.ir import utf16_length
+from app.document_transform.ir import DOCS_CODE_BLOCK_BOUNDARY, utf16_length
 from app.document_transform.readability_json import array, integer, obj
 from app.identifiers import DocsTabId
 
@@ -246,7 +246,7 @@ def _ruled_text_runs(element: _Json) -> list[_Json] | None:
     ):
         return None
     rule, *rest = parts
-    if not isinstance(rule, dict) or set(rule) != {"startIndex", "endIndex", _RULE_KEY}:
+    if not _leading_boundary(rule):
         return None
     runs = [_plain_run(part) for part in rest]
     if any(run is None for run in runs):
@@ -255,6 +255,21 @@ def _ruled_text_runs(element: _Json) -> list[_Json] | None:
     if not "".join(texts).strip() or not texts[-1].endswith("\n"):
         return None
     return [run for run in runs if run is not None]
+
+
+def _leading_boundary(part: JsonValue) -> bool:
+    if not isinstance(part, dict):
+        return False
+    if set(part) == {"startIndex", "endIndex", _RULE_KEY}:
+        return True
+    run = part.get("textRun")
+    return (
+        set(part) == {"startIndex", "endIndex", "textRun"}
+        and isinstance(run, dict)
+        and run.get("content") == DOCS_CODE_BLOCK_BOUNDARY
+        and "link" not in obj(run.get("textStyle", {}))
+        and integer(part["endIndex"]) - integer(part["startIndex"]) == 1
+    )
 
 
 def _plain_run(part: JsonValue) -> _Json | None:

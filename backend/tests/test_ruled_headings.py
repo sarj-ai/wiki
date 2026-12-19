@@ -12,6 +12,7 @@ from app.document_transform.native_table_font import (
 )
 from app.document_transform.readability_json import array, integer, obj
 from tests.native_table_style_support import (
+    CODE_BLOCK_EDGE,
     RULED_START,
     RULED_TEXT,
     Json,
@@ -142,3 +143,35 @@ def test_projection_rejects_unplanned_or_missing_changes(change: str) -> None:
 )
 def test_other_rule_paragraphs_are_not_restyled(document: Json) -> None:
     assert _plan(document).headings == ()
+
+
+_CODE_EDGE_HEADING = ruled_document(_BASE, edge=CODE_BLOCK_EDGE)
+
+
+def test_heading_after_a_code_block_is_planned_after_the_block_edge() -> None:
+    plan = _plan(_CODE_EDGE_HEADING)
+    ranges = [obj(next(iter(obj(r).values())))["range"] for r in table_font_requests(plan)]
+    assert {(integer(obj(r)["startIndex"]), integer(obj(r)["endIndex"])) for r in ranges} == {
+        (RULED_START + 1, RULED_START + 1 + utf16(RULED_TEXT))
+    }
+    output = docs_readback(_CODE_EDGE_HEADING, table_font_requests(plan))
+    assert project_table_fonts(output, plan, applied=True) == project_table_fonts(
+        _CODE_EDGE_HEADING, plan
+    )
+    edge = obj(obj(array(ruled_heading(output)["elements"])[0])["textRun"])
+    obj(edge["textStyle"])["weightedFontFamily"] = {"fontFamily": "Nunito", "weight": 400}
+    assert project_table_fonts(output, plan, applied=True) != project_table_fonts(
+        _CODE_EDGE_HEADING, plan
+    )
+
+
+@pytest.mark.parametrize(
+    "edge",
+    [
+        {"textRun": {"content": "\ue000", "textStyle": {}}},
+        {"textRun": {"content": "\ue907", "textStyle": {"link": {"url": "https://example.test"}}}},
+    ],
+    ids=["other-private-use", "linked-edge"],
+)
+def test_only_a_plain_code_block_edge_counts_as_a_heading_prefix(edge: Json) -> None:
+    assert _plan(ruled_document(_BASE, edge=edge)).headings == ()
