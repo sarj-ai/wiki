@@ -772,6 +772,22 @@ async def test_manual_title_takes_the_sarj_heading_colour_and_keeps_its_size() -
     assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
 
 
+async def test_manual_title_finding_says_the_colour_changed() -> None:
+    gateway = _TableStyleGateway(deepcopy(manual_title_document(imported_document)))
+
+    result = await _in_place_executor(gateway, _CheckpointStore([])).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    notes = [
+        finding.detail
+        for finding in result.findings
+        if finding.code == "native_visual_authority_preserved"
+    ]
+    assert notes
+    assert all("Sarj font and heading colour" in note for note in notes)
+    assert not any("color" in note for note in notes)
+
+
 async def test_imported_blank_line_is_shrunk_and_kept() -> None:
     source = imported_spacer_document(imported_document)
     document = deepcopy(source)
