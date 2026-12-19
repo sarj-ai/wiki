@@ -23,6 +23,7 @@ from app.document_transform.native_table_font import (
     TableFontPlan,
     plan_table_fonts,
     project_table_fonts,
+    script_font_proof_document,
     table_font_proof_matches,
     table_font_requests,
 )
@@ -456,3 +457,109 @@ def test_in_place_font_defense_reads_list_items_without_their_bullets() -> None:
         for block in document.blocks
         if block.id in rich_ids and block.source_range is not None
     }
+
+
+ARABIC_ITEM = "يتحقق من هوية العميل برقم الجوال."
+TAJAWAL: Json = {"fontFamily": "Tajawal", "weight": 400}
+
+
+def _rtl(document: Json) -> Json:
+    for item in _items(document):
+        obj(obj(item["paragraph"])["paragraphStyle"])["direction"] = "RIGHT_TO_LEFT"
+    return document
+
+
+def _apply_with_spacing(document: Json, requests: list[Json]) -> Json:
+    result = _apply(document, [request for request in requests if "updateTextStyle" in request])
+    for request in requests:
+        if "updateParagraphStyle" not in request:
+            continue
+        update = obj(request["updateParagraphStyle"])
+        start = integer(obj(update["range"])["startIndex"])
+        item = next(item for item in _items(result) if item["startIndex"] == start)
+        style = obj(obj(item["paragraph"])["paragraphStyle"])
+        style["spaceBelow"] = deepcopy(obj(update["paragraphStyle"])["spaceBelow"])
+    return result
+
+
+def _arabic_source() -> Json:
+    return _rtl(_document([(ARABIC_ITEM, {})], [("قائمة ", {}), ("Ops", {"bold": True})]))
+
+
+def _arabic_styled() -> _Styled:
+    source = _arabic_source()
+    plan = plan_table_fonts(source, script_list_starts=_starts(source))
+    return _Styled(plan, _apply_with_spacing(source, table_font_requests(plan)))
+
+
+def test_arabic_list_items_take_tajawal_and_list_spacing() -> None:
+    source, styled = _arabic_source(), _arabic_styled()
+    arabic, mixed = _items(styled.document)
+    assert all(target.source_element is not None for target in styled.plan.lists)
+    assert [style for _, style in _visible(arabic)] == [{"weightedFontFamily": TAJAWAL}]
+    assert _visible(mixed) == [
+        ("قائمة ", {"weightedFontFamily": TAJAWAL}),
+        ("Ops", {"bold": True, "weightedFontFamily": NUNITO}),
+    ]
+    assert all(
+        obj(item["paragraph"])["bullet"] == {"listId": "kix.list.1", "textStyle": {}}
+        for item in _items(styled.document)
+    )
+    assert table_font_proof_matches(styled.document, styled.plan, applied=True)
+    assert not table_font_proof_matches(source, styled.plan, applied=True)
+    restored = script_font_proof_document(styled.document, styled.plan, applied=True)
+    assert _items(restored) == _items(source)
+    assert not plan_table_fonts(styled.document, script_list_starts=_starts(styled.document)).lists
+
+
+def _arabic_tamper(document: Json, change: str) -> None:
+    item = _items(document)[0]
+    style = obj(obj(item["paragraph"])["paragraphStyle"])
+    match change:
+        case "arial":
+            run_style(paragraph_parts(item)[0])["weightedFontFamily"] = ARIAL
+        case "spacing-lost":
+            style.pop("spaceBelow")
+        case "spacing-wrong":
+            style["spaceBelow"] = {"magnitude": 6, "unit": "PT"}
+        case "bullet":
+            obj(obj(item["paragraph"])["bullet"])["textStyle"] = {"weightedFontFamily": TAJAWAL}
+        case "direction":
+            style["direction"] = "LEFT_TO_RIGHT"
+        case _:
+            style["alignment"] = "JUSTIFIED"
+
+
+@pytest.mark.parametrize(
+    "change", ["arial", "spacing-lost", "spacing-wrong", "bullet", "direction", "alignment"]
+)
+def test_arabic_list_proof_rejects_every_unplanned_change(change: str) -> None:
+    styled = _arabic_styled()
+    tampered = deepcopy(styled.document)
+    _arabic_tamper(tampered, change)
+    assert not table_font_proof_matches(tampered, styled.plan, applied=True)
+
+
+_AUTHORED_FAMILY: list[Run] = [(ARABIC_ITEM, {"weightedFontFamily": ARIAL})]
+_LATIN_ONLY: list[Run] = [("Latin only item.", {})]
+_SHIFTED: list[Run] = [(ARABIC_ITEM, {"baselineOffset": "SUPERSCRIPT"})]
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        pytest.param(_AUTHORED_FAMILY, id="authored-family"),
+        pytest.param(_LATIN_ONLY, id="latin"),
+        pytest.param(_SHIFTED, id="shifted"),
+    ],
+)
+def test_arabic_list_path_skips_unclear_items(runs: list[Run]) -> None:
+    source = _rtl(_document(runs))
+    assert not plan_table_fonts(source, script_list_starts=_starts(source)).lists
+
+
+def test_arabic_list_item_with_authored_spacing_is_skipped() -> None:
+    source = _rtl(_document([(ARABIC_ITEM, {})]))
+    style = obj(obj(_items(source)[0]["paragraph"])["paragraphStyle"])
+    style["spaceBelow"] = {"magnitude": 4, "unit": "PT"}
+    assert not plan_table_fonts(source, script_list_starts=_starts(source)).lists

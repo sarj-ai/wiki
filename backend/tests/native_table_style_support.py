@@ -387,6 +387,20 @@ def arabic_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Jso
     return with_body_paragraph(document, MIXED_LINE, rtl=False)
 
 
+ARABIC_LIST_ITEMS = ("يرد الوكيل على المكالمة خلال ثانيتين.", "يتحقق من هوية العميل.")
+
+
+def arabic_list_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Json:
+    document = arabic_document(build)
+    tab = obj(obj(array(document["tabs"])[0])["documentTab"])
+    tab["lists"] = {"kix.list.ar": {"listProperties": {"nestingLevels": [{}]}}}
+    for text in ARABIC_LIST_ITEMS:
+        with_body_paragraph(document, (BodyRun(text),), rtl=True)
+        item = obj(obj(body_content(document)[-1])["paragraph"])
+        item["bullet"] = {"listId": "kix.list.ar", "textStyle": {}}
+    return with_body_paragraph(document, (BodyRun("Closing note after the list."),), rtl=False)
+
+
 def arabic_then_prose_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Json:
     document = arabic_document(build)
     with_body_paragraph(document, (BodyRun(ARABIC_LINE),), rtl=True)

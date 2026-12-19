@@ -1,5 +1,6 @@
 from copy import deepcopy
 from dataclasses import replace
+import json
 from typing import Any, override
 import uuid
 
@@ -31,6 +32,7 @@ from app.document_transform.schemas import (
 )
 from app.identifiers import DocsRevisionId, FileId, TaskId
 from tests.native_table_style_support import (
+    ARABIC_LIST_ITEMS,
     CODE_BLOCK_EDGE,
     MANUAL_TITLE,
     MANUAL_TITLE_STYLE,
@@ -41,6 +43,7 @@ from tests.native_table_style_support import (
     Json,
     apply_table_requests,
     arabic_document,
+    arabic_list_document,
     arabic_then_prose_document,
     body_content,
     bold_cells,
@@ -504,6 +507,7 @@ class _TableStyleGateway(_Gateway):
         ),
         pytest.param(arabic_document(imported_document), id="arabic"),
         pytest.param(arabic_then_prose_document(imported_document), id="arabic-then-prose"),
+        pytest.param(arabic_list_document(imported_document), id="arabic-list"),
         pytest.param(with_body_shading(imported_document(padding_pt=5)), id="status-shading"),
     ],
 )
@@ -786,6 +790,41 @@ async def test_manual_title_finding_says_the_colour_changed() -> None:
     assert notes
     assert all("Sarj font and heading colour" in note for note in notes)
     assert not any("color" in note for note in notes)
+
+
+def _arabic_items(document: Json) -> list[Json]:
+    return [
+        obj(obj(element)["paragraph"])
+        for element in body_content(document)
+        if "bullet" in obj(obj(element).get("paragraph", {}))
+    ]
+
+
+async def test_arabic_list_items_take_tajawal_and_keep_their_bullets() -> None:
+    source = arabic_list_document(imported_document)
+    document = deepcopy(source)
+    gateway = _TableStyleGateway(document)
+
+    result = await _in_place_executor(gateway, _CheckpointStore([])).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    assert (result.changed, result.needs_review) == (True, False)
+    assert any("Arabic list items" in finding.detail for finding in result.findings)
+    items = _arabic_items(document)
+    assert [paragraph_text({"paragraph": item}) for item in items] == [
+        f"{text}\n" for text in ARABIC_LIST_ITEMS
+    ]
+    assert {
+        json.dumps(obj(obj(part)["textRun"])["textStyle"], sort_keys=True)
+        for item in items
+        for part in array(item["elements"])
+        if obj(obj(part)["textRun"])["content"] != "\n"
+    } == {json.dumps({"weightedFontFamily": {"fontFamily": "Tajawal", "weight": 400}})}
+    assert [item["bullet"] for item in items] == [item["bullet"] for item in _arabic_items(source)]
+    assert [obj(item["paragraphStyle"])["spaceBelow"] for item in items] == [
+        {"magnitude": 2, "unit": "PT"},
+        {"magnitude": 6, "unit": "PT"},
+    ]
 
 
 async def test_imported_blank_line_is_shrunk_and_kept() -> None:

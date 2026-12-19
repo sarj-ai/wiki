@@ -58,6 +58,8 @@ _SAME_CELL_GAP = 1
 _NEXT_CELL_GAP = 2
 _NEXT_ROW_GAP = 3
 _BODY_SPACE_BELOW_PT = CURRENT_BRAND_MANIFEST.document.paragraph_space_below_pt
+_LIST_SPACE_BELOW_PT = CURRENT_BRAND_MANIFEST.document.list_space_below_pt or 0
+_LIST_CLOSER_SPACE_BELOW_PT = max(_LIST_SPACE_BELOW_PT, _BODY_SPACE_BELOW_PT)
 _SINGLE_LINE_SPACING_PERCENT = 100
 _COLORS = CURRENT_BRAND_MANIFEST.colors
 _BORDER_WIDTH_PT = 0.5
@@ -213,6 +215,8 @@ class ListFontTarget(BaseModel):
     end: PositiveInt = Field(strict=True)
     weight: int = Field(ge=100, le=900, multiple_of=100, strict=True)
     runs: tuple[TableRunRange, ...] = Field(min_length=1, max_length=_MAX_RUNS)
+    source_element: dict[str, JsonValue] | None = None
+    space_below: NonNegativeInt | None = Field(default=None, le=_LIST_CLOSER_SPACE_BELOW_PT)
 
 
 class ScriptParagraphTarget(BaseModel):
@@ -295,6 +299,7 @@ def plan_table_fonts(
     authored_size_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
     *,
     code_block_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
+    script_list_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
 ) -> TableFontPlan:
     tables: list[TableStyleTarget] = []
     targets: list[TableFontTarget] = []
@@ -314,7 +319,10 @@ def plan_table_fonts(
             targets.extend(planned.targets)
             skipped += count - sum(1 for target in planned.targets if target.font)
     proof_tables, proof_targets = tuple(tables), tuple(targets)
-    proof_lists = _list_targets(document, list_starts)
+    proof_lists = (
+        *_list_targets(document, list_starts),
+        *_body_targets(document, script_list_starts, _plan_script_list_item),
+    )
     proof_paragraphs = (
         *_body_targets(document, script_starts, _plan_script_paragraph),
         *_body_targets(document, authored_size_starts, _plan_authored_size_paragraph),
@@ -415,6 +423,8 @@ def _body_requests(plan: TableFontPlan) -> list[_Json]:
     requests: list[_Json] = []
     for item in plan.lists:
         requests.extend(_list_run_request(item, run) for run in item.runs)
+        if item.space_below is not None:
+            requests.append(_list_spacing_request(item, item.space_below))
     for paragraph in plan.paragraphs:
         requests.extend(_list_run_request(paragraph, run) for run in paragraph.runs)
         if paragraph.layout:
@@ -452,6 +462,16 @@ def _script_layout_request(target: ScriptParagraphTarget) -> _Json:
     }
 
 
+def _list_spacing_request(target: ListFontTarget, space_below: int) -> _Json:
+    return {
+        "updateParagraphStyle": {
+            "range": {"tabId": target.tab_id, "startIndex": target.start, "endIndex": target.end},
+            "paragraphStyle": {"spaceBelow": {"magnitude": space_below, "unit": "PT"}},
+            "fields": "spaceBelow",
+        }
+    }
+
+
 def script_font_proof_document(document: _Json, plan: TableFontPlan, *, applied: bool) -> _Json:
     restored = [
         *(
@@ -466,6 +486,11 @@ def script_font_proof_document(document: _Json, plan: TableFontPlan, *, applied:
         *(
             (target.tab_id, target.body_ordinal, target.source_element)
             for target in plan.blank_spacers
+        ),
+        *(
+            (target.tab_id, target.body_ordinal, target.source_element)
+            for target in plan.lists
+            if target.source_element is not None
         ),
     ]
     if not restored or project_table_fonts(document, plan, applied=applied) is None:
@@ -1598,9 +1623,12 @@ def _inventory(
         return _sha(tables)
     items: list[JsonValue] = []
     for target in lists:
-        paragraph = obj(_list_element(tabs, target)["paragraph"])
+        element = _list_element(tabs, target)
+        paragraph = obj(element["paragraph"])
         items.append(
-            [target.tab_id, target.body_ordinal, paragraph["bullet"], paragraph["elements"]]
+            [target.tab_id, target.body_ordinal, element]
+            if target.source_element is not None
+            else [target.tab_id, target.body_ordinal, paragraph["bullet"], paragraph["elements"]]
         )
     payload: _Json = {"tables": tables, "lists": items}
     payload.update(_body_inventory(tabs, paragraphs, headings, code_blocks, blank_spacers))
@@ -2103,6 +2131,68 @@ def _plan_list(
     )
 
 
+def _plan_script_list_item(
+    document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
+) -> ListFontTarget | None:
+    element = obj(content[ordinal])
+    paragraph = obj(element["paragraph"])
+    if not isinstance(paragraph.get("bullet"), dict) or not _table_position_known(content, ordinal):
+        return None
+    if (segments := _styleable_segments(element, _LIST_PARAGRAPH_KEYS)) is None:
+        return None
+    paragraph_style = obj(paragraph.get("paragraphStyle", {}))
+    weight = _uniform_weight(document, tab_id, paragraph_style, segments)
+    pieces = _script_pieces(segments)
+    if (
+        weight is None
+        or pieces is None
+        or not pieces.families
+        or any("weightedFontFamily" in segment.style for segment in segments)
+        or not _space_unset(paragraph_style.get("spaceBelow"))
+    ):
+        return None
+    start, end = integer(element["startIndex"]), integer(element["endIndex"]) - 1
+    visible = [segment for segment in pieces.segments if not segment.terminator]
+    runs = _split_whole_paragraph_run(
+        _run_ranges(pieces.segments, font=True, header=False, families=pieces.families),
+        visible,
+        start=start,
+        end=end,
+    )
+    if not runs:
+        return None
+    return ListFontTarget(
+        tab_id=tab_id,
+        body_ordinal=ordinal,
+        start=start,
+        end=end,
+        weight=weight,
+        runs=runs,
+        source_element=deepcopy(element),
+        space_below=_LIST_CLOSER_SPACE_BELOW_PT
+        if _closes_list_before_prose(content, ordinal)
+        else _LIST_SPACE_BELOW_PT,
+    )
+
+
+def _closes_list_before_prose(content: list[JsonValue], ordinal: int) -> bool:
+    if ordinal + 1 >= len(content):
+        return False
+    following = obj(obj(content[ordinal + 1]).get("paragraph", {}))
+    style = obj(following.get("paragraphStyle", {}))
+    text = "".join(
+        piece
+        for part in array(following.get("elements", []))
+        if isinstance(piece := obj(obj(part).get("textRun", {})).get("content"), str)
+    )
+    return (
+        bool(following)
+        and "bullet" not in following
+        and style.get("namedStyleType", "NORMAL_TEXT") == "NORMAL_TEXT"
+        and bool(text.strip())
+    )
+
+
 def _split_whole_paragraph_run(
     runs: tuple[TableRunRange, ...], visible: list[_Segment], *, start: int, end: int
 ) -> tuple[TableRunRange, ...]:
@@ -2138,6 +2228,23 @@ def _project_lists(document: _Json, lists: tuple[ListFontTarget, ...], *, applie
         ):
             raise ValueError
         paragraph["elements"] = _canonical_list_runs(element, target, applied=applied)
+        if target.space_below is not None:
+            _project_list_spacing(paragraph, target.space_below, applied=applied)
+
+
+def _project_list_spacing(paragraph: _Json, space_below: int, *, applied: bool) -> None:
+    below = obj(paragraph.setdefault("paragraphStyle", {})).pop("spaceBelow", None)
+    expected = (
+        _matches(below, {"magnitude": space_below, "unit": "PT"})
+        if applied
+        else _space_unset(below)
+    )
+    if not expected:
+        raise ValueError
+
+
+def _space_unset(value: JsonValue) -> bool:
+    return value is None or value == {"unit": "PT"}
 
 
 def _canonical_list_runs(

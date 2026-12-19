@@ -228,7 +228,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-merged-cell-lines-v1-whole-rows-v1-label-keep-v1-merged-cells-v1-indent-v1-ruled-headings-v1"
     "-text-colors-v1-code-block-edges-v1-small-print-v1-status-shading-v1"
     "-number-columns-v1-code-shading-v1-line-blocks-v1-arabic-headings-v1-baseline-marks-v1"
-    "-ruled-body-v1-title-colour-v1-import-spacers-v1"
+    "-ruled-body-v1-title-colour-v1-import-spacers-v1-arabic-list-items-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -2512,6 +2512,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
                 ruled_heading_styles(original, self._brand),
                 authored_size_font_anchors(original),
                 code_block_starts=code_block_anchors(original),
+                script_list_starts=script_list_anchors(original),
             )
         except KeyError, IndexError, TypeError, ValueError, AttributeError, SourceTooLargeError:
             return preserved
@@ -4106,6 +4107,10 @@ def _body_scope_detail(plan: TableFontPlan) -> str:
                 " Code blocks were shaded and kept on one page; their text and font were kept.",
             ),
             (
+                any(item.source_element is not None for item in plan.lists),
+                " Arabic list items were set in Tajawal with list spacing; their bullets and direction were preserved.",
+            ),
+            (
                 _sets_arabic_font(plan),
                 " Arabic text was set in Tajawal with body line spacing; its direction and alignment were preserved.",
             ),
@@ -4124,7 +4129,12 @@ def _sets_arabic_font(plan: TableFontPlan) -> bool:
 def _sarj_font_paragraph_ids(document: DocumentIR, plan: TableFontPlan | None) -> frozenset[str]:
     return _paragraph_ids_at(
         document,
-        frozenset((target.tab_id, target.start) for target in (plan.paragraphs if plan else ())),
+        frozenset((target.tab_id, target.start) for target in (plan.paragraphs if plan else ()))
+        | frozenset(
+            (item.tab_id, item.start)
+            for item in (plan.lists if plan else ())
+            if item.source_element is not None
+        ),
     )
 
 
@@ -4200,6 +4210,19 @@ def list_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
         and block.native_bullet_json is not None
         and (block.editable or bool(block.font_style_ranges))
         and not block.preserved_font_family
+        and not block.preserved_visual_authority
+        and block.preserved_paragraph_style_sha256 is None
+    )
+
+
+def script_list_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]]:
+    return frozenset(
+        (block.source_range.tab_id, block.source_range.start_index)
+        for block in document.blocks
+        if block.source_range is not None
+        and block.source_range.segment_id is None
+        and block.native_bullet_json is not None
+        and block.preserved_font_family
         and not block.preserved_visual_authority
         and block.preserved_paragraph_style_sha256 is None
     )
