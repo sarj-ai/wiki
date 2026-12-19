@@ -972,7 +972,11 @@ def paragraph_keep_with_next(block: TextBlock) -> bool:
 
 
 def paragraph_keep_lines_together(block: TextBlock) -> bool:
-    return block.keeps_with_next_by_default or block.pagination_keep_with_next is not None
+    return (
+        block.keeps_with_next_by_default
+        or block.pagination_keep_with_next is not None
+        or block.is_short_line_broken_block
+    )
 
 
 def paragraph_font_size(block: TextBlock, profile: SarjBrandProfile) -> int:

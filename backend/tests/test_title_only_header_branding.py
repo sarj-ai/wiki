@@ -837,6 +837,46 @@ async def test_whole_bold_titles_and_sentences_must_read_back_bold(
     assert verification.brand is expected
 
 
+def _with_line_block(document: JsonObject, *, keep_lines_together: bool | None) -> JsonObject:
+    output = _with_whole_bold_line(document, "Riyadh\vKS", bold=False)
+    style = obj(
+        obj(obj(array(obj(_tab(output)["body"])["content"])[0])["paragraph"])["paragraphStyle"]
+    )
+    if keep_lines_together is not None:
+        style["keepLinesTogether"] = keep_lines_together
+    return output
+
+
+@pytest.mark.parametrize(
+    ("keep_lines_together", "expected"),
+    [
+        pytest.param(True, BrandVerification.FULL, id="kept-whole"),
+        pytest.param(False, BrandVerification.MISMATCH, id="splittable"),
+        pytest.param(None, BrandVerification.MISMATCH, id="unwritten"),
+    ],
+)
+async def test_soft_broken_lines_must_read_back_kept_together(
+    keep_lines_together: bool | None, expected: BrandVerification
+) -> None:
+    source = _with_line_block(_title_only(f"{_TITLE}\n"), keep_lines_together=None)
+    inspection = await _inspect(source)
+    output = deepcopy(source)
+    _apply_header_requests(output, _brand_requests(source, inspection))
+    output = _with_line_block(output, keep_lines_together=keep_lines_together)
+
+    verification = await _gateway().verify_in_place(
+        document=output,
+        title=_TITLE,
+        expected=parse_google_document(source, title=_TITLE),
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+    )
+
+    assert verification.content_preserved
+    assert verification.brand is expected
+
+
 _LINKED_PROSE = "Full notes are in the "
 _LINK_TEXT = "Market research"
 _LINK_SUFFIX = " doc.\n"
