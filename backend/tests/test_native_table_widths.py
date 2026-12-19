@@ -212,10 +212,28 @@ def test_unwrapped_labels_give_way_when_the_table_is_too_narrow() -> None:
     assert sum(widths) == _PAGE_TWIPS
 
 
+_STATUS = (
+    ("Workstream", "Owner", "Status", "Notes"),
+    ("Latency under 800 ms", "@Faisal", "🟢 Green", "p95 at 740 ms on the Riyadh cluster."),
+    ("Zid integration", "@Omar", "🟡 Amber", "Sandbox keys late; new date December 28."),
+    ("Arabic ASR retrain", "@Lina", "🔴 Red", "Labelled data short by 40 hours."),
+)
+_ONE_LINE_STATUS_TWIPS = 1160
+
+
+def test_short_status_values_get_room_for_one_line() -> None:
+    widths = fitted_table_column_widths(_STATUS, total=_PAGE_TWIPS, header_rows=1)
+    assert widths is not None
+    assert widths[2] >= _ONE_LINE_STATUS_TWIPS
+    assert widths[3] == max(widths)
+    assert sum(widths) == _PAGE_TWIPS
+
+
 def test_body_rows_are_not_treated_as_labels() -> None:
+    rows = (("Vendor", "Start time", "Arabic dialect coverage", "Notes"), *_VENDORS[1:])
     assert fitted_table_column_widths(
-        _VENDORS, total=_PAGE_TWIPS, header_rows=0
-    ) != fitted_table_column_widths(_VENDORS, total=_PAGE_TWIPS, header_rows=1)
+        rows, total=_PAGE_TWIPS, header_rows=0
+    ) != fitted_table_column_widths(rows, total=_PAGE_TWIPS, header_rows=1)
 
 
 def _columns(document: Json) -> list[JsonValue]:

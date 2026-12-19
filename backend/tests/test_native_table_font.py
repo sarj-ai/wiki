@@ -225,6 +225,59 @@ def test_unpinned_bold_first_row_is_shaded_as_a_header() -> None:
     assert not table_font_proof_matches(source, plan, applied=True)
 
 
+_AMBER: Json = {"color": {"rgbColor": {"red": 1, "green": 0.95, "blue": 0.8}}}
+
+
+@pytest.mark.parametrize("header_rows", [0, 1])
+def test_status_shading_in_body_cells_is_kept_while_the_table_is_restyled(
+    header_rows: int,
+) -> None:
+    source = imported_document(header_rows=header_rows, padding_pt=5)
+    cell_style(source, 1, 1)["backgroundColor"] = deepcopy(_AMBER)
+    styled = _styled(source)
+    plan, actual = styled.plan, styled.document
+    assert [table.header_rows for table in plan.tables] == [header_rows]
+    assert cell_style(actual, 1, 1)["backgroundColor"] == _AMBER
+    assert obj(cell_style(actual, 1, 1)["borderTop"])["width"] == {"magnitude": 0.5, "unit": "PT"}
+    assert _visible_styles(actual, 1, 1) == [
+        {"weightedFontFamily": _NUNITO_400, "fontSize": _TABLE_SIZE}
+    ]
+    projected_source = project_table_fonts(source, plan)
+    assert projected_source is not None
+    assert project_table_fonts(actual, plan, applied=True) == projected_source
+    assert not plan_table_fonts(actual).tables
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({}, id="shading-lost"),
+        pytest.param({"color": {"rgbColor": {"red": 1}}}, id="shading-changed"),
+    ],
+)
+def test_status_shading_must_read_back_exactly(change: Json) -> None:
+    source = imported_document(padding_pt=5)
+    cell_style(source, 1, 1)["backgroundColor"] = deepcopy(_AMBER)
+    styled = _styled(source)
+    cell_style(styled.document, 1, 1)["backgroundColor"] = change
+
+    assert project_table_fonts(styled.document, styled.plan, applied=True) is None
+
+
+@pytest.mark.parametrize(
+    "background",
+    [
+        pytest.param({"color": {"rgbColor": {"red": 2}}}, id="out-of-range"),
+        pytest.param({"color": {"themeColor": "ACCENT1"}}, id="theme-color"),
+    ],
+)
+def test_unclear_body_shading_keeps_the_table_unchanged(background: Json) -> None:
+    source = imported_document(padding_pt=5)
+    cell_style(source, 1, 1)["backgroundColor"] = background
+
+    assert not plan_table_fonts(source).tables
+
+
 _LABEL_ROWS = (("Name", "Value"), ("Alpha", "Beta"))
 
 
@@ -474,7 +527,7 @@ def test_authored_table_design_is_preserved(change: str) -> None:
     style = cell_style(source, 1, 0)
     match change:
         case "background":
-            style["backgroundColor"] = {"color": {"rgbColor": {"red": 1}}}
+            cell_style(source, 0, 0)["backgroundColor"] = {"color": {"rgbColor": {"red": 1}}}
         case "border":
             style["borderTop"] = {"width": {"magnitude": 2, "unit": "PT"}}
         case "padding":

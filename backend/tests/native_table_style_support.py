@@ -492,3 +492,10 @@ def small_print_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -
     for part in array(paragraph["elements"]):
         obj(obj(part)["textRun"])["textStyle"] = deepcopy(SMALL_PRINT_STYLE)
     return document
+
+
+def with_body_shading(document: Json) -> Json:
+    cell_style(document, 1, 1)["backgroundColor"] = {
+        "color": {"rgbColor": {"red": 1, "green": 0.95, "blue": 0.8}}
+    }
+    return document

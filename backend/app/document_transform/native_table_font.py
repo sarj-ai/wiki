@@ -12,6 +12,7 @@ from pydantic import (
     ConfigDict,
     Field,
     JsonValue,
+    NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
@@ -621,12 +622,15 @@ def _table_target(
     table_rows = [obj(row) for row in array(table["tableRows"])]
     if not 0 < columns <= _MAX_COLUMNS or len(table_rows) != rows:
         return None
-    if not all(_plain_row(row, columns) for row in table_rows):
-        return None
     if (header_rows := _leading_header_rows(table_rows)) is None:
         return None
     if header_rows == 0 and _bold_label_row(table_rows):
         header_rows = 1
+    if not all(
+        _plain_row(row, columns, shaded=index >= header_rows)
+        for index, row in enumerate(table_rows)
+    ):
+        return None
     merges = _merged_cells(table_rows, columns)
     if merges is None or any(merge.crosses_row(header_rows) for merge in merges):
         return None
@@ -640,10 +644,10 @@ def _table_target(
     )
 
 
-def _plain_row(row: _Json, columns: int) -> bool:
+def _plain_row(row: _Json, columns: int, *, shaded: bool = False) -> bool:
     cells = [obj(cell) for cell in array(row["tableCells"])]
     return len(cells) == columns and all(
-        _unstyled_cell(cell) and _paragraph_only(cell) for cell in cells
+        _unstyled_cell(cell, shaded=shaded) and _paragraph_only(cell) for cell in cells
     )
 
 
@@ -677,14 +681,43 @@ def _cell_all_bold(cell: _Json) -> bool:
     return bool(visible) and all(segment.style.get("bold") is True for segment in visible)
 
 
-def _unstyled_cell(cell: _Json) -> bool:
+def _unstyled_cell(cell: _Json, *, shaded: bool = False) -> bool:
     style = obj(cell.get("tableCellStyle", {}))
     if set(style) - _CELL_KEYS or _cell_span(style) is None:
         return False
-    if style.get("backgroundColor", {}) not in ({}, {"color": {}}):
+    background = style.get("backgroundColor", {})
+    if background not in ({}, {"color": {}}) and not (shaded and _cell_shading(background)):
         return False
     paddings = {_padding_points(style, key) for key in _PADDING_KEYS}
     return paddings <= {0.0} or paddings == {_DOCS_DEFAULT_PADDING_PT}
+
+
+class _RgbChannels(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    red: NonNegativeFloat = Field(default=0, le=1, allow_inf_nan=False)
+    green: NonNegativeFloat = Field(default=0, le=1, allow_inf_nan=False)
+    blue: NonNegativeFloat = Field(default=0, le=1, allow_inf_nan=False)
+
+
+class _RgbColor(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rgb_color: _RgbChannels = Field(alias="rgbColor")
+
+
+class _CellShading(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    color: _RgbColor
+
+
+def _cell_shading(value: JsonValue) -> bool:
+    try:
+        _CellShading.model_validate(value)
+    except ValidationError:
+        return False
+    return True
 
 
 class _CellSpan(BaseModel):
