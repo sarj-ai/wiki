@@ -32,6 +32,8 @@ from app.document_transform.schemas import (
 from app.identifiers import DocsRevisionId, FileId, TaskId
 from tests.native_table_style_support import (
     CODE_BLOCK_EDGE,
+    MANUAL_TITLE,
+    MANUAL_TITLE_STYLE,
     RULE_EDGE,
     SMALL_PRINT,
     SMALL_PRINT_STYLE,
@@ -43,6 +45,8 @@ from tests.native_table_style_support import (
     body_content,
     bold_cells,
     code_block_closer_document,
+    imported_spacer_document,
+    manual_title_document,
     paragraph_text,
     pre_code_document,
     ruled_document,
@@ -712,6 +716,88 @@ async def test_small_print_gets_only_the_sarj_family_and_is_not_rewritten() -> N
         == obj(obj(body_content(source)[-1])["paragraph"])["paragraphStyle"]
     )
     again = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
+
+
+def _in_place_executor(
+    gateway: _TableStyleGateway, store: _CheckpointStore
+) -> DocumentTransformExecutor:
+    return DocumentTransformExecutor(
+        gateway=gateway,
+        generator=_Generator(),
+        checkpoint_store=store,
+        task_id=TaskId(uuid.uuid7()),
+        lease_token=uuid.uuid7(),
+        checkpoint_generation=store.generation,
+    )
+
+
+_IN_PLACE_FORMAT = DocumentTransformRequest(
+    source=DriveFileSource(
+        kind="drive_file", file_id=FileId("source"), expected_modified_time="now"
+    ),
+    mode=TransformMode.FORMAT,
+    output_strategy=OutputStrategy.IN_PLACE,
+)
+
+
+async def test_manual_title_takes_the_sarj_heading_colour_and_keeps_its_size() -> None:
+    source = manual_title_document(imported_document)
+    document = deepcopy(source)
+    gateway = _TableStyleGateway(document)
+    store = _CheckpointStore([])
+
+    result = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    assert (result.changed, result.needs_review) == (True, False)
+    assert any("Titles set by hand" in finding.detail for finding in result.findings)
+    purple = {"color": {"rgbColor": {"red": 0x39 / 255, "green": 0x28 / 255, "blue": 0x68 / 255}}}
+    runs = _small_print_runs(document)
+    assert runs[0] == {
+        "content": MANUAL_TITLE,
+        "textStyle": {
+            **MANUAL_TITLE_STYLE,
+            "weightedFontFamily": {"fontFamily": "Nunito", "weight": 400},
+            "foregroundColor": purple,
+        },
+    }
+    title = obj(obj(body_content(document)[-1])["paragraph"])
+    assert (
+        title["paragraphStyle"] == obj(obj(body_content(source)[-1])["paragraph"])["paragraphStyle"]
+    )
+    again = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
+
+
+async def test_imported_blank_line_is_shrunk_and_kept() -> None:
+    source = imported_spacer_document(imported_document)
+    document = deepcopy(source)
+    gateway = _TableStyleGateway(document)
+    store = _CheckpointStore([])
+
+    result = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    assert (result.changed, result.needs_review) == (True, False)
+    assert any("Empty lines" in finding.detail for finding in result.findings)
+    spacer = obj(body_content(document)[-2])
+    assert obj(spacer["paragraph"])["elements"] == [
+        {
+            "startIndex": spacer["startIndex"],
+            "endIndex": spacer["endIndex"],
+            "textRun": {"content": "\n", "textStyle": {"fontSize": {"magnitude": 1, "unit": "PT"}}},
+        }
+    ]
+    assert (
+        obj(spacer["paragraph"])["paragraphStyle"]
+        == obj(obj(body_content(source)[-2])["paragraph"])["paragraphStyle"]
+    )
+    again = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
     assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
 
 
