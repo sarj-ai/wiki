@@ -33,6 +33,9 @@ _MAX_AUTHORED_LABEL_LENGTH = 80
 _MIN_TERMINAL_TEXT_RUN_COUNT = 2
 _RGB_CHANNEL_MAX = 255
 DOCS_CODE_BLOCK_BOUNDARY = "\ue907"
+SOFT_LINE_BREAK = "\v"
+_MAX_KEPT_LINE_BLOCK_LENGTH = 1000
+_MAX_KEPT_LINE_BLOCK_LINES = 30
 _BLACK_TEXT = "#000000"
 _NUMERIC_MICROSECOND_UNIT_PATTERN = re.compile(r"(?<![\w.,])([0-9]+(?:\.[0-9]+)?[ \t]*)µs(?!\w)")
 
@@ -149,6 +152,16 @@ class TextBlock:
     def is_bold_label_line(self) -> bool:
         return self.is_authored_lead_in and (
             self.text.endswith(":") or is_short_bold_title(self.text)
+        )
+
+    @property
+    def is_short_line_broken_block(self) -> bool:
+        return (
+            self.kind is BlockKind.PARAGRAPH
+            and not self.requires_font_only_format
+            and SOFT_LINE_BREAK in self.text
+            and len(self.text) <= _MAX_KEPT_LINE_BLOCK_LENGTH
+            and self.text.count(SOFT_LINE_BREAK) < _MAX_KEPT_LINE_BLOCK_LINES
         )
 
     @property
