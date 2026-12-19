@@ -204,6 +204,7 @@ class ScriptParagraphTarget(BaseModel):
     weight: int = Field(ge=100, le=900, multiple_of=100, strict=True)
     runs: tuple[TableRunRange, ...] = Field(min_length=1, max_length=_MAX_RUNS)
     source_element: dict[str, JsonValue]
+    layout: bool = True
 
 
 class TableFontPlan(BaseModel):
@@ -246,6 +247,7 @@ def plan_table_fonts(
     list_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
     script_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
     heading_styles: Mapping[HeadingAnchor, RuledHeadingStyle] | None = None,
+    authored_size_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
 ) -> TableFontPlan:
     tables: list[TableStyleTarget] = []
     targets: list[TableFontTarget] = []
@@ -266,7 +268,10 @@ def plan_table_fonts(
             skipped += count - sum(1 for target in planned.targets if target.font)
     proof_tables, proof_targets = tuple(tables), tuple(targets)
     proof_lists = _list_targets(document, list_starts)
-    proof_paragraphs = _body_targets(document, script_starts, _plan_script_paragraph)
+    proof_paragraphs = (
+        *_body_targets(document, script_starts, _plan_script_paragraph),
+        *_body_targets(document, authored_size_starts, _plan_authored_size_paragraph),
+    )
     proof_headings = _heading_targets(document, heading_styles or {})
     projected = _project(document, proof_tables, proof_targets, applied=False)
     _project_lists(projected, proof_lists, applied=False)
@@ -336,7 +341,8 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
         requests.extend(_list_run_request(item, run) for run in item.runs)
     for paragraph in plan.paragraphs:
         requests.extend(_list_run_request(paragraph, run) for run in paragraph.runs)
-        requests.append(_script_layout_request(paragraph))
+        if paragraph.layout:
+            requests.append(_script_layout_request(paragraph))
     for heading in plan.headings:
         requests.extend(ruled_heading_requests(heading))
     return requests
@@ -1565,6 +1571,35 @@ def _plan_script_paragraph(
     )
 
 
+def _plan_authored_size_paragraph(
+    document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
+) -> ScriptParagraphTarget | None:
+    element = obj(content[ordinal])
+    paragraph = obj(element["paragraph"])
+    if (segments := _styleable_segments(element)) is None or not _table_position_known(
+        content, ordinal
+    ):
+        return None
+    weight = _uniform_weight(document, tab_id, obj(paragraph.get("paragraphStyle", {})), segments)
+    pieces = _script_pieces(segments)
+    if (
+        weight is None
+        or pieces is None
+        or any("weightedFontFamily" in segment.style for segment in segments)
+    ):
+        return None
+    return ScriptParagraphTarget(
+        tab_id=tab_id,
+        body_ordinal=ordinal,
+        start=integer(element["startIndex"]),
+        end=integer(element["endIndex"]) - 1,
+        weight=weight,
+        runs=_run_ranges(pieces.segments, font=True, header=False, families=pieces.families),
+        source_element=deepcopy(element),
+        layout=False,
+    )
+
+
 def _script_paragraph_done(paragraph_style: _Json, pieces: _ScriptPieces, weight: int) -> bool:
     return (
         _matches(paragraph_style.get("lineSpacing"), TABLE_LINE_SPACING_PERCENT)
@@ -1599,6 +1634,8 @@ def _project_script_paragraphs(
         ):
             raise ValueError
         paragraph["elements"] = _canonical_list_runs(element, target, applied=applied)
+        if not target.layout:
+            continue
         style = obj(paragraph.setdefault("paragraphStyle", {}))
         spacing, below = style.pop("lineSpacing", None), style.pop("spaceBelow", None)
         if applied and not (

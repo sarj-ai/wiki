@@ -33,15 +33,19 @@ from app.identifiers import DocsRevisionId, FileId, TaskId
 from tests.native_table_style_support import (
     CODE_BLOCK_EDGE,
     RULE_EDGE,
+    SMALL_PRINT,
+    SMALL_PRINT_STYLE,
     TABLE_START,
     Json,
     apply_table_requests,
     arabic_document,
+    body_content,
     bold_cells,
     code_block_closer_document,
     paragraph_text,
     ruled_document,
     ruled_heading,
+    small_print_document,
     table_rows,
     with_cell_line_spacing,
 )
@@ -539,8 +543,11 @@ async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
     assert len(writes) == 1
     plan = store.checkpoints[-1].table_font_plan
     assert plan is not None
-    assert any("updateParagraphStyle" in write for write in writes[0]) == (
-        any(target.line_spacing for target in plan.targets) or bool(plan.paragraphs)
+    assert any(
+        "updateParagraphStyle" in write and _touches(write, TABLE_START) for write in writes[0]
+    ) == (
+        any(target.line_spacing for target in plan.targets)
+        or any(paragraph.layout for paragraph in plan.paragraphs)
     )
     assert cell_text() == source_text
     assert (
@@ -624,4 +631,53 @@ async def test_code_block_paragraphs_get_no_format_writes() -> None:
     assert (
         obj(obj(array(document["tabs"])[0])["documentTab"])["body"]
         == obj(obj(array(source["tabs"])[0])["documentTab"])["body"]
+    )
+
+
+def _small_print_runs(document: Json) -> list[Json]:
+    element = obj(body_content(document)[-1])
+    return [obj(obj(part)["textRun"]) for part in array(obj(element["paragraph"])["elements"])]
+
+
+async def test_small_print_gets_only_the_sarj_family_and_is_not_rewritten() -> None:
+    source = small_print_document(imported_document)
+    document = deepcopy(source)
+    gateway = _TableStyleGateway(document)
+    store = _CheckpointStore([])
+    request = DocumentTransformRequest(
+        source=DriveFileSource(
+            kind="drive_file", file_id=FileId("source"), expected_modified_time="now"
+        ),
+        mode=TransformMode.FORMAT,
+        output_strategy=OutputStrategy.IN_PLACE,
+    )
+
+    def executor() -> DocumentTransformExecutor:
+        return DocumentTransformExecutor(
+            gateway=gateway,
+            generator=_Generator(),
+            checkpoint_store=store,
+            task_id=TaskId(uuid.uuid7()),
+            lease_token=uuid.uuid7(),
+            checkpoint_generation=store.generation,
+        )
+
+    result = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    assert (result.changed, result.needs_review) == (True, False)
+    assert any("Small print" in finding.detail for finding in result.findings)
+    assert not any("could not be proved" in finding.detail for finding in result.findings)
+    family = {"fontFamily": "Nunito", "weight": 400}
+    assert _small_print_runs(document)[0] == {
+        "content": SMALL_PRINT,
+        "textStyle": {**SMALL_PRINT_STYLE, "weightedFontFamily": family},
+    }
+    small_print = obj(obj(body_content(document)[-1])["paragraph"])
+    assert (
+        small_print["paragraphStyle"]
+        == obj(obj(body_content(source)[-1])["paragraph"])["paragraphStyle"]
+    )
+    again = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    assert not again.needs_review
+    assert not any(
+        _touches(write, TABLE_START + 40) for batch in gateway.writes[1:] for write in batch
     )
