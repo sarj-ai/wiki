@@ -228,6 +228,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-merged-cell-lines-v1-whole-rows-v1-label-keep-v1-merged-cells-v1-indent-v1-ruled-headings-v1"
     "-text-colors-v1-code-block-edges-v1-small-print-v1-status-shading-v1"
     "-number-columns-v1-code-shading-v1-line-blocks-v1-arabic-headings-v1-baseline-marks-v1"
+    "-ruled-body-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -4078,8 +4079,10 @@ def script_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]
 
 
 def _heading_scope_detail(plan: TableFontPlan) -> str:
-    prefixed = {heading.prefixed for heading in plan.headings}
+    prefixed = {heading.prefixed for heading in plan.headings if not heading.body}
     detail = ""
+    if any(heading.body for heading in plan.headings):
+        detail += " Paragraphs that share a line with a horizontal rule or the end of a code block were set in the Sarj font; the rule, size and layout were kept."
     if True in prefixed:
         detail += " Headings that share a line with a horizontal rule or the end of a code block were set in the Sarj heading style; the rule and code block were kept."
     if False in prefixed:

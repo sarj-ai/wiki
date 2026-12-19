@@ -875,7 +875,10 @@ def ruled_heading_styles(
     styles: dict[HeadingAnchor, RuledHeadingStyle] = {}
     for block in document.blocks:
         source = block.source_range
-        if source is None or source.segment_id is not None or not _ruled_heading_candidate(block):
+        body = _ruled_body_candidate(block)
+        if source is None or source.segment_id is not None:
+            continue
+        if not (body or _ruled_heading_candidate(block)):
             continue
         spacing = paragraph_spacing(block, profile)
         styles[HeadingAnchor(source.tab_id, source.start_index)] = RuledHeadingStyle(
@@ -885,15 +888,30 @@ def ruled_heading_styles(
             space_above_pt=spacing.above,
             space_below_pt=spacing.below,
             line_spacing=paragraph_line_spacing(block, profile),
+            body=body,
         )
     return styles
+
+
+def _ruled_body_candidate(block: TextBlock) -> bool:
+    return (
+        block.kind is BlockKind.PARAGRAPH
+        and _unstyled_rule_line(block)
+        and (arabic_letters_only(block.text) or not has_arabic_letter(block.text))
+    )
 
 
 def _ruled_heading_candidate(block: TextBlock) -> bool:
     return (
         block.kind is BlockKind.HEADING
         and block.level in {1, 2, 3, 4, 5, 6}
-        and not block.editable
+        and _unstyled_rule_line(block)
+    )
+
+
+def _unstyled_rule_line(block: TextBlock) -> bool:
+    return (
+        not block.editable
         and block.native_named_style is None
         and not block.native_content
         and not block.font_style_ranges

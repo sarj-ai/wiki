@@ -20,6 +20,8 @@ type _Json = dict[str, JsonValue]
 _RULE_KEY = "horizontalRule"
 _HEADING_STYLES = frozenset(f"HEADING_{level}" for level in range(1, 7))
 _TEXT_KEYS = ("weightedFontFamily", "fontSize", "foregroundColor", "bold")
+_BODY_TEXT_KEYS = ("weightedFontFamily",)
+_BODY_STYLE = "NORMAL_TEXT"
 _PARAGRAPH_KEYS = ("spaceAbove", "spaceBelow", "lineSpacing", "keepWithNext", "keepLinesTogether")
 _TEXT_DEFAULTS: _Json = {
     "weightedFontFamily": {"fontFamily": "Arial", "weight": 400},
@@ -54,6 +56,7 @@ class RuledHeadingStyle(NamedTuple):
     space_above_pt: NonNegativeInt
     space_below_pt: NonNegativeInt
     line_spacing: PositiveInt
+    body: bool = False
 
 
 class RuledHeadingTarget(BaseModel):
@@ -71,6 +74,7 @@ class RuledHeadingTarget(BaseModel):
     line_spacing: PositiveInt = Field(ge=100, le=200, strict=True)
     source_element: dict[str, JsonValue]
     prefixed: bool = Field(default=True, strict=True)
+    body: bool = Field(default=False, strict=True)
 
     @property
     def text_start(self) -> int:
@@ -85,12 +89,13 @@ def plan_ruled_heading(
     style: RuledHeadingStyle,
 ) -> RuledHeadingTarget | None:
     element = obj(content[ordinal])
-    prefixed = _starts_with_boundary(element)
-    runs = _ruled_text_runs(element, prefixed=prefixed)
+    prefixed = _starts_with_boundary(element, body=style.body)
+    runs = _ruled_text_runs(element, prefixed=prefixed, body=style.body)
     if (
         runs is None
         or not _position_known(content, ordinal)
         or not (prefixed or _plain_arabic_heading(runs, style))
+        or (style.body and not (prefixed and _inherits_font(runs)))
     ):
         return None
     target = RuledHeadingTarget(
@@ -106,6 +111,7 @@ def plan_ruled_heading(
         line_spacing=style.line_spacing,
         source_element=deepcopy(element),
         prefixed=prefixed,
+        body=style.body,
     )
     if target.text_start >= target.end:
         return None
@@ -122,6 +128,16 @@ def ruled_heading_requests(target: RuledHeadingTarget) -> list[_Json]:
         "startIndex": target.text_start,
         "endIndex": target.end,
     }
+    if target.body:
+        return [
+            {
+                "updateTextStyle": {
+                    "range": text_range,
+                    "textStyle": {"weightedFontFamily": {"fontFamily": target.family}},
+                    "fields": "weightedFontFamily",
+                }
+            }
+        ]
     return [
         {
             "updateTextStyle": {
@@ -163,14 +179,14 @@ def project_ruled_headings(
         if (
             element.get("startIndex") != target.start
             or element.get("endIndex") != target.end + 1
-            or _ruled_text_runs(element, prefixed=target.prefixed) is None
+            or _ruled_text_runs(element, prefixed=target.prefixed, body=target.body) is None
         ):
             raise ValueError
         named = _named_styles(document, target.tab_id)
         paragraph_style = obj(paragraph.setdefault("paragraphStyle", {}))
         chain = _named_chain(named, paragraph_style, "paragraphStyle")
         expected_layout = _expected_layout(target)
-        for key in _PARAGRAPH_KEYS:
+        for key in () if target.body else _PARAGRAPH_KEYS:
             value = paragraph_style.pop(key, None)
             if applied and not _matches(
                 _effective(key, value, chain, _PARAGRAPH_DEFAULTS), expected_layout[key]
@@ -196,7 +212,7 @@ def _canonical_parts(
         run = obj(part["textRun"])
         style = obj(run.setdefault("textStyle", {}))
         visible = str(run["content"]) != "\n"
-        for key in _TEXT_KEYS:
+        for key in _BODY_TEXT_KEYS if target.body else _TEXT_KEYS:
             observed = style.pop(key, None)
             if applied and visible and not _text_value_matches(key, observed, chain, expected[key]):
                 raise ValueError
@@ -248,24 +264,31 @@ def _effective(key: str, observed: JsonValue, chain: list[_Json], defaults: _Jso
     return defaults.get(key)
 
 
-def _heading_parts(element: _Json) -> list[JsonValue] | None:
+def _heading_parts(element: _Json, *, body: bool) -> list[JsonValue] | None:
     paragraph = element.get("paragraph")
     if not isinstance(paragraph, dict) or "bullet" in paragraph:
         return None
     style = paragraph.get("paragraphStyle")
     parts = paragraph.get("elements")
-    if (
-        not isinstance(style, dict)
-        or style.get("namedStyleType") not in _HEADING_STYLES
-        or not isinstance(parts, list)
-    ):
+    if not isinstance(style, dict) or not isinstance(parts, list):
         return None
-    return parts
+    named = style.get("namedStyleType")
+    if named == _BODY_STYLE if body else named in _HEADING_STYLES:
+        return parts
+    return None
 
 
-def _starts_with_boundary(element: _Json) -> bool:
-    parts = _heading_parts(element)
+def _starts_with_boundary(element: _Json, *, body: bool) -> bool:
+    parts = _heading_parts(element, body=body)
     return parts is not None and bool(parts) and _leading_boundary(parts[0])
+
+
+def _inherits_font(runs: list[_Json]) -> bool:
+    return all(
+        "weightedFontFamily" not in (style := obj(run.get("textStyle", {})))
+        and style.get("bold") is not True
+        for run in runs
+    )
 
 
 def _plain_arabic_heading(runs: list[_Json], style: RuledHeadingStyle) -> bool:
@@ -278,8 +301,8 @@ def _plain_arabic_heading(runs: list[_Json], style: RuledHeadingStyle) -> bool:
     )
 
 
-def _ruled_text_runs(element: _Json, *, prefixed: bool) -> list[_Json] | None:
-    parts = _heading_parts(element)
+def _ruled_text_runs(element: _Json, *, prefixed: bool, body: bool) -> list[_Json] | None:
+    parts = _heading_parts(element, body=body)
     if (
         parts is None
         or not parts[int(prefixed) :]

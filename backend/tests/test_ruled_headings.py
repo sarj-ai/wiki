@@ -242,3 +242,74 @@ def test_arabic_heading_projection_rejects_a_wrong_style(key: str, value: Json) 
 )
 def test_only_plain_arabic_headings_are_styled_without_a_prefix(document: Json) -> None:
     assert _plan(document).headings == ()
+
+
+_SMALL_PRINT: Json = {"fontSize": {"magnitude": 8, "unit": "PT"}}
+_RULED_NOTE = ruled_document(_BASE, named="NORMAL_TEXT", run_style=_SMALL_PRINT)
+
+
+def test_body_text_merged_with_a_rule_gets_only_the_sarj_family() -> None:
+    plan = _plan(_RULED_NOTE)
+    assert [(h.start, h.family, h.body) for h in plan.headings] == [(RULED_START, "Nunito", True)]
+    assert table_font_requests(plan) == [
+        {
+            "updateTextStyle": {
+                "range": {
+                    "tabId": "tab-a",
+                    "startIndex": RULED_START + 1,
+                    "endIndex": RULED_START + 1 + utf16(RULED_TEXT),
+                },
+                "textStyle": {"weightedFontFamily": {"fontFamily": "Nunito"}},
+                "fields": "weightedFontFamily",
+            }
+        }
+    ]
+
+
+def test_ruled_body_readback_matches_and_a_repeat_plans_nothing() -> None:
+    plan = _plan(_RULED_NOTE)
+    output = docs_readback(_RULED_NOTE, table_font_requests(plan))
+    assert project_table_fonts(_RULED_NOTE, plan, applied=True) is None
+    assert project_table_fonts(output, plan, applied=True) == project_table_fonts(_RULED_NOTE, plan)
+    assert _plan(output).headings == ()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("weightedFontFamily", {"fontFamily": "Arial", "weight": 400}),
+        ("fontSize", {"magnitude": 11, "unit": "PT"}),
+        ("bold", True),
+        ("foregroundColor", {"color": {"rgbColor": {"red": 1}}}),
+    ],
+    ids=["family", "size", "bold", "color"],
+)
+def test_ruled_body_projection_rejects_any_other_text_change(key: str, value: Json) -> None:
+    plan = _plan(_RULED_NOTE)
+    output = docs_readback(_RULED_NOTE, table_font_requests(plan))
+    run = obj(obj(array(ruled_heading(output)["elements"])[1])["textRun"])
+    obj(run["textStyle"])[key] = value
+    assert project_table_fonts(output, plan, applied=True) != project_table_fonts(_RULED_NOTE, plan)
+
+
+def test_ruled_body_projection_rejects_a_layout_change() -> None:
+    plan = _plan(_RULED_NOTE)
+    output = docs_readback(_RULED_NOTE, table_font_requests(plan))
+    obj(ruled_heading(output)["paragraphStyle"])["lineSpacing"] = 115
+    assert project_table_fonts(output, plan, applied=True) != project_table_fonts(_RULED_NOTE, plan)
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        ruled_document(_BASE, named="NORMAL_TEXT", prefixed=False),
+        ruled_document(_BASE, named="NORMAL_TEXT", run_style={"bold": True}),
+        ruled_document(
+            _BASE, named="NORMAL_TEXT", run_style={"weightedFontFamily": {"fontFamily": "Georgia"}}
+        ),
+        ruled_document(_BASE, named="NORMAL_TEXT", text="دليل Sarj"),
+    ],
+    ids=["no-rule", "bold", "authored-family", "mixed-script"],
+)
+def test_other_ruled_body_text_is_left_alone(document: Json) -> None:
+    assert _plan(document).headings == ()
