@@ -80,6 +80,10 @@ _PLAN_ERRORS = (KeyError, IndexError, TypeError, ValueError)
 _NUMBER_ALIGNMENT = "END"
 _MIN_NUMBER_CELLS = 2
 _PER_UNIT = re.compile(r"(?P<amount>.+?)[ \u00a0]*/[ \u00a0]*[A-Za-z]{1,12}")
+_DURATION_PART = r"\d+(?:\.\d+)?[ \u00a0]?(?:d|h|hr|hrs|m|min|mins|s|sec|secs|ms)"
+_COMPOUND_DURATION = re.compile(
+    rf"{_DURATION_PART}(?:[ \u00a0]+{_DURATION_PART}){{1,2}}", re.IGNORECASE
+)
 _PROOF_ERRORS = (*_PLAN_ERRORS, AttributeError)
 _STYLE_KEYS = frozenset(
     {
@@ -1021,8 +1025,10 @@ def _number_column(values: list[str]) -> bool:
 
 def _number_like(value: str) -> bool:
     per_unit = _PER_UNIT.fullmatch(value)
-    return numeric_table_value(value) or (
-        per_unit is not None and numeric_table_value(per_unit.group("amount"))
+    return (
+        numeric_table_value(value)
+        or _COMPOUND_DURATION.fullmatch(value) is not None
+        or (per_unit is not None and numeric_table_value(per_unit.group("amount")))
     )
 
 
