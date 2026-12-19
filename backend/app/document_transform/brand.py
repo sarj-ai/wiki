@@ -6,7 +6,7 @@ import hashlib
 from itertools import accumulate, pairwise
 import json
 import re
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import JsonValue
 
@@ -29,6 +29,7 @@ from app.document_transform.ir import (
     TextBlock,
     TextHighlight,
     TextSpan,
+    custom_text_colors,
     has_arabic_letter,
     utf16_length,
 )
@@ -633,6 +634,7 @@ def _block_text_style_requests(
     if not preserve_native_style:
         requests.extend(_emphasis_requests(block, range_value))
         requests.extend(_highlight_requests(block, range_value))
+        requests.extend(_text_color_requests(block, range_value))
     return requests
 
 
@@ -667,6 +669,21 @@ def _emphasis_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsR
 
 
 def _highlight_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
+    return _colored_span_requests(block, range_value, authored_highlights(block), "backgroundColor")
+
+
+def _text_color_requests(block: TextBlock, range_value: DocsRequest) -> list[DocsRequest]:
+    return _colored_span_requests(
+        block, range_value, authored_text_colors(block), "foregroundColor"
+    )
+
+
+def _colored_span_requests(
+    block: TextBlock,
+    range_value: DocsRequest,
+    spans: tuple[TextHighlight, ...],
+    field: Literal["backgroundColor", "foregroundColor"],
+) -> list[DocsRequest]:
     match range_value:
         case {"startIndex": int() as start, "endIndex": int() as end} if end - start == (
             utf16_length(block.text)
@@ -679,16 +696,14 @@ def _highlight_requests(block: TextBlock, range_value: DocsRequest) -> list[Docs
             "updateTextStyle": {
                 "range": {
                     **range_value,
-                    "startIndex": start + highlight.start,
-                    "endIndex": start + highlight.end,
+                    "startIndex": start + span.start,
+                    "endIndex": start + span.end,
                 },
-                "textStyle": {
-                    "backgroundColor": {"color": {"rgbColor": _rgb_color(highlight.color)}}
-                },
-                "fields": "backgroundColor",
+                "textStyle": {field: {"color": {"rgbColor": _rgb_color(span.color)}}},
+                "fields": field,
             }
         }
-        for highlight in authored_highlights(block)
+        for span in spans
     ]
 
 
@@ -989,6 +1004,17 @@ def authored_highlights(block: TextBlock) -> tuple[TextHighlight, ...]:
     ):
         return ()
     return block.authored_highlights
+
+
+def authored_text_colors(block: TextBlock) -> tuple[TextHighlight, ...]:
+    if (
+        block.kind is not BlockKind.PARAGRAPH
+        or block.native_named_style is not None
+        or block.requires_font_only_format
+        or block.source_style_text_sha256 != block.sha256
+    ):
+        return ()
+    return custom_text_colors(block)
 
 
 def authored_bold_spans(block: TextBlock) -> tuple[TextSpan, ...]:

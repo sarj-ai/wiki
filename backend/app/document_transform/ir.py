@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
@@ -13,6 +13,7 @@ import unicodedata
 
 from pydantic import JsonValue
 
+from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.code_syntax import is_code_font_family
 from app.document_transform.errors import SourceTooLargeError, UnsupportedSourceError
 from app.document_transform.limits import MAX_MARKDOWN_BYTES
@@ -31,6 +32,7 @@ _MAX_SHORT_TITLE_WORDS = 6
 _MAX_AUTHORED_LABEL_LENGTH = 80
 _MIN_TERMINAL_TEXT_RUN_COUNT = 2
 _RGB_CHANNEL_MAX = 255
+_BLACK_TEXT = "#000000"
 _NUMERIC_MICROSECOND_UNIT_PATTERN = re.compile(r"(?<![\w.,])([0-9]+(?:\.[0-9]+)?[ \t]*)µs(?!\w)")
 
 
@@ -110,6 +112,7 @@ class TextBlock:
     authored_emphasis: tuple[tuple[str, bool], ...] = ()
     authored_label_end: int | None = None
     authored_highlights: tuple[TextHighlight, ...] = ()
+    authored_colors: tuple[TextHighlight, ...] = ()
     authored_bold: tuple[TextSpan, ...] = ()
     authored_italic: tuple[TextSpan, ...] = ()
     authored_underline: tuple[TextSpan, ...] = ()
@@ -683,6 +686,7 @@ def _parse_structural_element(
         authored_emphasis=uniform_authored_emphasis(elements),
         authored_label_end=leading_bold_label_end(paragraph_data),
         authored_highlights=authored_highlight_ranges(paragraph_data),
+        authored_colors=authored_color_ranges(paragraph_data),
         authored_bold=authored_bold_ranges(paragraph_data),
         authored_italic=_authored_style_ranges(paragraph_data, "italic"),
         authored_underline=_authored_style_ranges(paragraph_data, "underline"),
@@ -785,6 +789,21 @@ def leading_bold_label_end(paragraph: dict[str, JsonValue]) -> int | None:
 
 
 def authored_highlight_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextHighlight, ...]:
+    return _colored_ranges(paragraph, highlight_hex)
+
+
+def authored_color_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextHighlight, ...]:
+    return _colored_ranges(paragraph, text_color_hex)
+
+
+def custom_text_colors(block: TextBlock) -> tuple[TextHighlight, ...]:
+    default_colors = {_BLACK_TEXT, CURRENT_BRAND_MANIFEST.colors.ink.lower()}
+    return tuple(span for span in block.authored_colors if span.color not in default_colors)
+
+
+def _colored_ranges(
+    paragraph: dict[str, JsonValue], read_color: Callable[[JsonValue], str | None]
+) -> tuple[TextHighlight, ...]:
     match paragraph.get("elements"):
         case list() as elements:
             pass
@@ -800,7 +819,7 @@ def authored_highlight_ranges(paragraph: dict[str, JsonValue]) -> tuple[TextHigh
         start = cursor
         visible_end = start + utf16_length(content.removesuffix("\n"))
         cursor = start + utf16_length(content)
-        color = highlight_hex(run.get("textStyle"))
+        color = read_color(run.get("textStyle"))
         if color is None or visible_end == start:
             continue
         if ranges and ranges[-1].end == start and ranges[-1].color == color:
@@ -882,9 +901,20 @@ def has_arabic_letter(text: str) -> bool:
 def highlight_hex(style: JsonValue) -> str | None:
     match style:
         case {"backgroundColor": {"color": {"rgbColor": dict() as rgb}}}:
-            pass
+            return _rgb_hex(rgb)
         case _:
             return None
+
+
+def text_color_hex(style: JsonValue) -> str | None:
+    match style:
+        case {"foregroundColor": {"color": {"rgbColor": dict() as rgb}}}:
+            return _rgb_hex(rgb)
+        case _:
+            return None
+
+
+def _rgb_hex(rgb: dict[str, JsonValue]) -> str | None:
     channels: list[float] = []
     for name in ("red", "green", "blue"):
         value = rgb.get(name, 0)

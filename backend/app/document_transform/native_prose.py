@@ -107,7 +107,7 @@ def brandable_prose(paragraph: dict[str, JsonValue], *, start: int, end: int) ->
     reapplied_marks = (
         {"bold", "italic"}
         if "bullet" in paragraph
-        else {"bold", "italic", "underline", "strikethrough"}
+        else {"bold", "italic", "underline", "strikethrough", *_body_text_color(paragraph)}
     )
     styles = [
         element.text_run.text_style.model_dump(
@@ -117,6 +117,16 @@ def brandable_prose(paragraph: dict[str, JsonValue], *, start: int, end: int) ->
         if element.text_run.content != "\n"
     ]
     return bool(styles) and all(style == styles[0] for style in styles)
+
+
+def _body_text_color(paragraph: dict[str, JsonValue]) -> set[str]:
+    match paragraph.get("paragraphStyle"):
+        case {"namedStyleType": "NORMAL_TEXT"} | None:
+            return {"foreground_color"}
+        case dict() as style if "namedStyleType" not in style:
+            return {"foreground_color"}
+        case _:
+            return set()
 
 
 def linked_prose_tail(paragraph: object, *, start: int, end: int) -> NativeProseTail | None:
