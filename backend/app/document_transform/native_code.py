@@ -144,9 +144,7 @@ def _plan_group(
     if "".join(token.text for token in syntax.tokens) != lexical_text:
         msg = "Code syntax did not preserve the source"
         raise ValueError(msg)
-    if syntax.language is None and not _preformatted_without_language(
-        lexical_text, fenced=group.fenced
-    ):
+    if syntax.language is None:
         return []
     colors = _token_colors(syntax.tokens, code_index(body[0].element["startIndex"])) if body else ()
     result = []
@@ -161,7 +159,7 @@ def _plan_paragraph(
     paragraph: NativeCodeSourceParagraph,
     blocks: _BlockPairs,
     colors: tuple[NativeCodeColor, ...],
-    language: str | None,
+    language: str,
     delta: int,
 ) -> NativeCodeParagraph:
     start, end = (
@@ -187,10 +185,6 @@ def _plan_paragraph(
         code_json(expected),
         selected,
     )
-
-
-def _preformatted_without_language(text: str, *, fenced: bool) -> bool:
-    return bool(text.strip()) and (fenced or "\n" in text.strip("\n"))
 
 
 def _paragraph_colors(
