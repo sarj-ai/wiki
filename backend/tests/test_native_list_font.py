@@ -563,3 +563,65 @@ def test_arabic_list_item_with_authored_spacing_is_skipped() -> None:
     style = obj(obj(_items(source)[0]["paragraph"])["paragraphStyle"])
     style["spaceBelow"] = {"magnitude": 4, "unit": "PT"}
     assert not plan_table_fonts(source, script_list_starts=_starts(source)).lists
+
+
+SUPERSCRIPT: Json = {"baselineOffset": "SUPERSCRIPT"}
+
+
+def _footnote_source(marker: str) -> Json:
+    return _document(
+        [("Enterprise: signed two banks.", {})],
+        [
+            ("Product:", {"bold": True}),
+            (" latency down to 480 ms p50", {}),
+            (marker, SUPERSCRIPT),
+            (".", {}),
+        ],
+    )
+
+
+def _footnote_styled() -> _Styled:
+    source = _footnote_source("4")
+    plan = plan_table_fonts(source, list_font_anchors(parse_google_document(source, title="B")))
+    return _Styled(plan, _apply(source, table_font_requests(plan)))
+
+
+def test_list_item_with_a_footnote_marker_takes_the_brand_font_and_keeps_the_marker() -> None:
+    styled = _footnote_styled()
+    footnoted = _items(styled.document)[1]
+    tampered = deepcopy(styled.document)
+    run_style(paragraph_parts(_items(tampered)[1])[2]).pop("baselineOffset")
+    assert len(styled.plan.lists) == 2
+    assert _visible(footnoted) == [
+        ("Product:", {"bold": True, "weightedFontFamily": NUNITO}),
+        (" latency down to 480 ms p50", {"weightedFontFamily": NUNITO}),
+        ("4", {**SUPERSCRIPT, "weightedFontFamily": NUNITO}),
+        (".", {"weightedFontFamily": NUNITO}),
+    ]
+    assert obj(footnoted["paragraph"])["bullet"] == {"listId": "kix.list.1", "textStyle": {}}
+    assert table_font_proof_matches(styled.document, styled.plan, applied=True)
+    assert not table_font_proof_matches(tampered, styled.plan, applied=True)
+
+
+def test_native_font_proof_binds_the_footnote_marker_of_a_list_item() -> None:
+    source = _footnote_source("4")
+    expected = parse_google_document(source, title="B")
+    proofs = capture_native_font_proof(
+        source, expected, transformed=expected, target_font_family="Nunito"
+    )
+    policy = NativeFontVerificationPolicy(require_target_family=True)
+    actual = _footnote_styled().document
+    tampered = deepcopy(actual)
+    run_style(paragraph_parts(_items(tampered)[1])[2])["baselineOffset"] = "SUBSCRIPT"
+    assert proofs
+    assert verify_native_font_proof(actual, proofs, diagnostic_stage="content", font_policy=policy)
+    assert not verify_native_font_proof(
+        tampered, proofs, diagnostic_stage="content", font_policy=policy
+    )
+
+
+@pytest.mark.parametrize("marker", ["see note 12 b", "4\v5"])
+def test_list_item_with_a_long_or_broken_shifted_run_is_left_alone(marker: str) -> None:
+    source = _footnote_source(marker)
+    plan = plan_table_fonts(source, list_font_anchors(parse_google_document(source, title="B")))
+    assert [target.start for target in plan.lists] == [LIST_START]
