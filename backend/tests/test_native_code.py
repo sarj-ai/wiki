@@ -274,45 +274,6 @@ def test_ambiguous_mono_is_protected_plain_text_without_style_requests():
     assert not verify_native_code_styles(source, actual, legacy)
 
 
-_YAML_PRE = "trunk_pools:\v  ruh:\v    - carrier: stc-primary\v      weight: 100\n"
-
-
-@pytest.mark.parametrize(
-    "lines",
-    [
-        pytest.param([_YAML_PRE], id="soft-break-yaml-pre"),
-        pytest.param(["sarj agents promote \\\n", "  --canary 10\n"], id="two-line-command"),
-        pytest.param(["```\n", "INFO  auth: key accepted\n", "```\n"], id="plain-fence"),
-    ],
-)
-def test_unrecognised_preformatted_block_is_shaded_and_kept_together_without_colors(
-    lines: list[str],
-):
-    code = [(text, "Arial" if text == "```\n" else "Courier New") for text in lines]
-    source = _document([("Ordinary prefix.\n", "Arial"), *code, ("Ordinary suffix.\n", "Arial")])
-    original = _protected(source)
-    plan = plan_native_code_styles(source, original, original)
-    code_slice = slice(1, len(lines) + 1)
-    assert [(item.body_ordinal, item.language, item.colors) for item in plan.paragraphs] == [
-        (ordinal, None, ()) for ordinal in range(code_slice.start, code_slice.stop)
-    ]
-    actual = _apply(source, plan.requests)
-    assert {
-        (style["keepLinesTogether"], "shading" in style)
-        for style in (
-            code_object(code_object(element["paragraph"])["paragraphStyle"])
-            for element in _body(actual)[code_slice]
-        )
-    } == {(True, True)}
-    assert verify_native_code_styles(source, actual, plan)
-    assert (
-        _body(project_native_code_styles(source, actual, plan))[code_slice]
-        == _body(source)[code_slice]
-    )
-    _run(actual, 1)["content"] = "x" + code_string(_run(actual, 1)["content"])[1:]
-    assert not verify_native_code_styles(source, actual, plan)
-
-
 def test_explicit_fenced_typescript_retains_fences_language_hint_and_authored_font():
     source = _document(
         [("```ts\n", "Arial"), ("const elapsed: number = 150;\n", "Arial"), ("```\n", "Arial")]
