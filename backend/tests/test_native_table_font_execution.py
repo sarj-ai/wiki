@@ -47,6 +47,7 @@ from tests.native_table_style_support import (
     ruled_heading,
     small_print_document,
     table_rows,
+    with_body_shading,
     with_cell_line_spacing,
 )
 from tests.test_document_transform import (
@@ -496,6 +497,7 @@ class _TableStyleGateway(_Gateway):
             id="docs-single-line-cells",
         ),
         pytest.param(arabic_document(imported_document), id="arabic"),
+        pytest.param(with_body_shading(imported_document(padding_pt=5)), id="status-shading"),
     ],
 )
 async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(

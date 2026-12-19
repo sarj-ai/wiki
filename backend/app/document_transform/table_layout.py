@@ -21,6 +21,10 @@ _CHARACTER_WIDTH_TWIPS = 110  # Conservative 5.5 pt at the shared 10 pt table fo
 _MIN_FITTED_COLUMNS = 2
 _CELL_MARGIN_CHARACTERS = 3
 _MAX_UNWRAPPED_LABEL_CHARACTERS = 24
+_MAX_SHORT_VALUE_CHARACTERS = 16
+_MAX_SHORT_VALUE_WORDS = 3
+_WIDE_CHARACTER_WIDTH = 1.8
+_EMOJI_WIDTH = 2.4
 _INTEGER = r"(?:\d{1,3}(?:[,\u00a0\u2009\u202f '’]\d{3})+|\d{1,2}(?:,\d{2})+,\d{3}|\d+)"
 _COMMA_INTEGER = r"(?:\d{1,3}(?:[.\u00a0\u2009\u202f '’]\d{3})+|\d+)"
 _DOT_GROUPED_INTEGER = r"\d{1,3}(?:\.\d{3})+"
@@ -83,7 +87,7 @@ def _text_width(value: str) -> float:
         if unicodedata.combining(char):
             continue
         if unicodedata.east_asian_width(char) in {"W", "F"}:
-            width += 1.8
+            width += _EMOJI_WIDTH if unicodedata.category(char) == "So" else _WIDE_CHARACTER_WIDTH
         elif char in "ilI.,:;|'! ":
             width += 0.45
         elif char in "MW@%":
@@ -136,7 +140,11 @@ def fitted_table_column_widths(
         _with_unwrapped_label(demand, _label_width(rows, column, header_rows=header_rows))
         for column, demand in enumerate(demands)
     ]
-    for candidate in (labelled, demands):
+    unwrapped = [
+        _with_unwrapped_label(demand, _short_value_width(rows, column, header_rows=header_rows))
+        for column, demand in enumerate(labelled)
+    ]
+    for candidate in (unwrapped, labelled, demands):
         if sum(item.minimum * _CHARACTER_WIDTH_TWIPS for item in candidate) < total:
             return _distribute_widths(candidate, total=total)
     return None
@@ -144,6 +152,20 @@ def fitted_table_column_widths(
 
 def _label_width(rows: tuple[tuple[str, ...], ...], column: int, *, header_rows: int) -> float:
     return max((_text_width(row[column]) for row in rows[:header_rows]), default=0)
+
+
+def _short_value_width(
+    rows: tuple[tuple[str, ...], ...], column: int, *, header_rows: int
+) -> float:
+    return max(
+        (
+            width
+            for row in rows[header_rows:]
+            if len(row[column].split()) <= _MAX_SHORT_VALUE_WORDS
+            and (width := _text_width(row[column])) <= _MAX_SHORT_VALUE_CHARACTERS
+        ),
+        default=0,
+    )
 
 
 def _with_unwrapped_label(demand: _ColumnDemand, label: float) -> _ColumnDemand:
