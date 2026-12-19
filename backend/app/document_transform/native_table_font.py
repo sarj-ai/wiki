@@ -23,6 +23,15 @@ from app.document_transform.ir import MAX_DOC_TABS, utf16_length
 from app.document_transform.native_font_context import resolve_native_font_values
 from app.document_transform.readability_geometry import readable_table_width
 from app.document_transform.readability_json import array, integer, obj, plain_text
+from app.document_transform.ruled_headings import (
+    HeadingAnchor,
+    RuledHeadingStyle,
+    RuledHeadingTarget,
+    plan_ruled_heading,
+    project_ruled_headings,
+    ruled_heading_element,
+    ruled_heading_requests,
+)
 from app.document_transform.table_contrast import table_text_has_readable_contrast
 from app.document_transform.table_layout import fitted_table_column_widths
 from app.identifiers import DocsTabId
@@ -205,6 +214,7 @@ class TableFontPlan(BaseModel):
     targets: tuple[TableFontTarget, ...] = Field(max_length=_MAX_TARGETS)
     lists: tuple[ListFontTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
     paragraphs: tuple[ScriptParagraphTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
+    headings: tuple[RuledHeadingTarget, ...] = Field(default=(), max_length=_MAX_TARGETS)
     inventory_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     parents_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     skipped_paragraphs: NonNegativeInt = Field(le=100_000, strict=True)
@@ -235,6 +245,7 @@ def plan_table_fonts(
     document: _Json,
     list_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
     script_starts: frozenset[tuple[DocsTabId, int]] = frozenset(),
+    heading_styles: Mapping[HeadingAnchor, RuledHeadingStyle] | None = None,
 ) -> TableFontPlan:
     tables: list[TableStyleTarget] = []
     targets: list[TableFontTarget] = []
@@ -256,15 +267,18 @@ def plan_table_fonts(
     proof_tables, proof_targets = tuple(tables), tuple(targets)
     proof_lists = _list_targets(document, list_starts)
     proof_paragraphs = _body_targets(document, script_starts, _plan_script_paragraph)
+    proof_headings = _heading_targets(document, heading_styles or {})
     projected = _project(document, proof_tables, proof_targets, applied=False)
     _project_lists(projected, proof_lists, applied=False)
     _project_script_paragraphs(projected, proof_paragraphs, applied=False)
+    project_ruled_headings(projected, proof_headings, applied=False)
     return TableFontPlan(
         tables=proof_tables,
         targets=proof_targets,
         lists=proof_lists,
         paragraphs=proof_paragraphs,
-        inventory_sha256=_inventory(projected, proof_lists, proof_paragraphs),
+        headings=proof_headings,
+        inventory_sha256=_inventory(projected, proof_lists, proof_paragraphs, proof_headings),
         parents_sha256=_parents(document),
         skipped_paragraphs=skipped,
     )
@@ -275,15 +289,20 @@ def project_table_fonts(
 ) -> _Json | None:
     try:
         result = _project(document, plan.tables, plan.targets, applied=applied)
-        _project_lists(result, plan.lists, applied=applied)
-        _project_script_paragraphs(result, plan.paragraphs, applied=applied)
+        _project_body_targets(result, plan, applied=applied)
         parents = _parents(document)
-        inventory = _inventory(result, plan.lists, plan.paragraphs)
+        inventory = _inventory(result, plan.lists, plan.paragraphs, plan.headings)
     except _PROOF_ERRORS:
         return None
     if parents != plan.parents_sha256 or inventory != plan.inventory_sha256:
         return None
     return result
+
+
+def _project_body_targets(result: _Json, plan: TableFontPlan, *, applied: bool) -> None:
+    _project_lists(result, plan.lists, applied=applied)
+    _project_script_paragraphs(result, plan.paragraphs, applied=applied)
+    project_ruled_headings(result, plan.headings, applied=applied)
 
 
 def table_font_requests(plan: TableFontPlan) -> list[_Json]:
@@ -318,6 +337,8 @@ def table_font_requests(plan: TableFontPlan) -> list[_Json]:
     for paragraph in plan.paragraphs:
         requests.extend(_list_run_request(paragraph, run) for run in paragraph.runs)
         requests.append(_script_layout_request(paragraph))
+    for heading in plan.headings:
+        requests.extend(ruled_heading_requests(heading))
     return requests
 
 
@@ -335,13 +356,20 @@ def _script_layout_request(target: ScriptParagraphTarget) -> _Json:
 
 
 def script_font_proof_document(document: _Json, plan: TableFontPlan, *, applied: bool) -> _Json:
-    if not plan.paragraphs or project_table_fonts(document, plan, applied=applied) is None:
+    restored = [
+        *(
+            (target.tab_id, target.body_ordinal, target.source_element)
+            for target in plan.paragraphs
+        ),
+        *((target.tab_id, target.body_ordinal, target.source_element) for target in plan.headings),
+    ]
+    if not restored or project_table_fonts(document, plan, applied=applied) is None:
         return document
     result = deepcopy(document)
     tabs = _tabs(result)
-    for target in plan.paragraphs:
-        content = array(obj(tabs[target.tab_id]["body"])["content"])
-        content[target.body_ordinal] = deepcopy(target.source_element)
+    for tab_id, ordinal, source in restored:
+        content = array(obj(tabs[tab_id]["body"])["content"])
+        content[ordinal] = deepcopy(source)
     return result
 
 
@@ -1370,6 +1398,7 @@ def _inventory(
     document: _Json,
     lists: tuple[ListFontTarget, ...] = (),
     paragraphs: tuple[ScriptParagraphTarget, ...] = (),
+    headings: tuple[RuledHeadingTarget, ...] = (),
 ) -> str:
     tables: list[JsonValue] = []
     tabs = _tabs(document)
@@ -1377,7 +1406,7 @@ def _inventory(
         for ordinal, element in enumerate(array(obj(tab.get("body", {})).get("content", []))):
             if "table" in obj(element):
                 tables.append([tab_id, ordinal, element])
-    if not lists and not paragraphs:
+    if not lists and not paragraphs and not headings:
         return _sha(tables)
     items: list[JsonValue] = []
     for target in lists:
@@ -1391,10 +1420,30 @@ def _inventory(
             [target.tab_id, target.body_ordinal, _list_element(tabs, target)]
             for target in paragraphs
         ]
+    if headings:
+        payload["headings"] = [
+            [target.tab_id, target.body_ordinal, ruled_heading_element(tabs, target)]
+            for target in headings
+        ]
     return _sha(payload)
 
 
 _LIST_PARAGRAPH_KEYS = frozenset({"elements", "paragraphStyle", "bullet"})
+
+
+def _heading_targets(
+    document: _Json, styles: Mapping[HeadingAnchor, RuledHeadingStyle]
+) -> tuple[RuledHeadingTarget, ...]:
+    def plan(
+        document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
+    ) -> RuledHeadingTarget | None:
+        start = obj(content[ordinal]).get("startIndex")
+        style = styles.get(HeadingAnchor(tab_id, start)) if isinstance(start, int) else None
+        return (
+            None if style is None else plan_ruled_heading(document, tab_id, content, ordinal, style)
+        )
+
+    return _body_targets(document, frozenset(styles), plan)
 
 
 def _list_targets(

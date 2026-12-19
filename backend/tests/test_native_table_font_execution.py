@@ -37,6 +37,8 @@ from tests.native_table_style_support import (
     arabic_document,
     bold_cells,
     paragraph_text,
+    ruled_document,
+    ruled_heading,
     table_rows,
     with_cell_line_spacing,
 )
@@ -547,3 +549,37 @@ async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
     assert not again.changed
     assert not again.needs_review
     assert len(writes) == 1
+
+
+async def test_ruled_heading_is_formatted_in_place_verified_and_repeat_noop() -> None:
+    document = ruled_document(_branded_google_document())
+    gateway = _TableStyleGateway(document)
+    store = _CheckpointStore([])
+    request = DocumentTransformRequest(
+        source=DriveFileSource(
+            kind="drive_file", file_id=FileId("source"), expected_modified_time="now"
+        ),
+        mode=TransformMode.FORMAT,
+        output_strategy=OutputStrategy.IN_PLACE,
+    )
+
+    def executor() -> DocumentTransformExecutor:
+        return DocumentTransformExecutor(
+            gateway=gateway,
+            generator=_Generator(),
+            checkpoint_store=store,
+            task_id=TaskId(uuid.uuid7()),
+            lease_token=uuid.uuid7(),
+            checkpoint_generation=store.generation,
+        )
+
+    result = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    assert result.changed
+    assert not result.needs_review
+    assert any("horizontal rule" in finding.detail for finding in result.findings)
+    assert (
+        array(ruled_heading(document)["elements"])[0]
+        == array(ruled_heading(ruled_document(_branded_google_document()))["elements"])[0]
+    )
+    again = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
