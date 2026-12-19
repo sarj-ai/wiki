@@ -227,7 +227,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-header-labels-v1-cell-lines-v1-inline-bold-v1-arabic-font-v1-inline-italic-v1-inline-marks-v1"
     "-merged-cell-lines-v1-whole-rows-v1-label-keep-v1-merged-cells-v1-indent-v1-ruled-headings-v1"
     "-text-colors-v1-code-block-edges-v1-small-print-v1-status-shading-v1"
-    "-number-columns-v1-code-shading-v1-line-blocks-v1"
+    "-number-columns-v1-code-shading-v1-line-blocks-v1-arabic-headings-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -2551,8 +2551,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             )
         if _sets_arabic_font(candidate):
             detail += " Arabic text was set in Tajawal with body line spacing; its direction and alignment were preserved."
-        if candidate.headings:
-            detail += " Headings that share a line with a horizontal rule or the end of a code block were set in the Sarj heading style; the rule and code block were kept."
+        detail += _heading_scope_detail(candidate)
         if candidate.skipped_paragraphs:
             detail += " Code, non-Latin script and rich table content kept their original fonts."
         return _TableFontScope(
@@ -4076,6 +4075,16 @@ def script_font_anchors(document: DocumentIR) -> frozenset[tuple[DocsTabId, int]
         and not block.preserved_visual_authority
         and block.preserved_paragraph_style_sha256 is None
     )
+
+
+def _heading_scope_detail(plan: TableFontPlan) -> str:
+    prefixed = {heading.prefixed for heading in plan.headings}
+    detail = ""
+    if True in prefixed:
+        detail += " Headings that share a line with a horizontal rule or the end of a code block were set in the Sarj heading style; the rule and code block were kept."
+    if False in prefixed:
+        detail += " Arabic headings were set in the Sarj heading style in Tajawal; their direction and alignment were kept."
+    return detail
 
 
 def _sets_arabic_font(plan: TableFontPlan) -> bool:

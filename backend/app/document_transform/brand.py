@@ -21,6 +21,7 @@ from app.document_transform.custom_furniture import CustomHeaderTitleTarget
 from app.document_transform.errors import SourceTooLargeError, UnsupportedSourceError
 from app.document_transform.gateway import TabHeader
 from app.document_transform.ir import (
+    ARABIC_FONT_FAMILY,
     LISTED_BLOCK_KINDS,
     BlockKind,
     DocumentIR,
@@ -29,6 +30,7 @@ from app.document_transform.ir import (
     TextBlock,
     TextHighlight,
     TextSpan,
+    arabic_letters_only,
     custom_text_colors,
     has_arabic_letter,
     utf16_length,
@@ -863,7 +865,7 @@ def ruled_heading_styles(
             continue
         spacing = paragraph_spacing(block, profile)
         styles[HeadingAnchor(source.tab_id, source.start_index)] = RuledHeadingStyle(
-            family=profile.font_family,
+            family=ARABIC_FONT_FAMILY if arabic_letters_only(block.text) else profile.font_family,
             size_pt=_font_size(block, profile),
             color=paragraph_color(block, profile),
             space_above_pt=spacing.above,

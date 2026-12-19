@@ -430,18 +430,21 @@ def ruled_document(
     text: str = RULED_TEXT,
     run_style: Json | None = None,
     edge: Json | None = None,
+    prefixed: bool = True,
 ) -> Json:
     document = deepcopy(base)
     document["documentId"] = "source"
     tab = obj(obj(array(document["tabs"])[0])["documentTab"])
     array(obj(tab["namedStyles"])["styles"]).append(deepcopy(_RULED_HEADING_3))
-    end = RULED_START + 1 + utf16(text) + 1
+    text_start = RULED_START + int(prefixed)
+    end = text_start + utf16(text) + 1
+    prefix = [_indexed(RULED_START, text_start, deepcopy(edge or RULE_EDGE))] if prefixed else []
     paragraph: Json = {
-        "paragraphStyle": {"namedStyleType": named, "direction": "LEFT_TO_RIGHT"},
-        "elements": [
-            _indexed(RULED_START, RULED_START + 1, deepcopy(edge or RULE_EDGE)),
-            _ruled_run(RULED_START + 1, text + "\n", run_style),
-        ],
+        "paragraphStyle": {
+            "namedStyleType": named,
+            "direction": "LEFT_TO_RIGHT" if prefixed else "RIGHT_TO_LEFT",
+        },
+        "elements": [*prefix, _ruled_run(text_start, text + "\n", run_style)],
     }
     array(obj(tab["body"])["content"]).append(_indexed(RULED_START, end, {"paragraph": paragraph}))
     return document

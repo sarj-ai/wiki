@@ -59,7 +59,7 @@ def _plan(document: Json) -> TableFontPlan:
     return plan_table_fonts(document, heading_styles=ruled_heading_styles(ir, SarjBrandProfile()))
 
 
-def docs_readback(document: Json, requests: list[Json]) -> Json:
+def docs_readback(document: Json, requests: list[Json], *, first: int = 1) -> Json:
     result = deepcopy(document)
     paragraph = ruled_heading(result)
     for request in requests:
@@ -68,7 +68,7 @@ def docs_readback(document: Json, requests: list[Json]) -> Json:
         if update := request.get("updateTextStyle"):
             style = {k: v for k, v in obj(obj(update)["textStyle"]).items() if k != "bold"}
             family = obj(style.pop("weightedFontFamily"))
-            for part in array(paragraph["elements"])[1:]:
+            for part in array(paragraph["elements"])[first:]:
                 run_style = obj(obj(obj(part)["textRun"])["textStyle"])
                 run_style.update(deepcopy(style))
                 run_style["weightedFontFamily"] = {**family, "weight": 400}
@@ -175,3 +175,70 @@ def test_heading_after_a_code_block_is_planned_after_the_block_edge() -> None:
 )
 def test_only_a_plain_code_block_edge_counts_as_a_heading_prefix(edge: Json) -> None:
     assert _plan(ruled_document(_BASE, edge=edge)).headings == ()
+
+
+_ARABIC_TEXT = "دليل استخدام الوكيل"
+_ARABIC_HEADING = ruled_document(_BASE, text=_ARABIC_TEXT, prefixed=False)
+
+
+def test_plain_arabic_heading_is_set_in_tajawal_over_its_whole_text() -> None:
+    plan = _plan(_ARABIC_HEADING)
+    requests = table_font_requests(plan)
+    assert [(h.start, h.end, h.family, h.prefixed) for h in plan.headings] == [
+        (RULED_START, RULED_START + utf16(_ARABIC_TEXT), "Tajawal", False)
+    ]
+    ranges = [obj(next(iter(obj(r).values())))["range"] for r in requests]
+    assert {(integer(obj(r)["startIndex"]), integer(obj(r)["endIndex"])) for r in ranges} == {
+        (RULED_START, RULED_START + utf16(_ARABIC_TEXT))
+    }
+    paragraph_style = obj(obj(requests[1])["updateParagraphStyle"])
+    assert "direction" not in obj(paragraph_style["paragraphStyle"])
+    assert "alignment" not in obj(paragraph_style["paragraphStyle"])
+    assert "namedStyleType" not in str(paragraph_style["fields"])
+
+
+def test_arabic_heading_readback_matches_and_a_repeat_plans_nothing() -> None:
+    plan = _plan(_ARABIC_HEADING)
+    output = docs_readback(_ARABIC_HEADING, table_font_requests(plan), first=0)
+    assert project_table_fonts(_ARABIC_HEADING, plan, applied=True) is None
+    assert project_table_fonts(output, plan, applied=True) == project_table_fonts(
+        _ARABIC_HEADING, plan
+    )
+    assert _plan(output).headings == ()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("weightedFontFamily", {"fontFamily": "Nunito", "weight": 400}),
+        ("foregroundColor", {"color": {"rgbColor": {"red": 1}}}),
+        ("fontSize", {"magnitude": 11, "unit": "PT"}),
+    ],
+    ids=["latin-family", "color", "size"],
+)
+def test_arabic_heading_projection_rejects_a_wrong_style(key: str, value: Json) -> None:
+    plan = _plan(_ARABIC_HEADING)
+    output = docs_readback(_ARABIC_HEADING, table_font_requests(plan), first=0)
+    run = obj(obj(array(ruled_heading(output)["elements"])[0])["textRun"])
+    obj(run["textStyle"])[key] = value
+    assert project_table_fonts(output, plan, applied=True) != project_table_fonts(
+        _ARABIC_HEADING, plan
+    )
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        ruled_document(_BASE, prefixed=False),
+        ruled_document(_BASE, text="دليل Sarj", prefixed=False),
+        ruled_document(
+            _BASE,
+            text=_ARABIC_TEXT,
+            prefixed=False,
+            run_style={"link": {"url": "https://example.test"}},
+        ),
+    ],
+    ids=["latin", "mixed-script", "linked"],
+)
+def test_only_plain_arabic_headings_are_styled_without_a_prefix(document: Json) -> None:
+    assert _plan(document).headings == ()

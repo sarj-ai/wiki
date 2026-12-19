@@ -21,6 +21,7 @@ from pydantic import (
 
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.ir import (
+    ARABIC_FONT_FAMILY,
     DOCS_CODE_BLOCK_BOUNDARY,
     MAX_DOC_TABS,
     has_arabic_letter,
@@ -56,7 +57,6 @@ _WHOLE_ROW_MAX_CELL_CHARS = 400
 _SAME_CELL_GAP = 1
 _NEXT_CELL_GAP = 2
 _NEXT_ROW_GAP = 3
-ARABIC_FONT_FAMILY: Literal["Tajawal"] = "Tajawal"
 _BODY_SPACE_BELOW_PT = CURRENT_BRAND_MANIFEST.document.paragraph_space_below_pt
 _SINGLE_LINE_SPACING_PERCENT = 100
 _COLORS = CURRENT_BRAND_MANIFEST.colors

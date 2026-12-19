@@ -5,7 +5,12 @@ from typing import NamedTuple
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, NonNegativeInt, PositiveInt
 
 from app.document_transform.code_syntax import is_code_font_family
-from app.document_transform.ir import DOCS_CODE_BLOCK_BOUNDARY, utf16_length
+from app.document_transform.ir import (
+    ARABIC_FONT_FAMILY,
+    DOCS_CODE_BLOCK_BOUNDARY,
+    arabic_letters_only,
+    utf16_length,
+)
 from app.document_transform.readability_json import array, integer, obj
 from app.identifiers import DocsTabId
 
@@ -65,6 +70,11 @@ class RuledHeadingTarget(BaseModel):
     space_below_pt: NonNegativeInt = Field(le=96, strict=True)
     line_spacing: PositiveInt = Field(ge=100, le=200, strict=True)
     source_element: dict[str, JsonValue]
+    prefixed: bool = Field(default=True, strict=True)
+
+    @property
+    def text_start(self) -> int:
+        return self.start + 1 if self.prefixed else self.start
 
 
 def plan_ruled_heading(
@@ -75,7 +85,13 @@ def plan_ruled_heading(
     style: RuledHeadingStyle,
 ) -> RuledHeadingTarget | None:
     element = obj(content[ordinal])
-    if _ruled_text_runs(element) is None or not _position_known(content, ordinal):
+    prefixed = _starts_with_boundary(element)
+    runs = _ruled_text_runs(element, prefixed=prefixed)
+    if (
+        runs is None
+        or not _position_known(content, ordinal)
+        or not (prefixed or _plain_arabic_heading(runs, style))
+    ):
         return None
     target = RuledHeadingTarget(
         tab_id=tab_id,
@@ -89,8 +105,9 @@ def plan_ruled_heading(
         space_below_pt=style.space_below_pt,
         line_spacing=style.line_spacing,
         source_element=deepcopy(element),
+        prefixed=prefixed,
     )
-    if target.start + 1 >= target.end:
+    if target.text_start >= target.end:
         return None
     try:
         project_ruled_headings(deepcopy(document), (target,), applied=True)
@@ -102,7 +119,7 @@ def plan_ruled_heading(
 def ruled_heading_requests(target: RuledHeadingTarget) -> list[_Json]:
     text_range: _Json = {
         "tabId": target.tab_id,
-        "startIndex": target.start + 1,
+        "startIndex": target.text_start,
         "endIndex": target.end,
     }
     return [
@@ -146,7 +163,7 @@ def project_ruled_headings(
         if (
             element.get("startIndex") != target.start
             or element.get("endIndex") != target.end + 1
-            or _ruled_text_runs(element) is None
+            or _ruled_text_runs(element, prefixed=target.prefixed) is None
         ):
             raise ValueError
         named = _named_styles(document, target.tab_id)
@@ -172,10 +189,9 @@ def ruled_heading_element(tabs: dict[DocsTabId, _Json], target: RuledHeadingTarg
 def _canonical_parts(
     parts: list[JsonValue], target: RuledHeadingTarget, chain: list[_Json], *, applied: bool
 ) -> list[JsonValue]:
-    rule, *runs = parts
     expected = _expected_text(target)
-    merged: list[_Json] = [deepcopy(obj(rule))]
-    for value in runs:
+    merged: list[_Json] = [deepcopy(obj(part)) for part in parts[: int(target.prefixed)]]
+    for value in parts[int(target.prefixed) :]:
         part = deepcopy(obj(value))
         run = obj(part["textRun"])
         style = obj(run.setdefault("textStyle", {}))
@@ -184,8 +200,8 @@ def _canonical_parts(
             observed = style.pop(key, None)
             if applied and visible and not _text_value_matches(key, observed, chain, expected[key]):
                 raise ValueError
-        previous = merged[-1].get("textRun")
-        if len(merged) > 1 and isinstance(previous, dict) and previous.get("textStyle") == style:
+        previous = merged[-1].get("textRun") if merged else None
+        if isinstance(previous, dict) and previous.get("textStyle") == style:
             previous["content"] = str(previous["content"]) + str(run["content"])
             merged[-1]["endIndex"] = part["endIndex"]
         else:
@@ -232,7 +248,7 @@ def _effective(key: str, observed: JsonValue, chain: list[_Json], defaults: _Jso
     return defaults.get(key)
 
 
-def _ruled_text_runs(element: _Json) -> list[_Json] | None:
+def _heading_parts(element: _Json) -> list[JsonValue] | None:
     paragraph = element.get("paragraph")
     if not isinstance(paragraph, dict) or "bullet" in paragraph:
         return None
@@ -242,13 +258,35 @@ def _ruled_text_runs(element: _Json) -> list[_Json] | None:
         not isinstance(style, dict)
         or style.get("namedStyleType") not in _HEADING_STYLES
         or not isinstance(parts, list)
-        or not parts[1:]
     ):
         return None
-    rule, *rest = parts
-    if not _leading_boundary(rule):
+    return parts
+
+
+def _starts_with_boundary(element: _Json) -> bool:
+    parts = _heading_parts(element)
+    return parts is not None and bool(parts) and _leading_boundary(parts[0])
+
+
+def _plain_arabic_heading(runs: list[_Json], style: RuledHeadingStyle) -> bool:
+    visible = [run for run in runs if str(run["content"]) != "\n"]
+    text = "".join(str(run["content"]) for run in visible)
+    return (
+        style.family == ARABIC_FONT_FAMILY
+        and arabic_letters_only(text)
+        and all(run.get("textStyle", {}) == visible[0].get("textStyle", {}) for run in visible)
+    )
+
+
+def _ruled_text_runs(element: _Json, *, prefixed: bool) -> list[_Json] | None:
+    parts = _heading_parts(element)
+    if (
+        parts is None
+        or not parts[int(prefixed) :]
+        or (prefixed and not _leading_boundary(parts[0]))
+    ):
         return None
-    runs = [_plain_run(part) for part in rest]
+    runs = [_plain_run(part) for part in parts[int(prefixed) :]]
     if any(run is None for run in runs):
         return None
     texts = [str(run["content"]) for run in runs if run is not None]
