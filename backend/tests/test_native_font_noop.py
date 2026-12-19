@@ -13,7 +13,7 @@ from app.document_transform.executor import (
 )
 from app.document_transform.gateway import InPlaceStageResult
 from app.document_transform.ir import parse_google_document
-from app.document_transform.native_font_noop import filter_redundant_native_fonts
+from app.document_transform.native_fonts.noop import filter_redundant_native_fonts
 from app.document_transform.schemas import DocumentTransformCheckpoint, TransformMode
 from app.identifiers import DocsRevisionId, TaskId
 from tests.test_document_transform import (

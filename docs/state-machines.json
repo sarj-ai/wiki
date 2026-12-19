@@ -1157,7 +1157,7 @@
       "recovery": "Historical v1 evidence remains v1. It is never upgraded by assumption or rewritten; v2 captures additional required semantic evidence. Optional component hashes remain independent diagnostic evidence, not a completion or dispatch flag.",
       "decision": "convert",
       "sources": [
-        "backend/app/document_transform/native_font_proof.py",
+        "backend/app/document_transform/native_fonts/proof.py",
         "backend/tests/test_native_font_proof.py",
         "backend/tests/test_native_font_proof_v2.py"
       ]

@@ -18,7 +18,7 @@ from app.document_transform.native_code_source import (
     code_object,
     code_string,
 )
-from app.document_transform.native_font_proof import verify_native_unstyled_text
+from app.document_transform.native_fonts.proof import verify_native_unstyled_text
 from app.document_transform.safety import validate_patches
 from app.document_transform.schemas import TextPatch, TransformPhase
 from app.document_transform.unslop import model_editable_blocks

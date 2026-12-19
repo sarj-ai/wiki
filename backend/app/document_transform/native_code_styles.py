@@ -21,7 +21,7 @@ from app.document_transform.native_code_source import (
     code_string,
     code_units,
 )
-from app.document_transform.native_font_proof import native_paragraph_font_sha256
+from app.document_transform.native_fonts.proof import native_paragraph_font_sha256
 from app.identifiers import DocsTabId
 
 

@@ -12,8 +12,8 @@ from app.document_transform.executor import DocumentTransformExecutor
 from app.document_transform.gateway import InPlaceStageResult
 from app.document_transform.google_gateway import GoogleDocumentGateway
 from app.document_transform.ir import DocumentIR, parse_google_document
-from app.document_transform.native_font_defense import apply_native_font_preservation
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.defense import apply_native_font_preservation
+from app.document_transform.native_fonts.proof import (
     NativeFontVerificationPolicy,
     capture_native_font_proof,
     verify_native_font_proof,

@@ -16294,7 +16294,7 @@
                 }
             }
         ],
-        "./app/document_transform/native_font_context.py": [
+        "./app/document_transform/native_fonts/context.py": [
             {
                 "code": "reportExplicitAny",
                 "range": {
@@ -16584,7 +16584,7 @@
                 }
             }
         ],
-        "./app/document_transform/native_font_defense.py": [
+        "./app/document_transform/native_fonts/defense.py": [
             {
                 "code": "reportPrivateUsage",
                 "range": {
@@ -16914,7 +16914,7 @@
                 }
             }
         ],
-        "./app/document_transform/native_font_noop.py": [
+        "./app/document_transform/native_fonts/noop.py": [
             {
                 "code": "reportExplicitAny",
                 "range": {
@@ -17292,7 +17292,7 @@
                 }
             }
         ],
-        "./app/document_transform/native_font_proof.py": [
+        "./app/document_transform/native_fonts/proof.py": [
             {
                 "code": "reportUnknownVariableType",
                 "range": {
@@ -17934,7 +17934,7 @@
                 }
             }
         ],
-        "./app/document_transform/native_font_semantics.py": [
+        "./app/document_transform/native_fonts/semantics.py": [
             {
                 "code": "reportPrivateUsage",
                 "range": {

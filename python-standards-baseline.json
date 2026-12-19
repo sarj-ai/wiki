@@ -379,23 +379,20 @@
   "backend/app/document_transform/native_fields.py": {
     "SARJ432": 1
   },
-  "backend/app/document_transform/native_font_context.py": {
+  "backend/app/document_transform/native_fonts/context.py": {
     "SARJ444": 1,
-    "SARJ447": 13,
-    "SARJ722": 1
+    "SARJ447": 13
   },
-  "backend/app/document_transform/native_font_defense.py": {
+  "backend/app/document_transform/native_fonts/defense.py": {
     "SARJ432": 1,
     "SARJ447": 13,
-    "SARJ722": 1,
     "SARJ788": 1
   },
-  "backend/app/document_transform/native_font_noop.py": {
+  "backend/app/document_transform/native_fonts/noop.py": {
     "SARJ444": 1,
-    "SARJ447": 14,
-    "SARJ722": 1
+    "SARJ447": 14
   },
-  "backend/app/document_transform/native_font_proof.py": {
+  "backend/app/document_transform/native_fonts/proof.py": {
     "SARJ093": 2,
     "SARJ434": 7,
     "SARJ447": 26,
@@ -404,18 +401,16 @@
     "SARJ592": 1,
     "SARJ618": 2,
     "SARJ702": 6,
-    "SARJ722": 1,
     "SARJ770": 1,
     "SARJ781": 2,
     "SARJ788": 3
   },
-  "backend/app/document_transform/native_font_semantics.py": {
+  "backend/app/document_transform/native_fonts/semantics.py": {
     "SARJ434": 1,
     "SARJ447": 13,
     "SARJ530": 5,
     "SARJ567": 1,
-    "SARJ702": 1,
-    "SARJ722": 1
+    "SARJ702": 1
   },
   "backend/app/document_transform/native_footer.py": {
     "SARJ434": 4,

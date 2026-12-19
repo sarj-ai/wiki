@@ -10,11 +10,11 @@ from app.document_transform.executor import list_font_anchors
 from app.document_transform.gateway import NativeDocumentSnapshot
 from app.document_transform.google_gateway import GoogleDocumentGateway
 from app.document_transform.ir import parse_google_document
-from app.document_transform.native_font_defense import (
+from app.document_transform.native_fonts.defense import (
     defend_native_font_requests,
     preserved_native_font_blocks,
 )
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.proof import (
     NativeFontVerificationPolicy,
     capture_native_font_proof,
     verify_native_font_proof,

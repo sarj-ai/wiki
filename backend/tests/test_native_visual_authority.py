@@ -14,7 +14,7 @@ from app.document_transform.errors import (
 from app.document_transform.executor import DocumentTransformExecutor
 from app.document_transform.gateway import InPlaceStageResult
 from app.document_transform.ir import parse_google_document, utf16_length
-from app.document_transform.native_font_proof import (
+from app.document_transform.native_fonts.proof import (
     NativeFontVerificationPolicy,
     NativeVisualAuthoritySelection,
     capture_native_font_proof,

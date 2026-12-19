@@ -15,7 +15,7 @@ from app.document_transform.ir import (
     parse_google_document,
     utf16_length,
 )
-from app.document_transform.native_font_proof import NativeFontBlockId
+from app.document_transform.native_fonts.proof import NativeFontBlockId
 from app.document_transform.readability_json import array, integer, obj, plain_text
 from app.identifiers import DocsTabId
 

@@ -11,7 +11,7 @@ from app.document_transform.copy_font_defense import (
     verify_copy_fonts,
 )
 from app.document_transform.ir import parse_google_document, utf16_length
-from app.document_transform.native_font_defense import apply_native_font_preservation
+from app.document_transform.native_fonts.defense import apply_native_font_preservation
 from app.document_transform.readability_json import array, bodies, content, integer, obj
 
 
