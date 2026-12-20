@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool
 
 from app.document_transform.ir import MAX_DOC_UTF16_UNITS, _font_run_is_safe, utf16_length
 from app.document_transform.native_fonts.context import (
+    NativeFontWeight,
     resolve_native_font_family,
     resolve_native_font_values,
 )
@@ -24,7 +25,7 @@ class NativeFontInterval(BaseModel):
 
     end: int = Field(gt=0, le=MAX_DOC_UTF16_UNITS, strict=True)
     bold: StrictBool
-    weight: int = Field(ge=100, le=900, multiple_of=100, strict=True)
+    weight: NativeFontWeight
 
 
 class NativeFontSemantics(BaseModel):

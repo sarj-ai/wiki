@@ -6,6 +6,7 @@ from enum import StrEnum
 from typing import Literal, assert_never
 
 from loguru import logger
+from pydantic import NonNegativeInt
 
 from app.document_transform.errors import ModelUnavailableError
 from app.document_transform.ir import BlockKind, DocumentIR
@@ -50,9 +51,9 @@ _MIN_REFINEMENT_SECONDS = 180
 class TransformOutcome:
     document: DocumentIR
     findings: tuple[TransformFinding, ...]
-    applied_count: int
-    deterministic_count: int
-    model_count: int
+    applied_count: NonNegativeInt
+    deterministic_count: NonNegativeInt
+    model_count: NonNegativeInt
     llm_invoked: bool
 
 

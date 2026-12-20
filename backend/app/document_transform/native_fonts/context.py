@@ -1,7 +1,7 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import JsonValue
+from pydantic import Field, JsonValue
 
 from app.document_transform.ir import MAX_DOC_TABS
 from app.identifiers import DocsTabId
@@ -12,12 +12,13 @@ _NAMED_STYLES = frozenset(
 )
 _WEIGHTS = frozenset(range(100, 901, 100))
 _DOCS_REGULAR_WEIGHT = 400
+NativeFontWeight = Annotated[int, Field(ge=100, le=900, multiple_of=100, strict=True)]
 
 
 @dataclass(frozen=True)
 class NativeFontValues:
     bold: bool | None
-    weight: int | None
+    weight: NativeFontWeight | None
 
 
 def resolve_native_font_family(

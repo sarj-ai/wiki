@@ -14,7 +14,7 @@ if ! GIT_OPTIONAL_LOCKS=0 git --literal-pathspecs ls-files -v -z -- "$@" |
         exit 1
         ;;
     esac
-  done then
+  done; then
   printf 'Refusing to autofix because index state could not be verified.\n' >&2
   printf 'Clear assume-unchanged/skip-worktree flags yourself and review the file, then retry.\n' >&2
   exit 1
