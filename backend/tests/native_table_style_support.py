@@ -342,6 +342,7 @@ def _write_text_fields(style: Json, update: Json) -> None:
 class BodyRun:
     text: str
     bold: bool = False
+    code: bool = False
 
 
 def with_body_paragraph(document: Json, runs: tuple[BodyRun, ...], *, rtl: bool) -> Json:
@@ -352,6 +353,8 @@ def with_body_paragraph(document: Json, runs: tuple[BodyRun, ...], *, rtl: bool)
     for index, run in enumerate(runs):
         text = run.text + ("\n" if index == len(runs) - 1 else "")
         style: Json = {"bold": True} if run.bold else {}
+        if run.code:
+            style.update(deepcopy(INLINE_CODE_STYLE))
         elements.append(
             {
                 "startIndex": cursor,
@@ -398,6 +401,36 @@ def arabic_list_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -
         with_body_paragraph(document, (BodyRun(text),), rtl=True)
         item = obj(obj(body_content(document)[-1])["paragraph"])
         item["bullet"] = {"listId": "kix.list.ar", "textStyle": {}}
+    return with_body_paragraph(document, (BodyRun("Closing note after the list."),), rtl=False)
+
+
+INLINE_CODE_STYLE: Json = {
+    "weightedFontFamily": {"fontFamily": "Roboto Mono", "weight": 400},
+    "foregroundColor": {"color": {"rgbColor": {"red": 0.09, "green": 0.5, "blue": 0.22}}},
+}
+INLINE_CODE_LINE = (
+    BodyRun("Use "),
+    BodyRun("speech_rate", code=True),
+    BodyRun(" instead of "),
+    BodyRun("voice_speed", code=True),
+    BodyRun("."),
+)
+
+
+def inline_code_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> Json:
+    document = build((("Field", "Meaning"), ("rate", "Speech rate")))
+    with_body_paragraph(document, INLINE_CODE_LINE, rtl=False)
+    tab = obj(obj(array(document["tabs"])[0])["documentTab"])
+    tab["lists"] = {"kix.list.code": {"listProperties": {"nestingLevels": [{}]}}}
+    with_body_paragraph(
+        document,
+        (BodyRun("New "), BodyRun("call.ended", code=True), BodyRun(" webhook field.")),
+        rtl=False,
+    )
+    obj(obj(body_content(document)[-1])["paragraph"])["bullet"] = {
+        "listId": "kix.list.code",
+        "textStyle": {},
+    }
     return with_body_paragraph(document, (BodyRun("Closing note after the list."),), rtl=False)
 
 

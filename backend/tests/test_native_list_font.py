@@ -32,7 +32,15 @@ from app.document_transform.source_access import NativeSourceAccess, PersonalDri
 from app.files.service import GoogleFilesService
 from app.identifiers import DocsRevisionId, DocsTabId, FileId
 from tests.bulk_round6_support import BulkDrive, bulk_user
-from tests.native_table_style_support import Json, paragraph_parts, run_style, text_run, utf16
+from tests.native_table_style_support import (
+    Json,
+    apply_table_requests,
+    body_content,
+    paragraph_parts,
+    run_style,
+    text_run,
+    utf16,
+)
 
 
 LIST_START = 1
@@ -139,7 +147,7 @@ def _style_item(item: Json, update: Json) -> None:
     if end <= low or start >= high:
         return
     paragraph = obj(item["paragraph"])
-    if (low, high) == (start, end - 1):
+    if "bullet" in paragraph and (low, high) == (start, end - 1):
         _write(obj(obj(paragraph["bullet"])["textStyle"]), update)
     reach = end if high == end - 1 else high
     parts: list[Json] = []
@@ -625,3 +633,142 @@ def test_list_item_with_a_long_or_broken_shifted_run_is_left_alone(marker: str) 
     source = _footnote_source(marker)
     plan = plan_table_fonts(source, list_font_anchors(parse_google_document(source, title="B")))
     assert [target.start for target in plan.lists] == [LIST_START]
+
+
+GREEN: Json = {"foregroundColor": {"color": {"rgbColor": {"green": 0.5}}}}
+CODE: Json = {"weightedFontFamily": MONO, **GREEN}
+_LATIN_BOLD_BREAK: list[Run] = [("Pilot:", {"bold": True}), (" Free.", {})]
+_ARABIC_BOLD_BREAK: list[Run] = [("المرحلة:", {"bold": True}), (" تحقق.", {})]
+_CODE_BOLD_BREAK: list[Run] = [("Use ", {}), ("key", CODE), (" here.", {})]
+
+
+def _imported_bold_break(runs: list[Run], kind: str) -> Json:
+    document = _document(runs)
+    item = _item(LIST_START, runs, terminator={"bold": True})
+    body_content(document)[-1] = item
+    if kind == "arabic-list":
+        _rtl(document)
+    if kind == "quote":
+        paragraph = obj(item["paragraph"])
+        paragraph.pop("bullet")
+        obj(paragraph["paragraphStyle"])["indentStart"] = {"magnitude": 30, "unit": "PT"}
+    return document
+
+
+def _apply_break_plan(source: Json, requests: list[Json]) -> Json:
+    result = apply_table_requests(source, [r for r in requests if "updateTextStyle" not in r])
+    item = obj(body_content(result)[-1])
+    for request in requests:
+        if "updateTextStyle" in request:
+            _style_item(item, obj(request["updateTextStyle"]))
+    return result
+
+
+@pytest.mark.parametrize(
+    ("kind", "runs"),
+    [
+        pytest.param("ordinary-list", _LATIN_BOLD_BREAK, id="ordinary"),
+        pytest.param("arabic-list", _ARABIC_BOLD_BREAK, id="arabic"),
+        pytest.param("inline-code-list", _CODE_BOLD_BREAK, id="code-list"),
+        pytest.param("quote", _CODE_BOLD_BREAK, id="code-quote"),
+    ],
+)
+def test_family_write_preserves_the_imported_bold_paragraph_break(
+    kind: str, runs: list[Run]
+) -> None:
+    source = _imported_bold_break(runs, kind)
+    starts = frozenset({(TAB, LIST_START)})
+    plan = plan_table_fonts(
+        source,
+        list_starts=starts if kind == "ordinary-list" else frozenset(),
+        script_starts=starts if kind == "quote" else frozenset(),
+        script_list_starts=starts if kind in {"arabic-list", "inline-code-list"} else frozenset(),
+    )
+    requests = table_font_requests(plan)
+    end = integer(obj(body_content(source)[-1])["endIndex"])
+    assert {
+        "updateTextStyle": {
+            "range": {"tabId": TAB, "startIndex": end - 1, "endIndex": end},
+            "textStyle": {"bold": True},
+            "fields": "bold",
+        }
+    } in requests
+    applied = _apply_break_plan(source, requests)
+    projected = project_table_fonts(source, plan)
+    assert projected is not None
+    assert project_table_fonts(applied, plan, applied=True) == projected
+    run_style(paragraph_parts(obj(body_content(applied)[-1]))[-1]).pop("bold")
+    assert not table_font_proof_matches(applied, plan, applied=True)
+
+
+def _code_source() -> Json:
+    return _document(
+        [("Plain item.", {})],
+        [("New ", {}), ("call.ended", CODE), (" webhook field ", {}), ("hangup_reason", CODE)],
+    )
+
+
+def _code_styled() -> _Styled:
+    source = _code_source()
+    plan = plan_table_fonts(source, script_list_starts=_starts(source))
+    return _Styled(plan, _apply(source, table_font_requests(plan)))
+
+
+def test_list_item_with_inline_code_takes_the_brand_font_and_keeps_the_code() -> None:
+    source, styled = _code_source(), _code_styled()
+    (target,) = styled.plan.lists
+    assert (target.source_element, target.space_below) == (_items(source)[1], None)
+    assert _visible(_items(styled.document)[1]) == [
+        ("New ", {"weightedFontFamily": NUNITO}),
+        ("call.ended", CODE),
+        (" webhook field ", {"weightedFontFamily": NUNITO}),
+        ("hangup_reason", CODE),
+    ]
+    assert obj(_items(styled.document)[1]["paragraph"])["bullet"] == {
+        "listId": "kix.list.1",
+        "textStyle": {},
+    }
+    assert table_font_proof_matches(styled.document, styled.plan, applied=True)
+    assert not table_font_proof_matches(source, styled.plan, applied=True)
+    restored = script_font_proof_document(styled.document, styled.plan, applied=True)
+    assert _items(restored) == _items(source)
+    assert not plan_table_fonts(styled.document, script_list_starts=_starts(styled.document)).lists
+
+
+def _code_tamper(item: Json, change: str) -> None:
+    parts = paragraph_parts(item)
+    match change:
+        case "code-family":
+            run_style(parts[1])["weightedFontFamily"] = NUNITO
+        case "code-colour":
+            run_style(parts[1]).pop("foregroundColor")
+        case "prose-arial":
+            run_style(parts[0])["weightedFontFamily"] = ARIAL
+        case _:
+            obj(obj(item["paragraph"])["bullet"])["textStyle"] = {"weightedFontFamily": NUNITO}
+
+
+@pytest.mark.parametrize("change", ["code-family", "code-colour", "prose-arial", "bullet"])
+def test_inline_code_list_proof_rejects_every_unplanned_change(change: str) -> None:
+    styled = _code_styled()
+    tampered = deepcopy(styled.document)
+    _code_tamper(_items(tampered)[1], change)
+    assert not table_font_proof_matches(tampered, styled.plan, applied=True)
+
+
+_CODE_ONLY: list[Run] = [("call.ended", CODE)]
+_AUTHORED_PROSE: list[Run] = [("Arial ", {"weightedFontFamily": ARIAL}), ("x.y", CODE)]
+_CODE_EDGE: list[Run] = [("\ue907New ", {}), ("x.y", CODE)]
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        pytest.param(_CODE_ONLY, id="code-only"),
+        pytest.param(_AUTHORED_PROSE, id="authored-family"),
+        pytest.param(_CODE_EDGE, id="code-block-edge"),
+    ],
+)
+def test_inline_code_list_path_skips_unclear_items(runs: list[Run]) -> None:
+    source = _document(runs)
+    assert not plan_table_fonts(source, script_list_starts=_starts(source)).lists
