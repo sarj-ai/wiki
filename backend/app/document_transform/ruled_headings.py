@@ -198,7 +198,7 @@ def project_ruled_headings(
         )
 
 
-def ruled_heading_element(tabs: dict[DocsTabId, _Json], target: RuledHeadingTarget) -> _Json:
+def ruled_heading_element(tabs: Mapping[DocsTabId, _Json], target: RuledHeadingTarget) -> _Json:
     return obj(array(obj(tabs[target.tab_id]["body"])["content"])[target.body_ordinal])
 
 

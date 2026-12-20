@@ -13,6 +13,7 @@ import zlib
 
 from defusedxml.common import DefusedXmlException
 from defusedxml.minidom import parse
+from pydantic import NonNegativeInt
 
 
 if TYPE_CHECKING:
@@ -95,7 +96,7 @@ class WordFormatResult:
     content: bytes
     source_sha256: str
     output_sha256: str
-    changed_runs: int
+    changed_runs: NonNegativeInt
     requires_render_review: bool
 
 

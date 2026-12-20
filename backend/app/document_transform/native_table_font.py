@@ -281,9 +281,9 @@ class TableFontPlan(BaseModel):
 
 
 class _CellParagraph(NamedTuple):
-    row: int
-    cell: int
-    ordinal: int
+    row: NonNegativeInt
+    cell: NonNegativeInt
+    ordinal: NonNegativeInt
     element: _Json
 
 

@@ -42,13 +42,36 @@
   "backend/alembic/versions/0028_task_result_invariants.py": {
     "SARJ434": 1
   },
+  "backend/alembic/versions/0031_model_batches.py": {
+    "SARJ738": 2
+  },
+  "backend/app/aliases/dependencies.py": {
+    "SARJ714": 1
+  },
+  "backend/app/aliases/errors.py": {
+    "SARJ714": 1
+  },
   "backend/app/aliases/router.py": {
-    "SARJ451": 6
+    "SARJ451": 6,
+    "SARJ714": 1
+  },
+  "backend/app/aliases/schemas.py": {
+    "SARJ714": 1,
+    "SARJ715": 5
   },
   "backend/app/aliases/service.py": {
     "SARJ434": 5,
     "SARJ592": 2,
-    "SARJ751": 1
+    "SARJ714": 1,
+    "SARJ751": 1,
+    "SARJ759": 2
+  },
+  "backend/app/auth/dependencies.py": {
+    "SARJ692": 1,
+    "SARJ714": 1
+  },
+  "backend/app/auth/errors.py": {
+    "SARJ714": 1
   },
   "backend/app/auth/google_tokens.py": {
     "SARJ411": 1,
@@ -59,37 +82,60 @@
     "SARJ557": 1,
     "SARJ570": 1,
     "SARJ578": 1,
-    "SARJ592": 2
+    "SARJ592": 2,
+    "SARJ714": 1
   },
   "backend/app/auth/jwt.py": {
-    "SARJ567": 1
+    "SARJ567": 1,
+    "SARJ715": 1
   },
   "backend/app/auth/router.py": {
     "SARJ451": 4,
+    "SARJ563": 1,
     "SARJ567": 1,
-    "SARJ570": 2
+    "SARJ570": 2,
+    "SARJ640": 1,
+    "SARJ692": 1,
+    "SARJ714": 1
   },
   "backend/app/auth/schemas.py": {
     "SARJ618": 1,
-    "SARJ643": 1
+    "SARJ643": 1,
+    "SARJ714": 1,
+    "SARJ715": 3
   },
   "backend/app/auth/service.py": {
     "SARJ592": 1,
+    "SARJ714": 1,
     "SARJ751": 1,
     "SARJ770": 1,
     "SARJ773": 1
   },
+  "backend/app/bootstrap/dependencies.py": {
+    "SARJ714": 1
+  },
   "backend/app/bootstrap/router.py": {
-    "SARJ451": 2
+    "SARJ451": 2,
+    "SARJ714": 1
+  },
+  "backend/app/bootstrap/schemas.py": {
+    "SARJ714": 1,
+    "SARJ715": 1
   },
   "backend/app/bootstrap/service.py": {
-    "SARJ434": 2
+    "SARJ434": 2,
+    "SARJ714": 1,
+    "SARJ728": 3,
+    "SARJ738": 2
   },
   "backend/app/cache/dependencies.py": {
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ714": 1
   },
   "backend/app/cache/protection.py": {
     "SARJ434": 3,
+    "SARJ714": 1,
+    "SARJ715": 1,
     "SARJ770": 1,
     "SARJ781": 1
   },
@@ -97,17 +143,21 @@
     "SARJ434": 4,
     "SARJ556": 2,
     "SARJ592": 1,
-    "SARJ605": 1
+    "SARJ605": 1,
+    "SARJ714": 1,
+    "SARJ738": 2
   },
   "backend/app/config.py": {
     "SARJ532": 5,
     "SARJ618": 4
   },
   "backend/app/csrf.py": {
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ714": 1
   },
   "backend/app/database.py": {
-    "SARJ570": 1
+    "SARJ570": 1,
+    "SARJ736": 1
   },
   "backend/app/database_config.py": {
     "SARJ618": 1
@@ -118,11 +168,15 @@
   },
   "backend/app/document_transform/application.py": {
     "SARJ578": 1,
-    "SARJ612": 1
+    "SARJ612": 1,
+    "SARJ692": 9,
+    "SARJ712": 1,
+    "SARJ714": 1
   },
   "backend/app/document_transform/authored_labels.py": {
     "SARJ434": 1,
     "SARJ592": 1,
+    "SARJ615": 2,
     "SARJ702": 1
   },
   "backend/app/document_transform/brand.py": {
@@ -132,13 +186,16 @@
     "SARJ570": 6,
     "SARJ572": 1,
     "SARJ592": 1,
+    "SARJ615": 3,
     "SARJ702": 1,
+    "SARJ714": 1,
     "SARJ770": 1
   },
   "backend/app/document_transform/brand_manifest.py": {
     "SARJ434": 1,
     "SARJ530": 6,
-    "SARJ618": 1
+    "SARJ618": 1,
+    "SARJ714": 1
   },
   "backend/app/document_transform/bullet_stage_diagnostics.py": {
     "SARJ434": 1,
@@ -147,27 +204,45 @@
   "backend/app/document_transform/bullet_style_projection.py": {
     "SARJ434": 3,
     "SARJ447": 7,
-    "SARJ530": 2
+    "SARJ530": 2,
+    "SARJ615": 1,
+    "SARJ712": 1,
+    "SARJ724": 1,
+    "SARJ738": 17
+  },
+  "backend/app/document_transform/by_id.py": {
+    "SARJ692": 6
   },
   "backend/app/document_transform/code_syntax.py": {
     "SARJ432": 1,
     "SARJ434": 2,
-    "SARJ592": 2
+    "SARJ592": 2,
+    "SARJ714": 1,
+    "SARJ736": 2
   },
   "backend/app/document_transform/copy_draft_state.py": {
-    "SARJ618": 1
+    "SARJ615": 1,
+    "SARJ618": 1,
+    "SARJ714": 1
   },
   "backend/app/document_transform/copy_font_defense.py": {
     "SARJ434": 1,
     "SARJ447": 9,
-    "SARJ592": 2
+    "SARJ592": 2,
+    "SARJ728": 2,
+    "SARJ738": 2
   },
   "backend/app/document_transform/copy_identity.py": {
     "SARJ434": 4,
-    "SARJ447": 3
+    "SARJ447": 3,
+    "SARJ615": 1,
+    "SARJ738": 2
   },
   "backend/app/document_transform/copy_prose_typography.py": {
-    "SARJ434": 2
+    "SARJ434": 2,
+    "SARJ615": 1,
+    "SARJ738": 2,
+    "SARJ789": 1
   },
   "backend/app/document_transform/copy_visual_authority.py": {
     "SARJ434": 1,
@@ -180,8 +255,14 @@
   },
   "backend/app/document_transform/custom_furniture.py": {
     "SARJ530": 1,
+    "SARJ615": 1,
     "SARJ618": 3,
-    "SARJ702": 1
+    "SARJ702": 1,
+    "SARJ738": 3
+  },
+  "backend/app/document_transform/dependencies.py": {
+    "SARJ692": 2,
+    "SARJ714": 1
   },
   "backend/app/document_transform/docx_renderer.py": {
     "SARJ026": 2,
@@ -193,7 +274,12 @@
     "SARJ570": 13,
     "SARJ578": 1,
     "SARJ592": 6,
-    "SARJ770": 1
+    "SARJ615": 1,
+    "SARJ714": 1,
+    "SARJ719": 1,
+    "SARJ738": 3,
+    "SARJ770": 1,
+    "SARJ798": 2
   },
   "backend/app/document_transform/errors.py": {
     "SARJ434": 2
@@ -205,20 +291,29 @@
     "SARJ554": 12,
     "SARJ570": 2,
     "SARJ592": 2,
+    "SARJ615": 10,
+    "SARJ657": 1,
     "SARJ702": 2,
+    "SARJ714": 1,
+    "SARJ728": 5,
     "SARJ730": 1,
+    "SARJ738": 5,
     "SARJ751": 1,
     "SARJ771": 1,
     "SARJ781": 1
   },
   "backend/app/document_transform/gateway.py": {
     "SARJ447": 7,
-    "SARJ702": 5
+    "SARJ702": 5,
+    "SARJ714": 1,
+    "SARJ728": 3,
+    "SARJ759": 9
   },
   "backend/app/document_transform/gcs_uploads.py": {
     "SARJ434": 1,
     "SARJ477": 2,
     "SARJ592": 2,
+    "SARJ714": 1,
     "SARJ796": 1
   },
   "backend/app/document_transform/google_gateway.py": {
@@ -231,8 +326,15 @@
     "SARJ530": 2,
     "SARJ570": 4,
     "SARJ592": 12,
+    "SARJ615": 17,
+    "SARJ712": 1,
+    "SARJ714": 1,
+    "SARJ724": 1,
+    "SARJ728": 4,
+    "SARJ738": 98,
     "SARJ760": 1,
     "SARJ770": 1,
+    "SARJ789": 1,
     "SARJ794": 1
   },
   "backend/app/document_transform/google_presentation_gateway.py": {
@@ -242,23 +344,34 @@
     "SARJ477": 2,
     "SARJ570": 3,
     "SARJ592": 6,
+    "SARJ615": 1,
+    "SARJ662": 1,
+    "SARJ714": 1,
+    "SARJ718": 1,
+    "SARJ738": 8,
     "SARJ751": 2,
     "SARJ760": 1,
-    "SARJ794": 1
+    "SARJ794": 1,
+    "SARJ798": 1
   },
   "backend/app/document_transform/header_provenance.py": {
-    "SARJ618": 1
+    "SARJ618": 1,
+    "SARJ714": 1
   },
   "backend/app/document_transform/header_recovery.py": {
     "SARJ432": 1,
     "SARJ447": 2,
-    "SARJ570": 2
+    "SARJ570": 2,
+    "SARJ615": 6,
+    "SARJ657": 1,
+    "SARJ738": 6
   },
   "backend/app/document_transform/import_manifest.py": {
     "SARJ530": 2
   },
   "backend/app/document_transform/inline_code.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ724": 1
   },
   "backend/app/document_transform/inspection.py": {
     "SARJ434": 1,
@@ -270,7 +383,12 @@
     "SARJ447": 8,
     "SARJ530": 2,
     "SARJ570": 1,
+    "SARJ615": 6,
     "SARJ702": 3,
+    "SARJ714": 1,
+    "SARJ724": 1,
+    "SARJ728": 3,
+    "SARJ738": 33,
     "SARJ795": 1
   },
   "backend/app/document_transform/limits.py": {
@@ -282,16 +400,23 @@
     "SARJ447": 93,
     "SARJ570": 3,
     "SARJ586": 3,
-    "SARJ592": 2
+    "SARJ592": 2,
+    "SARJ615": 8,
+    "SARJ714": 1,
+    "SARJ728": 3,
+    "SARJ738": 74
   },
   "backend/app/document_transform/markdown_inline_code.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ738": 1
   },
   "backend/app/document_transform/measurement_actor.py": {
     "SARJ434": 1
   },
   "backend/app/document_transform/model_diagnostics.py": {
-    "SARJ586": 2
+    "SARJ586": 2,
+    "SARJ714": 1,
+    "SARJ715": 3
   },
   "backend/app/document_transform/model_failures.py": {
     "SARJ080": 3,
@@ -313,12 +438,19 @@
     "SARJ586": 4,
     "SARJ591": 1,
     "SARJ592": 1,
-    "SARJ702": 4
+    "SARJ702": 4,
+    "SARJ714": 1,
+    "SARJ728": 2,
+    "SARJ738": 17,
+    "SARJ759": 1
   },
   "backend/app/document_transform/naming.py": {
     "SARJ434": 3,
     "SARJ570": 3,
-    "SARJ592": 2
+    "SARJ592": 2,
+    "SARJ615": 1,
+    "SARJ714": 1,
+    "SARJ724": 1
   },
   "backend/app/document_transform/native_chip_detection.py": {
     "SARJ432": 1,
@@ -326,27 +458,39 @@
     "SARJ585": 2,
     "SARJ586": 1,
     "SARJ592": 1,
+    "SARJ615": 1,
     "SARJ722": 1,
+    "SARJ745": 1,
     "SARJ788": 2
   },
   "backend/app/document_transform/native_chip_flow.py": {
     "SARJ434": 2,
     "SARJ586": 5,
     "SARJ592": 4,
+    "SARJ615": 1,
     "SARJ702": 1,
-    "SARJ722": 1
+    "SARJ715": 1,
+    "SARJ717": 2,
+    "SARJ722": 1,
+    "SARJ724": 1,
+    "SARJ728": 5,
+    "SARJ738": 17
   },
   "backend/app/document_transform/native_chip_nodes.py": {
     "SARJ434": 2,
     "SARJ530": 2,
-    "SARJ722": 1
+    "SARJ722": 1,
+    "SARJ728": 6
   },
   "backend/app/document_transform/native_chip_protection.py": {
     "SARJ434": 1,
-    "SARJ722": 1
+    "SARJ722": 1,
+    "SARJ738": 3,
+    "SARJ789": 1
   },
   "backend/app/document_transform/native_code.py": {
     "SARJ702": 1,
+    "SARJ714": 1,
     "SARJ722": 1
   },
   "backend/app/document_transform/native_code_source.py": {
@@ -354,43 +498,64 @@
     "SARJ434": 1,
     "SARJ570": 1,
     "SARJ592": 4,
-    "SARJ722": 1
+    "SARJ615": 3,
+    "SARJ714": 1,
+    "SARJ722": 1,
+    "SARJ728": 1,
+    "SARJ738": 3
   },
   "backend/app/document_transform/native_code_styles.py": {
     "SARJ434": 1,
     "SARJ592": 2,
+    "SARJ714": 1,
     "SARJ722": 1,
+    "SARJ738": 1,
     "SARJ770": 1,
     "SARJ788": 1
   },
   "backend/app/document_transform/native_date_flow.py": {
     "SARJ434": 4,
     "SARJ447": 5,
+    "SARJ615": 3,
     "SARJ618": 1,
-    "SARJ702": 2
+    "SARJ702": 2,
+    "SARJ714": 1,
+    "SARJ728": 3,
+    "SARJ738": 4,
+    "SARJ777": 1
   },
   "backend/app/document_transform/native_elements.py": {
     "SARJ032": 1,
     "SARJ432": 1,
     "SARJ434": 5,
     "SARJ572": 1,
-    "SARJ702": 1
+    "SARJ615": 1,
+    "SARJ702": 1,
+    "SARJ714": 1
   },
   "backend/app/document_transform/native_fields.py": {
-    "SARJ432": 1
+    "SARJ432": 1,
+    "SARJ738": 4
   },
   "backend/app/document_transform/native_fonts/context.py": {
     "SARJ444": 1,
-    "SARJ447": 13
+    "SARJ447": 13,
+    "SARJ615": 1,
+    "SARJ712": 1,
+    "SARJ724": 3,
+    "SARJ738": 9
   },
   "backend/app/document_transform/native_fonts/defense.py": {
     "SARJ432": 1,
     "SARJ447": 13,
+    "SARJ738": 8,
     "SARJ788": 1
   },
   "backend/app/document_transform/native_fonts/noop.py": {
     "SARJ444": 1,
-    "SARJ447": 14
+    "SARJ447": 14,
+    "SARJ615": 4,
+    "SARJ738": 5
   },
   "backend/app/document_transform/native_fonts/proof.py": {
     "SARJ093": 2,
@@ -399,31 +564,46 @@
     "SARJ530": 2,
     "SARJ567": 1,
     "SARJ592": 1,
+    "SARJ615": 5,
     "SARJ618": 2,
     "SARJ702": 6,
+    "SARJ712": 2,
+    "SARJ738": 15,
     "SARJ770": 1,
+    "SARJ777": 1,
     "SARJ781": 2,
-    "SARJ788": 3
+    "SARJ788": 3,
+    "SARJ789": 5
   },
   "backend/app/document_transform/native_fonts/semantics.py": {
     "SARJ434": 1,
     "SARJ447": 13,
     "SARJ530": 5,
     "SARJ567": 1,
-    "SARJ702": 1
+    "SARJ615": 1,
+    "SARJ702": 1,
+    "SARJ738": 6
   },
   "backend/app/document_transform/native_footer.py": {
     "SARJ434": 4,
     "SARJ447": 1,
-    "SARJ572": 1
+    "SARJ572": 1,
+    "SARJ714": 1,
+    "SARJ738": 1
   },
   "backend/app/document_transform/native_footer_flow.py": {
     "SARJ434": 4,
     "SARJ442": 2,
     "SARJ447": 13,
+    "SARJ615": 2,
     "SARJ618": 3,
     "SARJ643": 1,
-    "SARJ702": 1
+    "SARJ657": 1,
+    "SARJ702": 1,
+    "SARJ714": 1,
+    "SARJ715": 4,
+    "SARJ728": 2,
+    "SARJ738": 8
   },
   "backend/app/document_transform/native_pagination.py": {
     "SARJ432": 1,
@@ -431,58 +611,90 @@
     "SARJ447": 4,
     "SARJ530": 1,
     "SARJ592": 2,
+    "SARJ615": 6,
     "SARJ702": 3,
+    "SARJ715": 10,
+    "SARJ717": 1,
+    "SARJ738": 16,
     "SARJ770": 1,
     "SARJ795": 1
   },
   "backend/app/document_transform/native_paragraph_layout.py": {
     "SARJ447": 12,
     "SARJ530": 5,
+    "SARJ603": 1,
+    "SARJ615": 1,
     "SARJ702": 4,
+    "SARJ738": 9,
     "SARJ788": 2
   },
   "backend/app/document_transform/native_payload.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ714": 1
   },
   "backend/app/document_transform/native_preservation.py": {
     "SARJ434": 1,
     "SARJ447": 4,
-    "SARJ554": 1
+    "SARJ554": 1,
+    "SARJ615": 1,
+    "SARJ738": 3
   },
   "backend/app/document_transform/native_prose.py": {
+    "SARJ615": 4,
     "SARJ645": 1,
-    "SARJ702": 1
+    "SARJ702": 1,
+    "SARJ714": 1,
+    "SARJ715": 6,
+    "SARJ738": 3
   },
   "backend/app/document_transform/native_quote_spans.py": {
     "SARJ434": 3,
-    "SARJ572": 1
+    "SARJ572": 1,
+    "SARJ615": 1
   },
   "backend/app/document_transform/native_safety_diagnostics.py": {
     "SARJ434": 1,
     "SARJ530": 1,
     "SARJ592": 2,
+    "SARJ738": 1,
     "SARJ794": 1
   },
   "backend/app/document_transform/native_table_font.py": {
-    "SARJ702": 3
+    "SARJ615": 5,
+    "SARJ657": 1,
+    "SARJ702": 3,
+    "SARJ724": 1,
+    "SARJ728": 7,
+    "SARJ738": 32,
+    "SARJ744": 1
   },
   "backend/app/document_transform/native_terminal.py": {
     "SARJ434": 2,
     "SARJ592": 1,
-    "SARJ702": 1
+    "SARJ615": 3,
+    "SARJ702": 1,
+    "SARJ715": 16,
+    "SARJ717": 2,
+    "SARJ728": 1,
+    "SARJ738": 2,
+    "SARJ777": 1
   },
   "backend/app/document_transform/native_visual_authority.py": {
     "SARJ434": 1,
     "SARJ447": 4,
     "SARJ512": 1,
     "SARJ570": 1,
+    "SARJ615": 3,
+    "SARJ715": 12,
+    "SARJ738": 4,
     "SARJ770": 1
   },
   "backend/app/document_transform/planner.py": {
     "SARJ434": 4,
-    "SARJ530": 4,
+    "SARJ530": 1,
     "SARJ572": 3,
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ714": 1
   },
   "backend/app/document_transform/postprocessing_recovery.py": {
     "SARJ434": 1,
@@ -490,23 +702,33 @@
   },
   "backend/app/document_transform/presentation_executor.py": {
     "SARJ434": 1,
+    "SARJ714": 1,
+    "SARJ738": 1,
     "SARJ771": 2,
     "SARJ782": 1
   },
   "backend/app/document_transform/presentation_gateway.py": {
     "SARJ447": 2,
     "SARJ530": 2,
-    "SARJ702": 7
+    "SARJ702": 7,
+    "SARJ714": 1,
+    "SARJ728": 1
   },
   "backend/app/document_transform/presentation_state.py": {
     "SARJ645": 6,
-    "SARJ702": 5
+    "SARJ702": 5,
+    "SARJ714": 1
   },
   "backend/app/document_transform/provider_diagnostics.py": {
     "SARJ432": 2,
     "SARJ434": 2,
     "SARJ444": 3,
     "SARJ447": 3,
+    "SARJ615": 1,
+    "SARJ714": 1,
+    "SARJ715": 1,
+    "SARJ717": 2,
+    "SARJ738": 4,
     "SARJ770": 1
   },
   "backend/app/document_transform/quantity_notation.py": {
@@ -514,20 +736,27 @@
   },
   "backend/app/document_transform/quotations.py": {
     "SARJ434": 7,
-    "SARJ579": 1
+    "SARJ579": 1,
+    "SARJ728": 7
   },
   "backend/app/document_transform/readability.py": {
     "SARJ434": 6,
     "SARJ570": 1,
+    "SARJ728": 2,
+    "SARJ738": 2,
     "SARJ770": 1
   },
   "backend/app/document_transform/readability_geometry.py": {
     "SARJ530": 2,
     "SARJ570": 1,
+    "SARJ724": 1,
+    "SARJ728": 1,
+    "SARJ738": 4,
     "SARJ788": 1
   },
   "backend/app/document_transform/readability_json.py": {
     "SARJ570": 1,
+    "SARJ738": 11,
     "SARJ788": 4
   },
   "backend/app/document_transform/readability_lists.py": {
@@ -535,20 +764,26 @@
     "SARJ530": 4,
     "SARJ586": 3,
     "SARJ592": 1,
+    "SARJ728": 5,
+    "SARJ738": 6,
     "SARJ788": 1
   },
   "backend/app/document_transform/readability_outline.py": {
-    "SARJ431": 1
+    "SARJ431": 1,
+    "SARJ724": 1,
+    "SARJ738": 7
   },
   "backend/app/document_transform/readability_paragraphs.py": {
     "SARJ434": 2,
     "SARJ592": 1,
+    "SARJ738": 20,
     "SARJ781": 1,
     "SARJ788": 1
   },
   "backend/app/document_transform/readability_table_style.py": {
     "SARJ434": 1,
-    "SARJ570": 2
+    "SARJ570": 2,
+    "SARJ738": 2
   },
   "backend/app/document_transform/readability_tables.py": {
     "SARJ076": 1,
@@ -556,15 +791,19 @@
     "SARJ570": 2,
     "SARJ592": 1,
     "SARJ605": 1,
+    "SARJ717": 1,
+    "SARJ738": 23,
     "SARJ788": 1
   },
   "backend/app/document_transform/readability_terminal.py": {
     "SARJ434": 1,
     "SARJ530": 2,
+    "SARJ738": 4,
     "SARJ788": 1
   },
   "backend/app/document_transform/readability_terminators.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ738": 5
   },
   "backend/app/document_transform/readability_types.py": {
     "SARJ431": 1,
@@ -572,15 +811,29 @@
     "SARJ530": 14,
     "SARJ567": 1,
     "SARJ618": 4,
-    "SARJ702": 3
+    "SARJ702": 3,
+    "SARJ715": 2,
+    "SARJ728": 5
   },
   "backend/app/document_transform/review_checkpoint.py": {
+    "SARJ615": 1,
     "SARJ732": 1
   },
   "backend/app/document_transform/router.py": {
     "SARJ451": 5,
     "SARJ570": 1,
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ692": 3,
+    "SARJ714": 1,
+    "SARJ743": 2
+  },
+  "backend/app/document_transform/ruled_headings.py": {
+    "SARJ657": 1,
+    "SARJ728": 1,
+    "SARJ738": 8
+  },
+  "backend/app/document_transform/runner.py": {
+    "SARJ714": 1
   },
   "backend/app/document_transform/safety.py": {
     "SARJ006": 1,
@@ -588,15 +841,25 @@
     "SARJ434": 9,
     "SARJ570": 1,
     "SARJ592": 2,
+    "SARJ615": 1,
+    "SARJ714": 1,
+    "SARJ717": 1,
+    "SARJ728": 1,
+    "SARJ736": 1,
+    "SARJ738": 1,
     "SARJ795": 1
   },
   "backend/app/document_transform/schemas.py": {
     "SARJ434": 3,
     "SARJ530": 13,
     "SARJ592": 1,
+    "SARJ615": 1,
     "SARJ618": 16,
     "SARJ643": 2,
     "SARJ702": 32,
+    "SARJ714": 1,
+    "SARJ715": 21,
+    "SARJ728": 13,
     "SARJ785": 1
   },
   "backend/app/document_transform/slides_brand.py": {
@@ -607,7 +870,12 @@
     "SARJ570": 9,
     "SARJ589": 1,
     "SARJ592": 6,
-    "SARJ702": 2
+    "SARJ615": 6,
+    "SARJ702": 2,
+    "SARJ714": 1,
+    "SARJ715": 1,
+    "SARJ728": 10,
+    "SARJ738": 50
   },
   "backend/app/document_transform/slides_ir.py": {
     "SARJ432": 1,
@@ -618,21 +886,32 @@
     "SARJ570": 2,
     "SARJ592": 3,
     "SARJ604": 1,
+    "SARJ615": 4,
     "SARJ702": 1,
+    "SARJ714": 1,
+    "SARJ728": 1,
+    "SARJ738": 10,
     "SARJ794": 1
   },
   "backend/app/document_transform/source_access.py": {
-    "SARJ447": 1
+    "SARJ447": 1,
+    "SARJ738": 1
   },
   "backend/app/document_transform/tab_metadata.py": {
     "SARJ447": 2,
     "SARJ592": 1,
+    "SARJ615": 1,
+    "SARJ714": 1,
+    "SARJ738": 2,
     "SARJ788": 1
   },
   "backend/app/document_transform/tab_names.py": {
     "SARJ434": 2,
     "SARJ444": 1,
-    "SARJ530": 1
+    "SARJ530": 1,
+    "SARJ615": 1,
+    "SARJ714": 1,
+    "SARJ738": 1
   },
   "backend/app/document_transform/tab_structure.py": {
     "SARJ432": 2,
@@ -640,15 +919,23 @@
     "SARJ447": 7,
     "SARJ530": 2,
     "SARJ592": 1,
+    "SARJ615": 4,
     "SARJ702": 1,
+    "SARJ714": 1,
+    "SARJ738": 6,
     "SARJ770": 1
   },
   "backend/app/document_transform/tab_structure_execution.py": {
     "SARJ434": 5,
     "SARJ447": 9,
     "SARJ542": 1,
+    "SARJ615": 5,
+    "SARJ714": 1,
+    "SARJ728": 1,
+    "SARJ738": 9,
     "SARJ770": 1,
-    "SARJ781": 1
+    "SARJ781": 1,
+    "SARJ789": 1
   },
   "backend/app/document_transform/table_contrast.py": {
     "SARJ434": 4,
@@ -657,12 +944,22 @@
   },
   "backend/app/document_transform/table_layout.py": {
     "SARJ434": 3,
-    "SARJ570": 1
+    "SARJ570": 1,
+    "SARJ714": 1,
+    "SARJ719": 1,
+    "SARJ738": 2
   },
   "backend/app/document_transform/task_executor.py": {
     "SARJ434": 5,
+    "SARJ564": 3,
     "SARJ592": 1,
-    "SARJ751": 1
+    "SARJ615": 1,
+    "SARJ714": 1,
+    "SARJ751": 1,
+    "SARJ777": 1
+  },
+  "backend/app/document_transform/threaded_markdown_executor.py": {
+    "SARJ714": 1
   },
   "backend/app/document_transform/unslop.py": {
     "SARJ432": 1,
@@ -670,39 +967,72 @@
     "SARJ530": 4,
     "SARJ592": 2,
     "SARJ604": 2,
+    "SARJ615": 1,
+    "SARJ714": 1,
+    "SARJ719": 2,
+    "SARJ738": 1,
     "SARJ770": 1,
     "SARJ795": 2
+  },
+  "backend/app/document_transform/versions.py": {
+    "SARJ714": 1
   },
   "backend/app/document_transform/word_executor.py": {
     "SARJ434": 1,
     "SARJ570": 1,
+    "SARJ615": 1,
+    "SARJ714": 1,
     "SARJ771": 1
   },
   "backend/app/document_transform/word_gateway.py": {
     "SARJ434": 1,
     "SARJ447": 3,
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ615": 3,
+    "SARJ714": 1,
+    "SARJ728": 1,
+    "SARJ738": 2
   },
   "backend/app/document_transform/word_package.py": {
-    "SARJ530": 1,
     "SARJ542": 1,
     "SARJ592": 1,
-    "SARJ702": 2
+    "SARJ615": 5,
+    "SARJ702": 2,
+    "SARJ714": 1,
+    "SARJ738": 4
   },
   "backend/app/drive/dependencies.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ691": 1,
+    "SARJ692": 3,
+    "SARJ714": 1
+  },
+  "backend/app/drive/errors.py": {
+    "SARJ714": 1
+  },
+  "backend/app/drive/google_schemas.py": {
+    "SARJ714": 1,
+    "SARJ715": 12
   },
   "backend/app/drive/pagination.py": {
     "SARJ542": 1,
-    "SARJ572": 1
+    "SARJ572": 1,
+    "SARJ714": 1
   },
   "backend/app/drive/retry.py": {
     "SARJ432": 1,
     "SARJ530": 2,
-    "SARJ585": 1
+    "SARJ585": 1,
+    "SARJ714": 1
+  },
+  "backend/app/drive/schemas.py": {
+    "SARJ712": 1,
+    "SARJ714": 1,
+    "SARJ715": 9
   },
   "backend/app/drive/search_router.py": {
-    "SARJ451": 3
+    "SARJ451": 3,
+    "SARJ714": 1
   },
   "backend/app/drive/service.py": {
     "SARJ432": 6,
@@ -713,31 +1043,71 @@
     "SARJ570": 1,
     "SARJ592": 7,
     "SARJ608": 3,
-    "SARJ751": 2
+    "SARJ615": 1,
+    "SARJ627": 2,
+    "SARJ628": 1,
+    "SARJ714": 1,
+    "SARJ715": 3,
+    "SARJ728": 4,
+    "SARJ738": 9,
+    "SARJ751": 2,
+    "SARJ759": 5,
+    "SARJ778": 2
   },
   "backend/app/drive/snippets.py": {
     "SARJ432": 1,
     "SARJ434": 1,
     "SARJ530": 2,
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ714": 1
+  },
+  "backend/app/extras/dependencies.py": {
+    "SARJ714": 1
   },
   "backend/app/extras/router.py": {
     "SARJ451": 9,
-    "SARJ604": 1
+    "SARJ604": 1,
+    "SARJ714": 1
+  },
+  "backend/app/extras/schemas.py": {
+    "SARJ714": 1,
+    "SARJ715": 10
   },
   "backend/app/extras/service.py": {
-    "SARJ434": 3
+    "SARJ434": 3,
+    "SARJ714": 1,
+    "SARJ728": 2,
+    "SARJ738": 1
+  },
+  "backend/app/files/breadcrumb.py": {
+    "SARJ714": 1
+  },
+  "backend/app/files/dependencies.py": {
+    "SARJ714": 1
+  },
+  "backend/app/files/errors.py": {
+    "SARJ714": 1
   },
   "backend/app/files/router.py": {
     "SARJ451": 6,
     "SARJ570": 1,
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ714": 1
+  },
+  "backend/app/files/schemas.py": {
+    "SARJ714": 1,
+    "SARJ715": 11
   },
   "backend/app/files/service.py": {
     "SARJ434": 3,
     "SARJ556": 3,
     "SARJ592": 2,
-    "SARJ598": 1
+    "SARJ598": 1,
+    "SARJ712": 1,
+    "SARJ714": 1,
+    "SARJ715": 3,
+    "SARJ728": 1,
+    "SARJ759": 3
   },
   "backend/app/identifiers.py": {
     "SARJ434": 1
@@ -745,40 +1115,57 @@
   "backend/app/logging_config.py": {
     "SARJ434": 2,
     "SARJ570": 2,
-    "SARJ573": 1
+    "SARJ573": 1,
+    "SARJ714": 1
+  },
+  "backend/app/maintenance.py": {
+    "SARJ714": 1
   },
   "backend/app/mcp/context.py": {
     "SARJ542": 1,
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ714": 1
   },
   "backend/app/mcp/grants.py": {
     "SARJ434": 3,
-    "SARJ542": 3
+    "SARJ542": 3,
+    "SARJ615": 2
+  },
+  "backend/app/mcp/identity.py": {
+    "SARJ714": 1
   },
   "backend/app/mcp/mutation.py": {
     "SARJ434": 1
   },
   "backend/app/mcp/native_admission.py": {
     "SARJ434": 2,
-    "SARJ542": 1
+    "SARJ542": 1,
+    "SARJ715": 1
   },
   "backend/app/mcp/native_consent_router.py": {
     "SARJ080": 1,
     "SARJ451": 1,
     "SARJ570": 1,
     "SARJ592": 1,
-    "SARJ701": 1
+    "SARJ615": 3,
+    "SARJ692": 3,
+    "SARJ701": 1,
+    "SARJ718": 1
   },
   "backend/app/mcp/native_context.py": {
     "SARJ432": 1,
     "SARJ434": 1,
     "SARJ530": 1,
     "SARJ604": 1,
-    "SARJ608": 1
+    "SARJ608": 1,
+    "SARJ715": 1
   },
   "backend/app/mcp/native_core.py": {
     "SARJ542": 4,
-    "SARJ592": 1
+    "SARJ569": 1,
+    "SARJ592": 1,
+    "SARJ615": 2,
+    "SARJ738": 1
   },
   "backend/app/mcp/native_http_guard.py": {
     "SARJ434": 6,
@@ -786,23 +1173,35 @@
     "SARJ578": 2,
     "SARJ592": 2,
     "SARJ612": 2,
+    "SARJ615": 3,
     "SARJ643": 1,
-    "SARJ681": 1
+    "SARJ681": 1,
+    "SARJ714": 1,
+    "SARJ715": 2,
+    "SARJ718": 1,
+    "SARJ738": 4,
+    "SARJ746": 1
   },
   "backend/app/mcp/native_metadata.py": {
     "SARJ434": 2,
-    "SARJ542": 3
+    "SARJ542": 3,
+    "SARJ615": 3,
+    "SARJ738": 1
   },
   "backend/app/mcp/native_provider.py": {
     "SARJ434": 5,
-    "SARJ542": 1
+    "SARJ542": 1,
+    "SARJ615": 2,
+    "SARJ738": 1
   },
   "backend/app/mcp/native_request_context.py": {
-    "SARJ542": 1
+    "SARJ542": 1,
+    "SARJ714": 1
   },
   "backend/app/mcp/native_runtime.py": {
     "SARJ434": 1,
-    "SARJ542": 1
+    "SARJ542": 1,
+    "SARJ615": 1
   },
   "backend/app/mcp/native_schemas.py": {
     "SARJ530": 4,
@@ -810,6 +1209,7 @@
     "SARJ589": 1,
     "SARJ618": 5,
     "SARJ645": 6,
+    "SARJ671": 1,
     "SARJ771": 3
   },
   "backend/app/mcp/native_state.py": {
@@ -820,162 +1220,261 @@
     "SARJ434": 1,
     "SARJ570": 1,
     "SARJ592": 1,
+    "SARJ615": 1,
+    "SARJ715": 1,
     "SARJ781": 1
   },
   "backend/app/mcp/redirect_policy.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ615": 1,
+    "SARJ714": 1
   },
   "backend/app/mcp/rest.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ736": 1
   },
   "backend/app/mcp/schemas.py": {
     "SARJ530": 3,
-    "SARJ618": 8
+    "SARJ618": 8,
+    "SARJ714": 1,
+    "SARJ715": 20
   },
   "backend/app/mcp/server.py": {
     "SARJ434": 2,
-    "SARJ442": 1
+    "SARJ442": 1,
+    "SARJ714": 1
   },
   "backend/app/mcp/service.py": {
-    "SARJ570": 1
+    "SARJ570": 1,
+    "SARJ714": 1
   },
   "backend/app/mcp/storage.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ712": 1
   },
   "backend/app/model_batches/dependencies.py": {
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ714": 1
   },
   "backend/app/model_batches/gateway.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ714": 1
+  },
+  "backend/app/model_batches/ledger.py": {
+    "SARJ714": 1,
+    "SARJ746": 1
   },
   "backend/app/model_batches/requests.py": {
     "SARJ432": 1,
     "SARJ434": 3,
     "SARJ614": 1,
-    "SARJ618": 1
+    "SARJ618": 1,
+    "SARJ714": 1,
+    "SARJ728": 1
   },
   "backend/app/model_batches/router.py": {
     "SARJ434": 1,
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ692": 1,
+    "SARJ714": 1
   },
   "backend/app/model_batches/service.py": {
     "SARJ434": 5,
     "SARJ465": 1,
-    "SARJ570": 1
+    "SARJ570": 1,
+    "SARJ714": 1,
+    "SARJ715": 3
   },
   "backend/app/model_batches/states.py": {
-    "SARJ586": 2
+    "SARJ586": 2,
+    "SARJ714": 1,
+    "SARJ728": 1
+  },
+  "backend/app/model_batches/transport.py": {
+    "SARJ714": 1
   },
   "backend/app/models/model_batch.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ714": 1
   },
   "backend/app/models/task.py": {
-    "SARJ053": 1
+    "SARJ053": 1,
+    "SARJ714": 1
+  },
+  "backend/app/models/task_replay_key.py": {
+    "SARJ714": 1
   },
   "backend/app/models/user.py": {
     "SARJ053": 1
   },
   "backend/app/models/wiki.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ714": 1
   },
   "backend/app/openapi.py": {
-    "SARJ447": 1
+    "SARJ447": 1,
+    "SARJ715": 1
   },
   "backend/app/performance.py": {
     "SARJ432": 3,
-    "SARJ570": 1
+    "SARJ570": 1,
+    "SARJ714": 1
   },
   "backend/app/request_body.py": {
     "SARJ432": 1,
-    "SARJ578": 2
+    "SARJ578": 2,
+    "SARJ714": 1,
+    "SARJ746": 1
   },
   "backend/app/request_id.py": {
     "SARJ570": 1,
-    "SARJ578": 1
+    "SARJ578": 1,
+    "SARJ714": 1
   },
   "backend/app/runtime_config.py": {
     "SARJ618": 7
   },
   "backend/app/security_headers.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ714": 1
   },
   "backend/app/sidebar/cache.py": {
     "SARJ434": 8,
     "SARJ530": 1,
     "SARJ570": 1,
+    "SARJ588": 1,
     "SARJ589": 1,
-    "SARJ592": 3
+    "SARJ592": 3,
+    "SARJ615": 2,
+    "SARJ712": 1,
+    "SARJ714": 1,
+    "SARJ733": 1
+  },
+  "backend/app/sidebar/dependencies.py": {
+    "SARJ714": 1
   },
   "backend/app/sidebar/router.py": {
     "SARJ432": 1,
-    "SARJ451": 6
+    "SARJ451": 6,
+    "SARJ714": 1
   },
   "backend/app/sidebar/singleflight.py": {
     "SARJ434": 3,
-    "SARJ607": 2
+    "SARJ607": 2,
+    "SARJ714": 1
   },
   "backend/app/smart_create/creation.py": {
-    "SARJ592": 1
+    "SARJ592": 1,
+    "SARJ714": 1
+  },
+  "backend/app/smart_create/dependencies.py": {
+    "SARJ714": 1
+  },
+  "backend/app/smart_create/errors.py": {
+    "SARJ714": 1
   },
   "backend/app/smart_create/executor.py": {
-    "SARJ584": 1
+    "SARJ564": 7,
+    "SARJ584": 1,
+    "SARJ714": 1
   },
   "backend/app/smart_create/router.py": {
     "SARJ451": 3,
-    "SARJ570": 2
+    "SARJ570": 2,
+    "SARJ714": 1,
+    "SARJ743": 2
+  },
+  "backend/app/smart_create/schemas.py": {
+    "SARJ714": 1,
+    "SARJ715": 10
   },
   "backend/app/smart_create/service.py": {
     "SARJ432": 2,
     "SARJ570": 5,
     "SARJ592": 4,
+    "SARJ714": 1,
+    "SARJ715": 5,
+    "SARJ738": 14,
     "SARJ788": 2
   },
+  "backend/app/tasks/dependencies.py": {
+    "SARJ714": 1
+  },
   "backend/app/tasks/internal_auth.py": {
-    "SARJ434": 1
+    "SARJ434": 1,
+    "SARJ692": 2,
+    "SARJ714": 1,
+    "SARJ715": 2
   },
   "backend/app/tasks/internal_router.py": {
     "SARJ008": 1,
     "SARJ434": 2,
-    "SARJ451": 1
+    "SARJ451": 1,
+    "SARJ563": 3,
+    "SARJ714": 1
   },
   "backend/app/tasks/queue.py": {
     "SARJ434": 2,
-    "SARJ570": 1
+    "SARJ570": 1,
+    "SARJ714": 1,
+    "SARJ759": 1
   },
   "backend/app/tasks/router.py": {
     "SARJ432": 1,
     "SARJ434": 1,
-    "SARJ451": 2
+    "SARJ451": 2,
+    "SARJ615": 1,
+    "SARJ714": 1
   },
   "backend/app/tasks/schemas.py": {
     "SARJ530": 1,
     "SARJ618": 2,
-    "SARJ645": 1
+    "SARJ645": 1,
+    "SARJ714": 1,
+    "SARJ715": 9
   },
   "backend/app/tasks/service.py": {
     "SARJ434": 24,
     "SARJ570": 1,
     "SARJ573": 1,
     "SARJ592": 3,
+    "SARJ615": 1,
     "SARJ618": 1,
-    "SARJ788": 1
+    "SARJ714": 1,
+    "SARJ715": 3,
+    "SARJ728": 1,
+    "SARJ759": 8,
+    "SARJ788": 1,
+    "SARJ789": 1
+  },
+  "backend/app/templates/dependencies.py": {
+    "SARJ714": 1
   },
   "backend/app/templates/router.py": {
-    "SARJ451": 2
+    "SARJ451": 2,
+    "SARJ714": 1
+  },
+  "backend/app/templates/schemas.py": {
+    "SARJ714": 1,
+    "SARJ715": 2
   },
   "backend/app/templates/service.py": {
     "SARJ432": 1,
     "SARJ434": 2,
+    "SARJ714": 1,
+    "SARJ738": 1,
     "SARJ751": 1
   },
   "backend/scripts/benchmark_performance.py": {
     "SARJ570": 5,
     "SARJ592": 1,
     "SARJ620": 1,
+    "SARJ715": 1,
     "SARJ720": 1
   },
   "backend/scripts/export_openapi.py": {
     "SARJ592": 1,
+    "SARJ714": 1,
     "SARJ720": 1
   },
   "backend/scripts/generate_sarj_loader.py": {
@@ -983,7 +1482,11 @@
     "SARJ434": 1,
     "SARJ570": 1,
     "SARJ592": 1,
+    "SARJ714": 1,
+    "SARJ717": 4,
     "SARJ720": 1,
+    "SARJ736": 1,
+    "SARJ738": 2,
     "SARJ770": 2
   },
   "backend/tests/advanced_round6_support.py": {
@@ -1040,11 +1543,13 @@
     "SARJ442": 2,
     "SARJ445": 4,
     "SARJ447": 3,
-    "SARJ477": 1
+    "SARJ477": 1,
+    "SARJ755": 1
   },
   "backend/tests/test_bootstrap.py": {
     "SARJ544": 1,
-    "SARJ753": 3
+    "SARJ753": 3,
+    "SARJ755": 1
   },
   "backend/tests/test_branch_protection.py": {
     "SARJ442": 3,
@@ -1084,7 +1589,8 @@
     "SARJ442": 1,
     "SARJ445": 8,
     "SARJ447": 2,
-    "SARJ477": 3
+    "SARJ477": 3,
+    "SARJ755": 1
   },
   "backend/tests/test_copy_visual_authority.py": {
     "SARJ445": 1,
@@ -1117,7 +1623,8 @@
     "SARJ447": 13,
     "SARJ477": 10,
     "SARJ551": 1,
-    "SARJ578": 5
+    "SARJ578": 5,
+    "SARJ755": 3
   },
   "backend/tests/test_document_transform_admission.py": {
     "SARJ551": 2
@@ -1126,7 +1633,8 @@
     "SARJ445": 1
   },
   "backend/tests/test_document_transform_batch_suspension.py": {
-    "SARJ753": 1
+    "SARJ753": 1,
+    "SARJ755": 1
   },
   "backend/tests/test_document_transform_bullet_style_projection.py": {
     "SARJ445": 1,
@@ -1147,7 +1655,8 @@
   "backend/tests/test_document_transform_footer_flow.py": {
     "SARJ445": 3,
     "SARJ447": 4,
-    "SARJ477": 1
+    "SARJ477": 1,
+    "SARJ755": 1
   },
   "backend/tests/test_document_transform_header_identity.py": {
     "SARJ445": 2,
@@ -1200,7 +1709,8 @@
     "SARJ567": 1
   },
   "backend/tests/test_document_transform_repeat.py": {
-    "SARJ445": 1
+    "SARJ445": 1,
+    "SARJ755": 1
   },
   "backend/tests/test_document_transform_slides_brand.py": {
     "SARJ447": 24,
@@ -1231,7 +1741,8 @@
   },
   "backend/tests/test_document_transform_task_executor.py": {
     "SARJ442": 9,
-    "SARJ445": 9
+    "SARJ445": 9,
+    "SARJ755": 1
   },
   "backend/tests/test_document_transform_typography.py": {
     "SARJ447": 5,
@@ -1265,7 +1776,8 @@
     "SARJ477": 9,
     "SARJ557": 1,
     "SARJ578": 1,
-    "SARJ753": 1
+    "SARJ753": 1,
+    "SARJ755": 1
   },
   "backend/tests/test_google_token_manager.py": {
     "SARJ442": 3,
@@ -1390,10 +1902,17 @@
   },
   "backend/tests/test_membership_gating.py": {
     "SARJ434": 1,
-    "SARJ551": 5
+    "SARJ551": 5,
+    "SARJ755": 1
+  },
+  "backend/tests/test_model_batch_coordinator.py": {
+    "SARJ755": 1
   },
   "backend/tests/test_model_batch_replay.py": {
     "SARJ551": 2
+  },
+  "backend/tests/test_model_batch_states.py": {
+    "SARJ755": 1
   },
   "backend/tests/test_model_batches_postgres.py": {
     "SARJ551": 3
@@ -1413,6 +1932,9 @@
   "backend/tests/test_native_content_ir.py": {
     "SARJ447": 6,
     "SARJ551": 1
+  },
+  "backend/tests/test_native_custom_header_canonicalization.py": {
+    "SARJ755": 1
   },
   "backend/tests/test_native_font_components.py": {
     "SARJ447": 3,
@@ -1444,6 +1966,9 @@
     "SARJ445": 2,
     "SARJ447": 2,
     "SARJ477": 1
+  },
+  "backend/tests/test_native_list_font.py": {
+    "SARJ755": 1
   },
   "backend/tests/test_native_mcp_core.py": {
     "SARJ445": 10
@@ -1491,7 +2016,8 @@
     "SARJ093": 1,
     "SARJ442": 3,
     "SARJ445": 1,
-    "SARJ447": 4
+    "SARJ447": 4,
+    "SARJ755": 1
   },
   "backend/tests/test_provider_error_envelope.py": {
     "SARJ447": 1
@@ -1534,8 +2060,8 @@
   "backend/tests/test_readability_marker_styles.py": {
     "SARJ586": 3
   },
-  "backend/tests/test_refinement_observability.py": {
-    "SARJ797": 1
+  "backend/tests/test_recent_files_router.py": {
+    "SARJ755": 2
   },
   "backend/tests/test_request_body.py": {
     "SARJ442": 5,
@@ -1552,7 +2078,8 @@
     "SARJ567": 1
   },
   "backend/tests/test_round6_sidebar_reuse.py": {
-    "SARJ608": 1
+    "SARJ608": 1,
+    "SARJ755": 2
   },
   "backend/tests/test_route_performance_postgres.py": {
     "SARJ551": 2
@@ -1561,15 +2088,13 @@
     "SARJ567": 2,
     "SARJ578": 1
   },
-  "backend/tests/test_ruthless_unslop.py": {
-    "SARJ797": 1
-  },
   "backend/tests/test_shared_drive_transform_access.py": {
     "SARJ445": 3,
     "SARJ447": 2
   },
   "backend/tests/test_sidebar_cache.py": {
-    "SARJ578": 1
+    "SARJ578": 1,
+    "SARJ755": 1
   },
   "backend/tests/test_sidebar_singleflight_cancellation.py": {
     "SARJ551": 4
@@ -1583,7 +2108,8 @@
   },
   "backend/tests/test_smart_create_executor.py": {
     "SARJ442": 1,
-    "SARJ753": 1
+    "SARJ753": 1,
+    "SARJ755": 1
   },
   "backend/tests/test_smart_create_router_tasks.py": {
     "SARJ442": 3,
@@ -1594,6 +2120,7 @@
     "SARJ093": 1,
     "SARJ442": 1,
     "SARJ753": 4,
+    "SARJ755": 1,
     "SARJ782": 1
   },
   "backend/tests/test_spacer_diagnostics.py": {
@@ -1618,7 +2145,8 @@
   },
   "backend/tests/test_storage_read_projection_postgres.py": {
     "SARJ551": 1,
-    "SARJ608": 1
+    "SARJ608": 1,
+    "SARJ755": 1
   },
   "backend/tests/test_storage_simplification_postgres.py": {
     "SARJ709": 2
@@ -1638,11 +2166,13 @@
     "SARJ445": 1
   },
   "backend/tests/test_task_source_dedupe_postgres.py": {
-    "SARJ578": 6
+    "SARJ578": 6,
+    "SARJ755": 1
   },
   "backend/tests/test_tasks.py": {
     "SARJ551": 1,
-    "SARJ578": 1
+    "SARJ578": 1,
+    "SARJ755": 1
   },
   "backend/tests/test_templates.py": {
     "SARJ093": 1,
@@ -1690,7 +2220,10 @@
     "SARJ592": 1,
     "SARJ702": 3,
     "SARJ703": 1,
-    "SARJ720": 1
+    "SARJ712": 2,
+    "SARJ720": 1,
+    "SARJ736": 2,
+    "SARJ738": 4
   },
   "scripts/frontend_release/__init__.py": {
     "SARJ434": 1
@@ -1698,6 +2231,7 @@
   "scripts/frontend_release/rollback.py": {
     "SARJ434": 1,
     "SARJ521": 2,
+    "SARJ719": 1,
     "SARJ720": 1
   },
   "scripts/github/branch_protection.py": {
@@ -1708,6 +2242,7 @@
     "SARJ521": 21,
     "SARJ592": 1,
     "SARJ612": 1,
+    "SARJ712": 1,
     "SARJ720": 1,
     "SARJ770": 1,
     "SARJ788": 1
@@ -1715,14 +2250,19 @@
   "scripts/github/read-transform-diagnostics.py": {
     "SARJ434": 2,
     "SARJ590": 1,
-    "SARJ720": 1
+    "SARJ615": 1,
+    "SARJ720": 1,
+    "SARJ724": 1,
+    "SARJ738": 2
   },
   "scripts/github/release_gate.py": {
     "SARJ434": 4,
     "SARJ521": 30,
     "SARJ567": 3,
     "SARJ585": 1,
-    "SARJ720": 1
+    "SARJ720": 1,
+    "SARJ738": 1,
+    "SARJ776": 3
   },
   "scripts/github/test_backend_recovery.py": {
     "SARJ567": 2,
@@ -1750,14 +2290,19 @@
   "scripts/standards_checks/check_baseline_growth.py": {
     "SARJ530": 2,
     "SARJ592": 1,
-    "SARJ720": 1
+    "SARJ720": 1,
+    "SARJ728": 1,
+    "SARJ738": 1
   },
   "scripts/standards_checks/check_standards.py": {
-    "SARJ720": 1
+    "SARJ712": 1,
+    "SARJ720": 1,
+    "SARJ738": 6
   },
   "scripts/wiki.py": {
     "SARJ432": 1,
     "SARJ434": 4,
+    "SARJ712": 1,
     "SARJ720": 1
   }
 }

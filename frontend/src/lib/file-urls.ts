@@ -6,7 +6,7 @@ import {
   MIME_SLIDE,
 } from "@/types/wiki";
 
-const EDITOR_PATHS: Record<string, string> = {
+const EDITOR_PATHS: Readonly<Record<string, string>> = {
   [MIME_DOC]: "document",
   [MIME_DRAWING]: "drawings",
   [MIME_FORM]: "forms",
