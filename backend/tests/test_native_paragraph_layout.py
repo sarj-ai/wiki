@@ -3,6 +3,7 @@ from dataclasses import replace
 from typing import Any
 import uuid
 
+from pydantic import JsonValue
 import pytest
 
 from app.document_transform.brand import SarjBrandProfile, build_copy_mutations
@@ -57,6 +58,24 @@ def _paragraph(document: dict[str, Any]) -> dict[str, Any]:
     return document["tabs"][0]["documentTab"]["body"]["content"][0]["paragraph"]
 
 
+def _shaded_callout() -> dict[str, JsonValue]:
+    document = _document()
+    _paragraph(document)["paragraphStyle"] = {
+        "namedStyleType": "NORMAL_TEXT",
+        "direction": "LEFT_TO_RIGHT",
+        "spaceAbove": {"magnitude": 8, "unit": "PT"},
+        "spaceBelow": {"magnitude": 14, "unit": "PT"},
+        "indentFirstLine": {"magnitude": 22.5, "unit": "PT"},
+        "indentStart": {"magnitude": 22.5, "unit": "PT"},
+        "shading": {
+            "backgroundColor": {
+                "color": {"rgbColor": {"red": 0.7411765, "green": 0.8980392, "blue": 0.83137256}}
+            }
+        },
+    }
+    return document
+
+
 @pytest.mark.parametrize("alignment", ["CENTER", "END", "JUSTIFIED"])
 def test_exact_layout_proof_preserves_padding_and_ordinary_copy_policy(alignment: str) -> None:
     document = _document(alignment)
@@ -96,6 +115,13 @@ def test_only_explicit_non_start_alignment_creates_layout_scope(alignment: str |
         style.pop("alignment")
     else:
         style["alignment"] = alignment
+    parsed = parse_google_document(document, title="Decision")
+    assert capture_paragraph_layout(document, parsed, parsed) == ()
+
+
+def test_transparent_shading_does_not_create_layout_scope() -> None:
+    document = _shaded_callout()
+    _paragraph(document)["paragraphStyle"]["shading"] = {"backgroundColor": {}}
     parsed = parse_google_document(document, title="Decision")
     assert capture_paragraph_layout(document, parsed, parsed) == ()
 
@@ -227,9 +253,18 @@ def test_layout_request_guard_keeps_unrelated_paragraph_targets(target: dict[str
     assert paragraph_layout_requests_safe([{"updateParagraphStyle": {"range": target}}], proof)
 
 
-@pytest.mark.parametrize("field", ["alignment", "spaceAbove", "keepWithNext"])
-async def test_public_verifier_rejects_changed_scoped_layout(field: str) -> None:
-    document = _document()
+@pytest.mark.parametrize(
+    ("layout", "field"),
+    [
+        ("aligned", "alignment"),
+        ("aligned", "spaceAbove"),
+        ("aligned", "keepWithNext"),
+        ("callout", "spaceBelow"),
+        ("callout", "shading"),
+    ],
+)
+async def test_public_verifier_rejects_changed_scoped_layout(layout: str, field: str) -> None:
+    document = _shaded_callout() if layout == "callout" else _document()
     native = object.__new__(GoogleDocumentGateway)
     native._logo_uri = "https://example.test/logo.png"
     inspection = await native.inspect_in_place(
@@ -263,10 +298,11 @@ async def test_public_verifier_rejects_changed_scoped_layout(field: str) -> None
 
 @pytest.mark.parametrize("mode", [TransformMode.FORMAT, TransformMode.BOTH])
 @pytest.mark.parametrize("outage", [False, True])
+@pytest.mark.parametrize("layout", ["aligned", "callout"])
 async def test_in_place_layout_preservation_retry_and_repeat(
-    monkeypatch: pytest.MonkeyPatch, mode: TransformMode, *, outage: bool
+    monkeypatch: pytest.MonkeyPatch, mode: TransformMode, layout: str, *, outage: bool
 ) -> None:
-    document = _document()
+    document = _shaded_callout() if layout == "callout" else _document()
     _paragraph(document)["elements"][0]["textRun"]["textStyle"]["weightedFontFamily"][
         "fontFamily"
     ] = "Arial"
@@ -280,9 +316,9 @@ async def test_in_place_layout_preservation_retry_and_repeat(
     task_id = TaskId(uuid.uuid7())
 
     async def load(_source: DriveFileSource) -> SourceSnapshot:
-        return replace(
-            _inspection_snapshot(document), revision_id=DocsRevisionId(document["revisionId"])
-        )
+        revision_id = document["revisionId"]
+        assert isinstance(revision_id, str)
+        return replace(_inspection_snapshot(document), revision_id=DocsRevisionId(revision_id))
 
     async def apply(**kwargs: Any) -> InPlaceStageResult:
         assert not writes
