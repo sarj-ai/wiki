@@ -14,6 +14,17 @@ _MAX_PARAGRAPH_STYLE_BYTES = 8192
 ParagraphLayoutBlockId = NewType("ParagraphLayoutBlockId", str)
 
 
+class _LayoutStyle(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True, strict=True)
+
+    alignment: JsonValue = None
+    shading: JsonValue = None
+    line_spacing: JsonValue = Field(default=None, alias="lineSpacing")
+    space_above: JsonValue = Field(default=None, alias="spaceAbove")
+    space_below: JsonValue = Field(default=None, alias="spaceBelow")
+    keep_with_next: JsonValue = Field(default=None, alias="keepWithNext")
+
+
 class NativeParagraphLayout(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -61,10 +72,8 @@ def capture_paragraph_layout(
             raise ValueError
         ordinal, element = matches[0]
         style = element.get("paragraph", {}).get("paragraphStyle", {})
-        if (
-            not isinstance(style, dict)
-            or style.get("alignment") not in {"CENTER", "END", "JUSTIFIED"}
-            or _managed_body_layout(before, style)
+        if not isinstance(style, dict) or not _has_authored_layout(
+            before, _LayoutStyle.model_validate(style)
         ):
             continue
         if (
@@ -92,17 +101,30 @@ def capture_paragraph_layout(
     return tuple(result)
 
 
-def _managed_body_layout(block: TextBlock, style: dict[str, JsonValue]) -> bool:
+def _has_authored_layout(block: TextBlock, style: _LayoutStyle) -> bool:
+    match style.shading:
+        case {"backgroundColor": {"color": {"rgbColor": dict()}}} if (
+            block.kind is BlockKind.PARAGRAPH
+            and block.native_named_style not in {"TITLE", "SUBTITLE"}
+        ):
+            return True
+        case _:
+            return style.alignment in {"CENTER", "END", "JUSTIFIED"} and not _managed_body_layout(
+                block, style
+            )
+
+
+def _managed_body_layout(block: TextBlock, style: _LayoutStyle) -> bool:
     tokens = CURRENT_BRAND_MANIFEST.document
     return (
         block.kind is BlockKind.PARAGRAPH
         and block.native_named_style not in {"TITLE", "SUBTITLE"}
         and not block.is_authored_lead_in
-        and style.get("alignment") == tokens.body_alignment
-        and style.get("lineSpacing") == tokens.line_spacing_percent
-        and _managed_dimension(style.get("spaceAbove"), tokens.paragraph_space_above_pt)
-        and _managed_dimension(style.get("spaceBelow"), tokens.paragraph_space_below_pt)
-        and style.get("keepWithNext") is False
+        and style.alignment == tokens.body_alignment
+        and style.line_spacing == tokens.line_spacing_percent
+        and _managed_dimension(style.space_above, tokens.paragraph_space_above_pt)
+        and _managed_dimension(style.space_below, tokens.paragraph_space_below_pt)
+        and style.keep_with_next is False
     )
 
 
