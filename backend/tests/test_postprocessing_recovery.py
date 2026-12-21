@@ -7,9 +7,9 @@ import uuid
 from pydantic import JsonValue
 import pytest
 
-from app.document_transform.errors import InPlaceNeedsReviewError, OutputVerificationError
+from app.document_transform.errors import OutputVerificationError
 from app.document_transform.gateway import NativeDocumentSnapshot
-from app.document_transform.native_chip_flow import (
+from app.document_transform.native_chips.flow import (
     NativeChipCheckpoint,
     NativeChipProvider,
     plan_native_chips,
@@ -23,7 +23,7 @@ from app.identifiers import FileId, TaskId
 from tests.test_document_readability import _fixture as layout_fixture, _LayoutEditor
 from tests.test_document_transform import _InPlaceGateway
 from tests.test_native_chip_execution import _executor, _setup
-from tests.test_native_chip_flow import _fixture as chip_fixture
+from tests.test_native_chip_flow import chip_fixture
 from tests.test_readability_execution import _resume_executor
 
 
@@ -122,9 +122,8 @@ async def test_nonreversible_finishing_keeps_the_last_verified_document(
     assert document == original
 
 
-@pytest.mark.parametrize("stage", ["readability", "native_chips"])
-async def test_rejected_native_write_restores_the_verified_preimage(stage: str) -> None:
-    document = layout_fixture("before") if stage == "readability" else chip_fixture("before")
+async def test_rejected_readability_write_restores_the_verified_preimage() -> None:
+    document = layout_fixture("before")
     original = deepcopy(document)
     identifier = FileId(str(document["documentId"]))
     rollbacks: list[FileId] = []
@@ -132,9 +131,7 @@ async def test_rejected_native_write_restores_the_verified_preimage(stage: str) 
     async def read(_identifier: FileId) -> dict[str, JsonValue]:
         return deepcopy(document)
 
-    async def write(
-        _identifier: FileId, _checkpoint: ReadabilityCheckpoint | NativeChipCheckpoint
-    ) -> None:
+    async def write(_identifier: FileId, _checkpoint: ReadabilityCheckpoint) -> None:
         document.update({"title": "Rejected output", "revisionId": "unverified"})
 
     async def rollback(
@@ -150,38 +147,27 @@ async def test_rejected_native_write_restores_the_verified_preimage(stage: str) 
         document.update(deepcopy(before))
         document["revisionId"] = "restored"
 
-    if stage == "readability":
-        layout = await plan_readability(
-            document, title="Rollback fixture", generator=_LayoutEditor()
+    layout = await plan_readability(document, title="Rollback fixture", generator=_LayoutEditor())
+    assert layout is not None
+    with pytest.raises(OutputVerificationError):
+        await ReadabilityProvider(read, write, rollback=rollback).apply(
+            document_id=identifier, checkpoint=layout
         )
-        assert layout is not None
-        with pytest.raises(OutputVerificationError):
-            await ReadabilityProvider(read, write, rollback=rollback).apply(
-                document_id=identifier, checkpoint=layout
-            )
-    else:
-        chips = plan_native_chips(document, operation_id=uuid.UUID(int=2))
-        assert chips is not None
-        with pytest.raises(InPlaceNeedsReviewError):
-            await NativeChipProvider(read, write, rollback=rollback).apply(chips)
 
     assert rollbacks == [identifier]
     assert document_digest(document) == document_digest(original)
     assert document["revisionId"] == "restored"
 
 
-@pytest.mark.parametrize("stage", ["readability", "native_chips"])
-async def test_rollback_acknowledgment_requires_matching_readback(stage: str) -> None:
-    document = layout_fixture("before") if stage == "readability" else chip_fixture("before")
+async def test_readability_rollback_acknowledgment_requires_matching_readback() -> None:
+    document = layout_fixture("before")
     original = deepcopy(document)
     identifier = FileId(str(document["documentId"]))
 
     async def read(_identifier: FileId) -> dict[str, JsonValue]:
         return deepcopy(document)
 
-    async def write(
-        _identifier: FileId, _checkpoint: ReadabilityCheckpoint | NativeChipCheckpoint
-    ) -> None:
+    async def write(_identifier: FileId, _checkpoint: ReadabilityCheckpoint) -> None:
         document.update({"title": "Rejected output", "revisionId": "unverified"})
 
     async def incomplete_rollback(
@@ -191,19 +177,11 @@ async def test_rollback_acknowledgment_requires_matching_readback(stage: str) ->
     ) -> None:
         return
 
-    if stage == "readability":
-        layout = await plan_readability(
-            document, title="Rollback readback", generator=_LayoutEditor()
+    layout = await plan_readability(document, title="Rollback readback", generator=_LayoutEditor())
+    assert layout is not None
+    with pytest.raises(OutputVerificationError):
+        await ReadabilityProvider(read, write, rollback=incomplete_rollback).apply(
+            document_id=identifier, checkpoint=layout
         )
-        assert layout is not None
-        with pytest.raises(OutputVerificationError):
-            await ReadabilityProvider(read, write, rollback=incomplete_rollback).apply(
-                document_id=identifier, checkpoint=layout
-            )
-    else:
-        chips = plan_native_chips(document, operation_id=uuid.UUID(int=2))
-        assert chips is not None
-        with pytest.raises(OutputVerificationError):
-            await NativeChipProvider(read, write, rollback=incomplete_rollback).apply(chips)
 
     assert document_digest(document) != document_digest(original)

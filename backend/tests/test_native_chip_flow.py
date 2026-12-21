@@ -1,14 +1,13 @@
 from copy import deepcopy
 from dataclasses import replace
-import json
 from pathlib import Path
 import uuid
 
-from pydantic import JsonValue
+from pydantic import JsonValue, RootModel
 import pytest
 
 from app.document_transform.errors import InPlaceNeedsReviewError, SourceChangedError
-from app.document_transform.native_chip_flow import (
+from app.document_transform.native_chips.flow import (
     CompletedNativeChipCheckpoint,
     NativeChipCheckpoint,
     NativeChipProvider,
@@ -23,19 +22,22 @@ from tests.postprocessing_support import unexpected_rollback
 from tests.test_native_table_font import _document as table_document
 
 
-def _fixture(name: str) -> dict[str, JsonValue]:
-    return json.loads(
-        (Path(__file__).parent / "data" / "native_chips" / f"{name}.json").read_text()
-    )
+class _ChipFixtureDocument(RootModel[dict[str, JsonValue]]):
+    pass
+
+
+def chip_fixture(name: str) -> dict[str, JsonValue]:
+    payload = (Path(__file__).parent / "data" / "native_chips" / f"{name}.json").read_bytes()
+    return _ChipFixtureDocument.model_validate_json(payload).root
 
 
 def _checkpoint() -> NativeChipCheckpoint:
-    checkpoint = plan_native_chips(_fixture("before"), operation_id=uuid.UUID(int=1))
+    checkpoint = plan_native_chips(chip_fixture("before"), operation_id=uuid.UUID(int=1))
     assert checkpoint is not None
     return checkpoint.model_copy(update={"marker_name": "sarj_native_date_range_canary_20261112"})
 
 
-def _elements(document: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
+def chip_elements(document: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
     return [
         obj(part)
         for _, tab in bodies(document)
@@ -50,7 +52,7 @@ def test_captured_native_google_date_range_passes_with_surrounding_content_prese
     assert len(checkpoint.spans) == 2
     assert [span.start for span in checkpoint.spans] == [121, 97]
     assert len([skip for skip in checkpoint.skipped if skip.kind == "place"]) == 2
-    after = _fixture("after")
+    after = chip_fixture("after")
     assert has_chip_marker(after, checkpoint)
     verify_native_chips(after, checkpoint)
 
@@ -62,7 +64,7 @@ async def test_unsafe_saved_weekend_dates_require_review_without_writing(
     fixture: str, planner_version: int, *, complete: bool
 ) -> None:
     pending = PendingNativeChipCheckpoint.model_validate(
-        {**_fixture(fixture), "planner_version": planner_version}
+        {**chip_fixture(fixture), "planner_version": planner_version}
     )
     checkpoint: NativeChipCheckpoint = (
         CompletedNativeChipCheckpoint.model_validate(
@@ -88,12 +90,13 @@ def test_captured_date_only_overnight_and_emoji_chips_preserve_native_semantics_
     None
 ):
     checkpoint = plan_native_chips(
-        _fixture("semantics_before"), operation_id=uuid.UUID("550e8400-e29b-41d4-a716-446655442020")
+        chip_fixture("semantics_before"),
+        operation_id=uuid.UUID("550e8400-e29b-41d4-a716-446655442020"),
     )
     assert checkpoint is not None
     assert len(checkpoint.spans) == 4
     assert sum(not span.date_value.has_time for span in checkpoint.spans) == 1
-    after = _fixture("semantics_after")
+    after = chip_fixture("semantics_after")
     assert has_chip_marker(after, checkpoint)
     verify_native_chips(after, checkpoint)
     repeated = plan_native_chips(after, operation_id=uuid.uuid7())
@@ -102,7 +105,7 @@ def test_captured_date_only_overnight_and_emoji_chips_preserve_native_semantics_
 
     punctuation = next(
         obj(part["textRun"])
-        for part in _elements(after)
+        for part in chip_elements(after)
         if "textRun" in part and obj(part["textRun"])["content"] == ".\n"
     )
     punctuation["content"] = " .\n"
@@ -112,17 +115,19 @@ def test_captured_date_only_overnight_and_emoji_chips_preserve_native_semantics_
 
 def test_captured_table_date_conversion_preserves_effective_newline_style() -> None:
     checkpoint = plan_native_chips(
-        _fixture("table_style_before"), operation_id=uuid.UUID(int=2), planner_version=1
+        chip_fixture("table_style_before"), operation_id=uuid.UUID(int=2), planner_version=1
     )
     assert checkpoint is not None
     assert len(checkpoint.spans) == 4
-    after = _fixture("table_style_after")
+    after = chip_fixture("table_style_after")
     assert has_chip_marker(after, checkpoint)
     verify_native_chips(after, checkpoint)
 
 
 def test_dates_inside_protected_quotation_remain_literal_while_other_dates_are_eligible() -> None:
-    checkpoint = plan_native_chips(_fixture("table_style_before"), operation_id=uuid.UUID(int=2))
+    checkpoint = plan_native_chips(
+        chip_fixture("table_style_before"), operation_id=uuid.UUID(int=2)
+    )
     assert checkpoint is not None
     assert len(checkpoint.spans) == 3
     assert sum(item.reason == "protected_quotation" for item in checkpoint.skipped) == 1
@@ -135,10 +140,10 @@ def test_dates_inside_protected_quotation_remain_literal_while_other_dates_are_e
 )
 def test_table_date_equivalence_still_rejects_native_preservation_changes(corruption: str) -> None:
     checkpoint = plan_native_chips(
-        _fixture("table_style_before"), operation_id=uuid.UUID(int=2), planner_version=1
+        chip_fixture("table_style_before"), operation_id=uuid.UUID(int=2), planner_version=1
     )
     assert checkpoint is not None
-    after = _fixture("table_style_after")
+    after = chip_fixture("table_style_after")
     _, tab = next(bodies(after))
     content = array(obj(tab["body"])["content"])
     table = obj(obj(content[10])["table"])
@@ -180,8 +185,8 @@ def test_table_date_equivalence_still_rejects_native_preservation_changes(corrup
 def test_native_projection_rejects_meaningful_changes_beyond_the_planned_conversion(
     corruption: str,
 ) -> None:
-    after = _fixture("after")
-    elements = _elements(after)
+    after = chip_fixture("after")
+    elements = chip_elements(after)
     dates = [obj(part["dateElement"]) for part in elements if "dateElement" in part]
     plain = next(obj(part["textRun"]) for part in elements if "textRun" in part)
     match corruption:
@@ -211,7 +216,7 @@ def test_native_projection_rejects_meaningful_changes_beyond_the_planned_convers
 async def test_interrupted_write_is_recovered_from_native_marker_without_repeating_mutation() -> (
     None
 ):
-    state = _fixture("before")
+    state = chip_fixture("before")
     writes = 0
 
     async def read(_: FileId) -> dict[str, JsonValue]:
@@ -220,7 +225,7 @@ async def test_interrupted_write_is_recovered_from_native_marker_without_repeati
     async def write(_: FileId, __: NativeChipCheckpoint) -> None:
         nonlocal state, writes
         writes += 1
-        state = _fixture("after")
+        state = chip_fixture("after")
         raise TimeoutError
 
     provider = NativeChipProvider(read=read, write=write, rollback=unexpected_rollback)
@@ -239,12 +244,12 @@ async def test_legacy_quoted_date_write_is_blocked_or_recovered_without_repeatin
     *, already_written: bool
 ) -> None:
     checkpoint = plan_native_chips(
-        _fixture("table_style_before"), operation_id=uuid.UUID(int=2), planner_version=1
+        chip_fixture("table_style_before"), operation_id=uuid.UUID(int=2), planner_version=1
     )
     assert checkpoint is not None
 
     async def read(_: FileId) -> dict[str, JsonValue]:
-        return _fixture("table_style_after" if already_written else "table_style_before")
+        return chip_fixture("table_style_after" if already_written else "table_style_before")
 
     async def forbidden_write(_: FileId, __: NativeChipCheckpoint) -> None:
         pytest.fail("Legacy protected conversions cannot write again")
@@ -252,7 +257,7 @@ async def test_legacy_quoted_date_write_is_blocked_or_recovered_without_repeatin
     provider = NativeChipProvider(read, forbidden_write)
     if already_written:
         completed = await provider.apply(checkpoint)
-        verify_native_chips(_fixture("table_style_after"), completed)
+        verify_native_chips(chip_fixture("table_style_after"), completed)
         assert await provider.apply(completed) == completed
     else:
         with pytest.raises(InPlaceNeedsReviewError):
@@ -260,7 +265,7 @@ async def test_legacy_quoted_date_write_is_blocked_or_recovered_without_repeatin
 
 
 async def test_revision_conflict_does_not_write_or_rebase_the_conversion() -> None:
-    state = _fixture("before")
+    state = chip_fixture("before")
     state["revisionId"] = "concurrent-editor"
 
     async def read(_: FileId) -> dict[str, JsonValue]:
@@ -297,7 +302,7 @@ async def test_corrupt_saved_chip_intent_is_rejected_before_any_mutation(corrupt
             )
 
     async def read(_: FileId) -> dict[str, JsonValue]:
-        return _fixture("before")
+        return chip_fixture("before")
 
     async def forbidden_write(_: FileId, __: NativeChipCheckpoint) -> None:
         pytest.fail("corrupt persisted intent must not reach Google mutation")
@@ -312,7 +317,7 @@ async def test_53_native_address_spans_in_bullets_and_tables_are_reported_withou
 ) -> None:
     text = "533 W. 19th St. and 537 W. 20th St. Exhibition"
     if layout == "bullet":
-        document = _fixture("before")
+        document = chip_fixture("before")
         _, tab = next(bodies(document))
         content = array(obj(tab["body"])["content"])
         obj(tab["body"])["content"] = content[:3]

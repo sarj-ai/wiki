@@ -146,7 +146,11 @@ from app.document_transform.markdown_import import (
     verify_markdown_import,
 )
 from app.document_transform.naming import suggested_document_title
-from app.document_transform.native_chip_flow import NativeChipCheckpoint, NativeChipProvider
+from app.document_transform.native_chips.flow import (
+    NativeChipCheckpoint,
+    NativeChipProvider,
+    NativeChipWriteReceipt,
+)
 from app.document_transform.native_code import (
     plan_native_code_styles,
     project_native_code_styles,
@@ -265,7 +269,7 @@ from app.drive.service import (
 )
 from app.files.errors import FileNotInScopeError, FilesError
 from app.files.service import FilesService
-from app.identifiers import DocsRevisionId, DocsSegmentId, DocsTabId, FileId
+from app.identifiers import DocsNamedRangeId, DocsRevisionId, DocsSegmentId, DocsTabId, FileId
 from app.models.user import User
 
 
@@ -561,6 +565,9 @@ class GoogleDocumentGateway(DocumentGateway):
         self.native_chip_provider = NativeChipProvider(
             self._read_readability_document, self._write_native_chips
         )
+        self.in_place_native_chip_provider = NativeChipProvider(
+            self._read_readability_document, self._write_native_chips, self._restore_native_chips
+        )
         self.literal_list_provider = LiteralListProvider(
             self._plan_literal_lists, self._apply_literal_lists
         )
@@ -578,13 +585,30 @@ class GoogleDocumentGateway(DocumentGateway):
 
     async def _write_native_chips(
         self, document_id: FileId, checkpoint: NativeChipCheckpoint
-    ) -> None:
-        await self.apply_in_place_stage(
+    ) -> NativeChipWriteReceipt | None:
+        result = await self.apply_in_place_stage(
             document_id=document_id,
             required_revision_id=checkpoint.source_revision_id,
             marker_name=checkpoint.marker_name,
             marker_range=checkpoint.marker_range,
             requests=checkpoint.requests,
+        )
+        return result.receipt
+
+    async def _restore_native_chips(
+        self, document_id: FileId, revision_id: DocsRevisionId, requests: list[dict[str, JsonValue]]
+    ) -> None:
+        await asyncio.to_thread(self._restore_native_chips_sync, document_id, revision_id, requests)
+
+    def _restore_native_chips_sync(
+        self, document_id: FileId, revision_id: DocsRevisionId, requests: list[dict[str, JsonValue]]
+    ) -> None:
+        self._execute_mutation_dict(
+            _google_http_request(
+                _member(self._docs().documents(), "batchUpdate"),
+                documentId=document_id,
+                body={"writeControl": {"requiredRevisionId": revision_id}, "requests": requests},
+            )
         )
 
     def _comments_absent_sync(self, source_id: FileId) -> bool:
@@ -1417,6 +1441,7 @@ class GoogleDocumentGateway(DocumentGateway):
         return InPlaceStageResult(
             revision_id=DocsRevisionId(_required_string(document, "revisionId")),
             document=document,
+            receipt=_stage_write_receipt(mutation_response, document_id),
         )
 
     def _create_sync(
@@ -3174,6 +3199,27 @@ def post_mutation_marker_range(
     expected["startIndex"] = start
     expected["endIndex"] = end
     return expected
+
+
+def _stage_write_receipt(
+    response: Mapping[str, JsonValue], document_id: FileId
+) -> NativeChipWriteReceipt | None:
+    match response:
+        case {
+            "documentId": returned_id,
+            "writeControl": {"requiredRevisionId": str() as revision},
+            "replies": list() as replies,
+        } if returned_id == document_id and revision and replies:
+            marker_reply: object = replies[0]
+            match marker_reply:
+                case {"createNamedRange": {"namedRangeId": str() as marker_id}} if marker_id:
+                    return NativeChipWriteReceipt(
+                        DocsRevisionId(revision), DocsNamedRangeId(marker_id)
+                    )
+                case _:
+                    return None
+        case _:
+            return None
 
 
 def _marker_deletion_delta(span: dict[str, JsonValue], tab_id: str, start: int) -> int | None:

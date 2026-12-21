@@ -53,7 +53,7 @@
       "backend/app/document_transform/models.py": {
         "noqa:TID251": 1
       },
-      "backend/app/document_transform/native_chip_nodes.py": {
+      "backend/app/document_transform/native_chips/nodes.py": {
         "sarj-noqa:SARJ093": 3
       },
       "backend/app/document_transform/native_code.py": {

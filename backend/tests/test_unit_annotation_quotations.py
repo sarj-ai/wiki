@@ -8,7 +8,7 @@ import pytest
 
 from app.document_transform import native_quote_spans
 from app.document_transform.ir import parse_google_document, parse_markdown, utf16_length
-from app.document_transform.native_chip_flow import plan_native_chips
+from app.document_transform.native_chips.flow import plan_native_chips
 from app.document_transform.native_quote_spans import native_inline_protected_ranges
 from app.document_transform.quotations import quoted_block_ids
 from app.document_transform.safety import rewrite_constraints, validate_patches

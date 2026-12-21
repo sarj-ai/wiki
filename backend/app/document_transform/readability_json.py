@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from copy import deepcopy
 import hashlib
 import json
@@ -35,7 +35,7 @@ def integer(value: JsonValue) -> int:
     return value
 
 
-def bodies(document: dict[str, JsonValue]) -> Iterator[tuple[DocsTabId, dict[str, JsonValue]]]:
+def bodies(document: Mapping[str, JsonValue]) -> Iterator[tuple[DocsTabId, dict[str, JsonValue]]]:
     pending = array(document.get("tabs", []))[:]
     seen = set()
     while pending:
