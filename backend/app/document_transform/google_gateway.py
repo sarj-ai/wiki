@@ -98,6 +98,7 @@ from app.document_transform.errors import (
     IncompatiblePendingOutputError,
     InPlaceNeedsReviewError,
     InPlaceNotAllowedError,
+    InPlacePostMutationVerificationError,
     SourceChangedError,
     SourceTooLargeError,
     UnsupportedSourceError,
@@ -191,6 +192,12 @@ from app.document_transform.native_footer_flow import (
     verified_footer_coverage_projection,
     verified_footer_projection,
     versioned_footer_invariant_sha256,
+)
+from app.document_transform.native_literal_lists import (
+    LiteralListPlan,
+    LiteralListProvider,
+    plan_literal_lists,
+    verify_literal_lists,
 )
 from app.document_transform.native_pagination import (
     apply_native_pagination,
@@ -433,6 +440,62 @@ class GoogleDocumentGateway(DocumentGateway):
             )
         )
 
+    async def _plan_literal_lists(
+        self, source: DriveFileSource, required_revision_id: DocsRevisionId
+    ) -> LiteralListPlan | None:
+        snapshot = await self.load_drive_source(source)
+        if (
+            not isinstance(snapshot, NativeDocumentSnapshot)
+            or snapshot.revision_id != required_revision_id
+        ):
+            raise SourceChangedError
+        plan = plan_literal_lists(snapshot.google_document)
+        if plan is not None and await asyncio.to_thread(self._comments_absent_sync, source.file_id):
+            return plan
+        return None
+
+    async def _apply_literal_lists(
+        self, document_id: FileId, plan: LiteralListPlan, operation_id: uuid.UUID
+    ) -> LiteralListPlan:
+        marker = f"sarj_literal_lists_{operation_id.hex}"
+        marker_range = dict(plan.marker_range)
+        requests = [dict(request) for request in plan.requests]
+        expected_range = post_mutation_marker_range(marker_range, requests)
+        document = await self._read_readability_document(document_id)
+        if plan.declined is not None:
+            if plan_literal_lists(document) != plan.model_copy(update={"declined": None}):
+                raise SourceChangedError
+            return plan
+        if not _has_exact_named_range(document, marker, expected_range):
+            if (
+                plan.completed_revision_id is not None
+                or plan_literal_lists(document) != plan
+                or not await asyncio.to_thread(self._comments_absent_sync, document_id)
+            ):
+                raise SourceChangedError
+            try:
+                stage = await self.apply_in_place_stage(
+                    document_id=document_id,
+                    required_revision_id=plan.revision_id,
+                    marker_name=marker,
+                    marker_range=marker_range,
+                    requests=requests,
+                )
+            except DocumentGatewayError as exc:
+                if exc.http_status != HTTPStatus.BAD_REQUEST:
+                    raise
+                document = await self._read_readability_document(document_id)
+                if plan_literal_lists(document) != plan:
+                    raise SourceChangedError from exc
+                return plan.model_copy(update={"declined": "provider_rejected"})
+            document = stage.document
+        revision = DocsRevisionId(_required_string(document, "revisionId"))
+        if plan.completed_revision_id not in {None, revision} or not verify_literal_lists(
+            document, plan, marker=marker
+        ):
+            raise InPlacePostMutationVerificationError
+        return plan.model_copy(update={"completed_revision_id": revision})
+
     @override
     async def plan_copy_dates(
         self, *, draft: OutputDraft, operation_id: uuid.UUID
@@ -497,6 +560,9 @@ class GoogleDocumentGateway(DocumentGateway):
         )
         self.native_chip_provider = NativeChipProvider(
             self._read_readability_document, self._write_native_chips
+        )
+        self.literal_list_provider = LiteralListProvider(
+            self._plan_literal_lists, self._apply_literal_lists
         )
         self.structure_provider = StructureProvider(
             self._get_document_sync, self._write_copy_structure_sync, self._comments_absent_sync
@@ -3149,6 +3215,7 @@ _STAGE_REQUEST_KINDS = frozenset(
         "insertText",
         "deleteContentRange",
         "insertDate",
+        "createParagraphBullets",
         "updateTextStyle",
         "updateParagraphStyle",
         "updateDocumentStyle",
@@ -4756,17 +4823,19 @@ def _header_text_runs(elements: list[JsonValue]) -> list[dict[str, JsonValue]] |
     logo_position = logo_positions[0]
     title_elements = elements[:logo_position]
     trailing_elements = elements[logo_position + 1 :]
-    if not title_elements or not all(
-        isinstance(element, dict) and isinstance(element.get("textRun"), dict)
-        for element in title_elements
-    ):
-        return None
-    if not all(
-        isinstance(element, dict)
-        and isinstance(run := element.get("textRun"), dict)
-        and isinstance(content := run.get("content"), str)
-        and not content.strip()
-        for element in trailing_elements
+    if (
+        not title_elements
+        or not all(
+            isinstance(element, dict) and isinstance(element.get("textRun"), dict)
+            for element in title_elements
+        )
+        or not all(
+            isinstance(element, dict)
+            and isinstance(run := element.get("textRun"), dict)
+            and isinstance(content := run.get("content"), str)
+            and not content.strip()
+            for element in trailing_elements
+        )
     ):
         return None
     return [

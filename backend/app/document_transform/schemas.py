@@ -35,6 +35,7 @@ from app.document_transform.native_chip_flow import NativeChipCheckpoint
 from app.document_transform.native_date_flow import NativeDateCheckpoint
 from app.document_transform.native_fonts.proof import NativeFontBlockId, NativeFontProof
 from app.document_transform.native_footer_flow import NativeFooterCheckpoint
+from app.document_transform.native_literal_lists import LiteralListPlan
 from app.document_transform.native_pagination import MAX_PAGINATION_RULES, NativePaginationRule
 from app.document_transform.native_paragraph_layout import NativeParagraphLayout
 from app.document_transform.native_table_font import TableFontPlan
@@ -454,6 +455,8 @@ class InPlacePlan(TabNamingStateModel):
     readability_result: DocumentTransformResult | None = None
     native_chips: NativeChipCheckpoint | None = None
     native_chip_result: DocumentTransformResult | None = None
+    literal_lists: LiteralListPlan | None = None
+    literal_list_result: DocumentTransformResult | None = None
     visual_authority_block_ids: tuple[
         Annotated[NativeFontBlockId, StringConstraints(pattern=r"^b[0-9]+$", max_length=12)], ...
     ] = Field(default=(), max_length=MAX_DOCUMENT_BLOCKS)

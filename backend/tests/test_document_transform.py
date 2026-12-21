@@ -85,6 +85,7 @@ from app.document_transform.native_footer_flow import (
     NativeFooterPayload,
     NativeFooterStage,
 )
+from app.document_transform.native_literal_lists import LiteralListPlan, LiteralListProvider
 from app.document_transform.native_table_font import TableFontPlan
 from app.document_transform.planner import TextTransformPlanner
 from app.document_transform.safety import validate_patches
@@ -4089,6 +4090,58 @@ async def test_in_place_clean_unslop_is_zero_batch_noop() -> None:
     assert "apply" not in gateway.events
     assert result.changed is False
     assert result.source_revision_id == result.output_revision_id == "revision-1"
+
+
+async def test_in_place_format_resumes_literal_lists_after_a_lost_result() -> None:
+    gateway = _InPlaceGateway("Quarterly review", missing_header=True)
+    store = _CheckpointStore(gateway.events)
+    task_id = TaskId(uuid.uuid7())
+    request = _in_place_request(TransformMode.FORMAT)
+    completed_revision = DocsRevisionId("revision-4")
+
+    async def plan(source: DriveFileSource, revision: DocsRevisionId) -> LiteralListPlan:
+        assert source.file_id == "source"
+        assert revision == "revision-3"
+        return LiteralListPlan(
+            revision_id=revision,
+            tab_id=DocsTabId("tab-1"),
+            marker_range={"startIndex": 20, "endIndex": 21, "tabId": "tab-1"},
+            source_sha256="a" * 64,
+            expected_sha256="b" * 64,
+            starts=((5, 8),),
+            requests=({"createParagraphBullets": {}},),
+        )
+
+    async def apply(
+        file_id: FileId, pending: LiteralListPlan, operation: uuid.UUID
+    ) -> LiteralListPlan:
+        assert file_id == "source"
+        assert operation == task_id
+        assert store.checkpoints[-1].literal_lists == pending
+        if gateway.document["revisionId"] != completed_revision:
+            gateway.document["revisionId"] = completed_revision
+            raise DocumentGatewayError
+        return pending.model_copy(update={"completed_revision_id": completed_revision})
+
+    gateway.literal_list_provider = LiteralListProvider(plan, apply)
+    with pytest.raises(DocumentGatewayError):
+        await _replay_executor(
+            gateway=gateway,
+            generator=_Generator(),
+            store=store,
+            task_id=task_id,
+        ).execute(operation_id=task_id, request=request)
+
+    result = await _replay_executor(
+        gateway=gateway,
+        generator=_Generator(),
+        store=store,
+        task_id=task_id,
+        checkpoint=store.checkpoints[-1],
+    ).execute(operation_id=task_id, request=request)
+    assert result.output_revision_id == completed_revision
+    assert result.findings[-1].code == "native_literal_lists_converted"
+    assert gateway.events.count("apply") == 2
 
 
 async def test_in_place_format_checkpoints_header_then_content() -> None:
