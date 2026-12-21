@@ -464,7 +464,24 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             return await self._finish_native_chips(
                 operation_id=operation_id, request=request, result=result
             )
+        checkpoint = self._checkpoint
+        resume_lists = False
         if (
+            isinstance(checkpoint, CompletedInPlaceCheckpoint)
+            and checkpoint.literal_lists is not None
+        ):
+            resume_lists = True
+            result = checkpoint.literal_list_result
+            if (
+                result is None
+                or result.operation_id != operation_id
+                or result.mode != request.mode
+                or result.output_strategy != request.output_strategy
+                or request.mode is not TransformMode.FORMAT
+            ):
+                raise OutputConflictError
+            await self._verify_readability_source(request, checkpoint)
+        elif (
             self._checkpoint is not None
             and self._checkpoint.kind != "word_copy"
             and self._checkpoint.readability is not None
@@ -482,12 +499,81 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             result = await self._execute_in_place(operation_id=operation_id, request=request)
         else:
             result = await self._execute_copy(operation_id=operation_id, request=request)
-        result = await self._finish_readability(
+        if not resume_lists:
+            result = await self._finish_readability(
+                operation_id=operation_id, request=request, result=result
+            )
+        result = await self._finish_literal_lists(
             operation_id=operation_id, request=request, result=result
         )
         return await self._finish_native_chips(
             operation_id=operation_id, request=request, result=result
         )
+
+    async def _finish_literal_lists(
+        self,
+        *,
+        operation_id: uuid.UUID,
+        request: DocumentTransformRequest,
+        result: DocumentTransformResult,
+    ) -> DocumentTransformResult:
+        checkpoint = self._checkpoint
+        provider = self._gateway.literal_list_provider
+        if (
+            request.mode is not TransformMode.FORMAT
+            or provider is None
+            or not isinstance(checkpoint, CompletedInPlaceCheckpoint)
+            or result.output_revision_id is None
+            or _is_complex_structure_safe_noop(checkpoint)
+        ):
+            return result
+        plan = checkpoint.literal_lists
+        if plan is None:
+            plan = await provider.plan(checkpoint.document_id, result.output_revision_id)
+            if plan is None:
+                return result
+            checkpoint = await self._save_checkpoint(
+                checkpoint.model_copy(
+                    update={
+                        "literal_lists": plan,
+                        "literal_list_result": result,
+                    }
+                )
+            )
+        if result.output.file_id != checkpoint.document_id or result.output_revision_id != (
+            plan.completed_revision_id or plan.revision_id
+        ):
+            raise OutputConflictError
+        completed = await provider.apply(checkpoint.document_id, plan, operation_id)
+        if completed == plan:
+            return result
+        finding = TransformFinding(
+            code="native_literal_lists_converted"
+            if completed.completed_revision_id
+            else "native_literal_lists_provider_rejected",
+            detail="Typed list markers became native bullets."
+            if completed.completed_revision_id
+            else "Google Docs declined the native list conversion.",
+            severity=FindingSeverity.INFORMATIONAL,
+        )
+        revision = completed.completed_revision_id or result.output_revision_id
+        result = result.model_copy(
+            update={
+                "changed": result.changed or completed.completed_revision_id is not None,
+                "output_revision_id": revision,
+                "findings": [*result.findings, finding],
+            }
+        )
+        await self._save_checkpoint(
+            checkpoint.model_copy(
+                update={
+                    "current_revision_id": revision,
+                    "literal_lists": completed,
+                    "literal_list_result": result,
+                }
+            )
+        )
+        return result
 
     async def _finish_native_chips(
         self,
