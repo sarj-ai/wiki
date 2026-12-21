@@ -1,18 +1,24 @@
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from datetime import datetime
+from enum import Enum, auto
+from http import HTTPStatus
 from typing import Annotated, Literal
 import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
 
 from app.document_transform.errors import (
+    DocumentGatewayError,
     InPlaceNeedsReviewError,
+    InPlacePostMutationVerificationError,
+    OutputVerificationError,
     PostprocessingSkippedError,
     SourceChangedError,
 )
 from app.document_transform.ir import parse_google_document, utf16_length
-from app.document_transform.native_chip_detection import (
+from app.document_transform.native_chips.detection import (
     BlockedNativeSpan,
     DetectedNativeSpan,
     LocatedNativePlaceSpan,
@@ -23,8 +29,8 @@ from app.document_transform.native_chip_detection import (
     detect_date_spans,
     native_chip_context,
 )
-from app.document_transform.native_chip_nodes import native_chip_node
-from app.document_transform.native_chip_protection import (
+from app.document_transform.native_chips.nodes import native_chip_node
+from app.document_transform.native_chips.protection import (
     ProtectedNativeChipRange,
     mask_native_code_text,
     native_code_chip_ranges,
@@ -33,10 +39,6 @@ from app.document_transform.native_chip_protection import (
     protected_native_chip_ranges,
 )
 from app.document_transform.native_quote_spans import NativeInlineRange
-from app.document_transform.postprocessing_recovery import (
-    NativeDocumentRollback,
-    restore_verified_document,
-)
 from app.document_transform.readability_json import (
     array,
     bodies,
@@ -45,7 +47,7 @@ from app.document_transform.readability_json import (
     integer,
     obj,
 )
-from app.identifiers import DocsRevisionId, DocsTabId, FileId
+from app.identifiers import DocsNamedRangeId, DocsRevisionId, DocsTabId, FileId
 
 
 _INLINE_CODE_PLANNER_VERSION: Literal[3] = 3
@@ -113,6 +115,7 @@ class PendingNativeChipCheckpoint(NativeChipPlan):
 class CompletedNativeChipCheckpoint(NativeChipPlan):
     complete: Literal[True] = True
     revision_id: DocsRevisionId
+    declined_reason: Literal["provider_rejected"] | None = None
 
 
 NativeChipCheckpoint = Annotated[
@@ -386,6 +389,17 @@ def _restore_indices(value: JsonValue, *, boundary: int, delta: int) -> None:
 
 def verify_native_chips(document: dict[str, JsonValue], checkpoint: NativeChipCheckpoint) -> None:
     _validate_chip_checkpoint(checkpoint)
+    _verify_chip_projection(document, checkpoint, mode=_ProjectionMode.VERIFY)
+
+
+class _ProjectionMode(Enum):
+    VERIFY = auto()
+    RESTORE = auto()
+
+
+def _verify_chip_projection(
+    document: dict[str, JsonValue], checkpoint: NativeChipCheckpoint, *, mode: _ProjectionMode
+) -> None:
     if native_chip_node(document).document_id != checkpoint.document_id:
         raise InPlaceNeedsReviewError
     if document_digest(checkpoint.before) != checkpoint.source_sha256:
@@ -396,9 +410,9 @@ def verify_native_chips(document: dict[str, JsonValue], checkpoint: NativeChipCh
     tabs = dict(bodies(projected))
     if checkpoint.requests != chip_requests(checkpoint.spans):
         raise InPlaceNeedsReviewError
-    ids: set[str] = set()
+    ids: set[str] = _date_ids(checkpoint.before) if mode is _ProjectionMode.RESTORE else set()
     for tab_id, tab in tabs.items():
-        ids.update(_project_chip_tab(tab_id, tab, checkpoint, document, ids))
+        _project_chip_tab(tab_id, tab, checkpoint, document, ids, mode=mode)
     converted_paragraphs = frozenset(
         (tab_id, integer(node["startIndex"]))
         for tab_id, tab in bodies(checkpoint.before)
@@ -423,22 +437,40 @@ def _project_chip_tab(
     checkpoint: NativeChipCheckpoint,
     document: dict[str, JsonValue],
     existing_ids: set[str],
-) -> set[str]:
-    targets = [span for span in checkpoint.spans if span.tab_id == tab_id]
-    identifiers: set[str] = set()
-    for span in targets:
-        start = span.start - sum(
-            other.end - other.start - 1 for other in targets if other.start < span.start
-        )
+    *,
+    mode: _ProjectionMode,
+) -> None:
+    for span, start in _chip_locations(checkpoint, tab_id):
         identifier = _restore_chip(
-            tab, span, start=start, before=checkpoint.before, document=document
+            tab, span, start=start, before=checkpoint.before, document=document, mode=mode
         )
-        if identifier in existing_ids or identifier in identifiers:
+        if identifier in existing_ids:
             raise InPlaceNeedsReviewError
-        identifiers.add(identifier)
+        existing_ids.add(identifier)
     if tab_id == checkpoint.marker_range["tabId"]:
         obj(native_chip_node(tab).named_ranges).pop(checkpoint.marker_name, None)
-    return identifiers
+
+
+def _chip_locations(
+    checkpoint: NativeChipCheckpoint, tab_id: DocsTabId
+) -> Iterator[tuple[NativeChipSpan, int]]:
+    targets = [span for span in checkpoint.spans if span.tab_id == tab_id]
+    for span in targets:
+        yield (
+            span,
+            span.start
+            - sum(other.end - other.start - 1 for other in targets if other.start < span.start),
+        )
+
+
+def _date_ids(document: Mapping[str, JsonValue]) -> set[str]:
+    return {
+        str(chip["dateId"])
+        for _, tab in bodies(document)
+        for node in _paragraphs(tab)
+        for value in array(obj(node["paragraph"])["elements"])
+        if isinstance(chip := obj(value).get("dateElement"), dict) and "dateId" in chip
+    }
 
 
 def _restore_chip(
@@ -448,6 +480,7 @@ def _restore_chip(
     start: int,
     before: dict[str, JsonValue],
     document: dict[str, JsonValue],
+    mode: _ProjectionMode,
 ) -> str:
     matches = [
         (node, part)
@@ -458,7 +491,7 @@ def _restore_chip(
     if len(matches) != 1:
         raise InPlaceNeedsReviewError
     node, part = matches[0]
-    identifier = _verify_chip_properties(part, span, start=start)
+    identifier = _verify_chip_properties(part, span, start=start, mode=mode)
     if _chip_style(
         document, span.tab_id, node, obj(native_chip_node(obj(part["dateElement"])).text_style)
     ) != _source_style(before, span):
@@ -471,22 +504,40 @@ def _restore_chip(
     return identifier
 
 
-def _verify_chip_properties(part: dict[str, JsonValue], span: NativeChipSpan, *, start: int) -> str:
+def _verify_chip_properties(
+    part: dict[str, JsonValue], span: NativeChipSpan, *, start: int, mode: _ProjectionMode
+) -> str:
     chip = obj(part["dateElement"])
     properties = obj(native_chip_node(chip).date_properties)
     expected = span.date_value.properties()
+    actual = {key: value for key, value in properties.items() if key != "displayText"}
+    if mode is _ProjectionMode.RESTORE:
+        timestamp = actual.get("timestamp")
+        if not isinstance(timestamp, str) or not timestamp.endswith("Z"):
+            raise InPlaceNeedsReviewError
+        datetime.fromisoformat(timestamp)
+        actual["timestamp"] = expected["timestamp"]
     if (
         native_chip_node(part).end_index != start + 1
         or set(part) - {"startIndex", "endIndex", "dateElement"}
         or set(chip) - {"dateId", "textStyle", "dateElementProperties"}
-        or {key: value for key, value in properties.items() if key != "displayText"} != expected
-        or set(properties) - {*expected, "displayText"}
+        or actual != expected
+        or not _verified_date_display(properties.get("displayText"), span, mode=mode)
     ):
         raise InPlaceNeedsReviewError
     identifier = native_chip_node(chip).date_id
     if not isinstance(identifier, str) or not identifier:
         raise InPlaceNeedsReviewError
     return identifier
+
+
+def _verified_date_display(
+    display: JsonValue, span: NativeChipSpan, *, mode: _ProjectionMode
+) -> bool:
+    if not isinstance(display, str) or not display.strip():
+        return False
+    iso_day = span.date_value.properties()["timestamp"].partition("T")[0]
+    return mode is _ProjectionMode.RESTORE or span.date_value.has_time or display == iso_day
 
 
 def _chip_style(
@@ -520,17 +571,24 @@ def _restore_annotations(tab: dict[str, JsonValue], *, boundary: int, delta: int
 
 
 def has_chip_marker(document: dict[str, JsonValue], checkpoint: NativeChipCheckpoint) -> bool:
+    return _chip_marker(document, checkpoint) is not None
+
+
+def _chip_marker(
+    document: Mapping[str, JsonValue], checkpoint: NativeChipCheckpoint
+) -> dict[str, JsonValue] | None:
     for tab_id, tab in bodies(document):
         if tab_id != checkpoint.marker_range["tabId"]:
             continue
         named_ranges = obj(native_chip_node(tab).named_ranges)
         if checkpoint.marker_name not in named_ranges:
-            return False
+            return None
         marker = named_ranges[checkpoint.marker_name]
         definitions = array(native_chip_node(obj(marker)).named_ranges)
         if len(definitions) != 1:
             raise InPlaceNeedsReviewError
-        ranges = native_chip_node(obj(definitions[0])).ranges
+        definition = obj(definitions[0])
+        ranges = native_chip_node(definition).ranges
         shift = sum(
             span.end - span.start - 1
             for span in checkpoint.spans
@@ -546,62 +604,179 @@ def has_chip_marker(document: dict[str, JsonValue], checkpoint: NativeChipCheckp
             "endIndex": integer(checkpoint.marker_range["endIndex"]) - shift,
         }:
             raise InPlaceNeedsReviewError
-        return True
-    return False
+        return definition
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class NativeChipWriteReceipt:
+    revision_id: DocsRevisionId
+    marker_id: DocsNamedRangeId
 
 
 @dataclass(frozen=True, slots=True)
 class NativeChipProvider:
     read: Callable[[FileId], Awaitable[dict[str, JsonValue]]]
-    write: Callable[[FileId, NativeChipCheckpoint], Awaitable[None]]
-    rollback: NativeDocumentRollback | None = None
+    write: Callable[[FileId, NativeChipCheckpoint], Awaitable[NativeChipWriteReceipt | None]]
+    rollback: (
+        Callable[[FileId, DocsRevisionId, list[dict[str, JsonValue]]], Awaitable[None]] | None
+    ) = None
 
     async def apply(self, checkpoint: NativeChipCheckpoint) -> CompletedNativeChipCheckpoint:
         _validate_chip_checkpoint(checkpoint)
         document = await self.read(checkpoint.document_id)
-        if checkpoint.complete and not checkpoint.spans:
-            if (
-                native_chip_node(document).revision_id != checkpoint.revision_id
-                or document_digest(document) != checkpoint.source_sha256
-            ):
-                raise SourceChangedError
-        elif checkpoint.spans and has_chip_marker(document, checkpoint):
-            verify_native_chips(document, checkpoint)
+        if isinstance(checkpoint, CompletedNativeChipCheckpoint):
+            _verify_chip_completion(document, checkpoint)
+            return checkpoint
+        declined_reason = None
+        if checkpoint.spans and has_chip_marker(document, checkpoint):
+            _verify_committed_chips(document, checkpoint)
         else:
-            if (
-                checkpoint.complete
-                or native_chip_node(document).revision_id != checkpoint.source_revision_id
-                or document_digest(document) != checkpoint.source_sha256
-            ):
-                raise SourceChangedError
+            _require_chip_preimage(document, checkpoint)
             if checkpoint.requests:
-                document = await self._write_and_verify(checkpoint)
-        if checkpoint.complete and native_chip_node(document).revision_id != checkpoint.revision_id:
-            raise SourceChangedError
+                updated = await self._write_and_verify(checkpoint)
+                if updated is None:
+                    declined_reason = "provider_rejected"
+                else:
+                    document = updated
         return CompletedNativeChipCheckpoint.model_validate(
-            {**checkpoint.model_dump(), "complete": True, "revision_id": document["revisionId"]}
+            {
+                **checkpoint.model_dump(),
+                "complete": True,
+                "revision_id": document["revisionId"],
+                "declined_reason": declined_reason,
+            }
         )
 
-    async def _write_and_verify(self, checkpoint: NativeChipCheckpoint) -> dict[str, JsonValue]:
+    async def _write_and_verify(
+        self, checkpoint: NativeChipCheckpoint
+    ) -> dict[str, JsonValue] | None:
         if legacy_protected_conversion_count(checkpoint):
             raise InPlaceNeedsReviewError
         rollback = self.rollback
         if rollback is None:
             raise PostprocessingSkippedError
-        await self.write(checkpoint.document_id, checkpoint)
+        try:
+            receipt = await self.write(checkpoint.document_id, checkpoint)
+        except DocumentGatewayError as error:
+            if error.http_status != HTTPStatus.BAD_REQUEST:
+                raise
+            _require_chip_preimage(await self.read(checkpoint.document_id), checkpoint)
+            return None
         document = await self.read(checkpoint.document_id)
+        if receipt is not None and (
+            document.get("revisionId") != receipt.revision_id
+            or receipt.revision_id == checkpoint.source_revision_id
+        ):
+            raise InPlacePostMutationVerificationError
         try:
             verify_native_chips(document, checkpoint)
-        except InPlaceNeedsReviewError, KeyError, IndexError, TypeError, ValueError:
-            await restore_verified_document(
-                document_id=checkpoint.document_id,
-                before=checkpoint.before,
-                observed=document,
-                read=self.read,
-                rollback=rollback,
-            )
-            raise
+            if receipt is not None:
+                _verify_chip_marker_receipt(document, checkpoint, receipt)
+        except (InPlaceNeedsReviewError, KeyError, IndexError, TypeError, ValueError) as error:
+            if receipt is None:
+                raise InPlacePostMutationVerificationError from error
+            requests = _chip_rollback_requests(document, checkpoint, receipt)
+            try:
+                await rollback(checkpoint.document_id, receipt.revision_id, requests)
+            except DocumentGatewayError as restore_error:
+                raise InPlacePostMutationVerificationError from restore_error
+            if document_digest(await self.read(checkpoint.document_id)) != checkpoint.source_sha256:
+                raise InPlacePostMutationVerificationError from error
+            raise OutputVerificationError from error
         return document
+
+
+def _verify_chip_completion(
+    document: dict[str, JsonValue], checkpoint: CompletedNativeChipCheckpoint
+) -> None:
+    if document.get("revisionId") != checkpoint.revision_id:
+        raise SourceChangedError
+    if checkpoint.spans and checkpoint.declined_reason is None:
+        _verify_committed_chips(document, checkpoint)
+    elif document_digest(document) != checkpoint.source_sha256:
+        raise SourceChangedError
+
+
+def _verify_committed_chips(
+    document: dict[str, JsonValue], checkpoint: NativeChipCheckpoint
+) -> None:
+    try:
+        _verify_chip_projection(document, checkpoint, mode=_ProjectionMode.VERIFY)
+    except (InPlaceNeedsReviewError, KeyError, IndexError, TypeError, ValueError) as error:
+        raise InPlacePostMutationVerificationError from error
+
+
+def _require_chip_preimage(
+    document: dict[str, JsonValue], checkpoint: NativeChipCheckpoint
+) -> None:
+    if (
+        document.get("revisionId") != checkpoint.source_revision_id
+        or document_digest(document) != checkpoint.source_sha256
+    ):
+        raise SourceChangedError
+
+
+def _chip_rollback_requests(
+    document: dict[str, JsonValue],
+    checkpoint: NativeChipCheckpoint,
+    receipt: NativeChipWriteReceipt,
+) -> list[dict[str, JsonValue]]:
+    if _chip_marker(checkpoint.before, checkpoint) is not None:
+        raise InPlacePostMutationVerificationError
+    try:
+        _verify_chip_marker_receipt(document, checkpoint, receipt)
+        _verify_chip_projection(document, checkpoint, mode=_ProjectionMode.RESTORE)
+    except (InPlaceNeedsReviewError, KeyError, IndexError, TypeError, ValueError) as error:
+        raise InPlacePostMutationVerificationError from error
+    requests: list[dict[str, JsonValue]] = [
+        {
+            "deleteNamedRange": {
+                "namedRangeId": receipt.marker_id,
+                "tabsCriteria": {"tabIds": [checkpoint.marker_range["tabId"]]},
+            }
+        }
+    ]
+    for tab_id, _ in bodies(checkpoint.before):
+        for span, start in _chip_locations(checkpoint, tab_id):
+            requests.extend(
+                [
+                    {"deleteContentRange": {"range": _chip_range(tab_id, start, start + 1)}},
+                    {
+                        "insertText": {
+                            "location": {"tabId": tab_id, "index": start},
+                            "text": span.original_text,
+                        }
+                    },
+                    {
+                        "updateTextStyle": {
+                            "range": _chip_range(tab_id, start, start + span.end - span.start),
+                            "textStyle": span.text_style,
+                            "fields": ",".join(sorted(_CHIP_STYLE_FIELDS | {"link"})),
+                        }
+                    },
+                ]
+            )
+    return requests
+
+
+def _chip_range(tab_id: DocsTabId, start: int, end: int) -> dict[str, JsonValue]:
+    return {"tabId": tab_id, "startIndex": start, "endIndex": end}
+
+
+def _verify_chip_marker_receipt(
+    document: Mapping[str, JsonValue],
+    checkpoint: NativeChipCheckpoint,
+    receipt: NativeChipWriteReceipt,
+) -> None:
+    marker = _chip_marker(document, checkpoint)
+    if (
+        marker is None
+        or set(marker) != {"name", "namedRangeId", "ranges"}
+        or marker.get("name") != checkpoint.marker_name
+        or marker.get("namedRangeId") != receipt.marker_id
+    ):
+        raise InPlaceNeedsReviewError
 
 
 def _validate_chip_checkpoint(checkpoint: NativeChipCheckpoint) -> None:
@@ -625,6 +800,16 @@ def _validate_chip_checkpoint(checkpoint: NativeChipCheckpoint) -> None:
         or planned.skipped != checkpoint.skipped
         or planned.requests != checkpoint.requests
         or planned.marker_range != checkpoint.marker_range
+    ):
+        raise InPlaceNeedsReviewError
+    _verify_declined_checkpoint(checkpoint)
+
+
+def _verify_declined_checkpoint(checkpoint: NativeChipCheckpoint) -> None:
+    if (
+        isinstance(checkpoint, CompletedNativeChipCheckpoint)
+        and checkpoint.declined_reason is not None
+        and (not checkpoint.spans or checkpoint.revision_id != checkpoint.source_revision_id)
     ):
         raise InPlaceNeedsReviewError
 
@@ -703,7 +888,7 @@ def _coalesce_text_runs(
 def _comparison_elements(
     document: dict[str, JsonValue],
     tab: dict[str, JsonValue],
-    node: dict[str, JsonValue],
+    node: Mapping[str, JsonValue],
     *,
     converted: bool,
 ) -> list[JsonValue]:
@@ -711,9 +896,6 @@ def _comparison_elements(
     elements = array(paragraph["elements"])
     if not converted:
         return elements
-    # Inserting a chip can remove redundant inherited fields from adjacent
-    # text, including a table cell's newline. Only converted paragraphs use
-    # effective styles; the full parent styles and unknown fields stay hashed.
     for value in elements:
         part = obj(value)
         if _plain_run(part):
@@ -727,7 +909,7 @@ def _comparison_elements(
     return elements
 
 
-def _plain_run(value: dict[str, JsonValue]) -> bool:
+def _plain_run(value: Mapping[str, JsonValue]) -> bool:
     return (
         set(value) <= {"startIndex", "endIndex", "textRun"}
         and "textRun" in value

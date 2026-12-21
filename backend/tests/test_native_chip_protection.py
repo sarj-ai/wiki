@@ -4,7 +4,7 @@ from pydantic import JsonValue
 import pytest
 
 from app.document_transform.ir import utf16_length
-from app.document_transform.native_chip_flow import plan_native_chips
+from app.document_transform.native_chips.flow import plan_native_chips
 from app.document_transform.native_quote_spans import (
     InsideCode,
     OutsideCode,

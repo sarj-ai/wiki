@@ -85,8 +85,8 @@ from app.document_transform.naming import (
     suggested_document_title,
     title_case_document_name,
 )
-from app.document_transform.native_chip_detection import YEAR_NOT_STATED
-from app.document_transform.native_chip_flow import (
+from app.document_transform.native_chips.detection import YEAR_NOT_STATED
+from app.document_transform.native_chips.flow import (
     CompletedNativeChipCheckpoint,
     legacy_protected_conversion_count,
     plan_native_chips,
@@ -593,6 +593,11 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             or self._checkpoint_store is None
         ):
             return result
+        if (
+            request.mode is TransformMode.FORMAT
+            and request.output_strategy is OutputStrategy.IN_PLACE
+        ):
+            provider = self._gateway.in_place_native_chip_provider or provider
         chips = checkpoint.native_chips
         if chips is None:
             document = await provider.read(result.output.file_id)
@@ -2952,8 +2957,19 @@ def _native_chip_result(
         for item in chips.skipped
     ]
     needs_review = any(item.severity is FindingSeverity.REVIEW for item in skipped)
-    converted = len(chips.spans)
+    converted = len(chips.spans) if chips.declined_reason is None else 0
     findings = [*result.findings, *skipped]
+    if chips.declined_reason is not None:
+        findings.append(
+            TransformFinding(
+                code="native_dates_provider_rejected",
+                detail=(
+                    f"Google Docs declined {len(chips.spans)} planned date conversions. "
+                    "Verified that the original text and document revision were preserved."
+                ),
+                severity=FindingSeverity.INFORMATIONAL,
+            )
+        )
     if converted:
         findings.append(
             TransformFinding(
@@ -2983,7 +2999,11 @@ def _legacy_chip_review_result(
 ) -> DocumentTransformResult:
     count = legacy_protected_conversion_count(chips)
     code = "native_legacy_protected_conversion_needs_review"
-    if not count or any(finding.code == code for finding in result.findings):
+    if (
+        chips.declined_reason is not None
+        or not count
+        or any(finding.code == code for finding in result.findings)
+    ):
         return result
     return result.model_copy(
         update={

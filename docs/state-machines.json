@@ -755,9 +755,9 @@
       "recovery": "Pure parsing results. No external side effects; retained nullable read-only projections expose derived absence without permitting contradictory construction.",
       "decision": "convert",
       "sources": [
-        "backend/app/document_transform/native_chip_detection.py",
-        "backend/app/document_transform/native_chip_flow.py",
-        "backend/app/document_transform/native_chip_protection.py"
+        "backend/app/document_transform/native_chips/detection.py",
+        "backend/app/document_transform/native_chips/flow.py",
+        "backend/app/document_transform/native_chips/protection.py"
       ]
     },
     {
@@ -786,7 +786,7 @@
       "recovery": "A marker permits verification of the original accepted batch. Without it, only the exact original revision/content permits a revision-guarded write; changed or unverified readback requires review. Skipped-only plans still bind the current provider revision. No negative name search or blind duplicate mutation.",
       "decision": "retain-explicit",
       "sources": [
-        "backend/app/document_transform/native_chip_flow.py",
+        "backend/app/document_transform/native_chips/flow.py",
         "backend/app/document_transform/executor.py",
         "backend/app/document_transform/schemas.py",
         "backend/tests/test_native_chip_flow.py",
@@ -863,7 +863,7 @@
       "decision": "convert",
       "sources": [
         "backend/app/document_transform/native_quote_spans.py",
-        "backend/app/document_transform/native_chip_protection.py",
+        "backend/app/document_transform/native_chips/protection.py",
         "backend/tests/test_native_chip_protection.py"
       ]
     },

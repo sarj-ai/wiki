@@ -452,39 +452,35 @@
     "SARJ714": 1,
     "SARJ724": 1
   },
-  "backend/app/document_transform/native_chip_detection.py": {
+  "backend/app/document_transform/native_chips/detection.py": {
     "SARJ432": 1,
     "SARJ434": 1,
     "SARJ585": 2,
     "SARJ586": 1,
     "SARJ592": 1,
     "SARJ615": 1,
-    "SARJ722": 1,
     "SARJ745": 1,
     "SARJ788": 2
   },
-  "backend/app/document_transform/native_chip_flow.py": {
-    "SARJ434": 2,
+  "backend/app/document_transform/native_chips/flow.py": {
+    "SARJ434": 1,
     "SARJ586": 5,
     "SARJ592": 4,
     "SARJ615": 1,
     "SARJ702": 1,
     "SARJ715": 1,
     "SARJ717": 2,
-    "SARJ722": 1,
     "SARJ724": 1,
     "SARJ728": 5,
-    "SARJ738": 17
+    "SARJ738": 14
   },
-  "backend/app/document_transform/native_chip_nodes.py": {
+  "backend/app/document_transform/native_chips/nodes.py": {
     "SARJ434": 2,
     "SARJ530": 2,
-    "SARJ722": 1,
     "SARJ728": 6
   },
-  "backend/app/document_transform/native_chip_protection.py": {
+  "backend/app/document_transform/native_chips/protection.py": {
     "SARJ434": 1,
-    "SARJ722": 1,
     "SARJ738": 3,
     "SARJ789": 1
   },
@@ -756,7 +752,7 @@
   },
   "backend/app/document_transform/readability_json.py": {
     "SARJ570": 1,
-    "SARJ738": 11,
+    "SARJ738": 10,
     "SARJ788": 4
   },
   "backend/app/document_transform/readability_lists.py": {

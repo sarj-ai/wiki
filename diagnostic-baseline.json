@@ -7427,31 +7427,31 @@
       "count": 3
     },
     {
-      "fingerprint": "1a1cd4e060cd74523323db82374111414f7b798fd74208751bdad7a9cf2e88e8",
+      "fingerprint": "7127c4945022bdce9f8020eb71067b92c672c36bd0ad0e1e8b40004317f44f76",
       "source": "sarj-python-lint",
       "ruleId": "excessive-commentary",
-      "path": "backend/app/document_transform/native_chip_detection.py",
+      "path": "backend/app/document_transform/native_chips/detection.py",
       "count": 1
     },
     {
-      "fingerprint": "e00f5349d84038625974248edbb407e7c1f68bbfec16a4c1944f2139eb093bc4",
+      "fingerprint": "d3be14a468e2285ca773d4198bd7bd4e6bb660d0275efe476708e3c6a078b1ce",
       "source": "sarj-python-lint",
       "ruleId": "excessive-commentary",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
+      "count": 1
+    },
+    {
+      "fingerprint": "4e07928a25679a3e188c3898594a68261b8f5eaa01b688831bdd5cfa6eb87f3b",
+      "source": "sarj-python-lint",
+      "ruleId": "excessive-commentary",
+      "path": "backend/app/document_transform/native_chips/nodes.py",
       "count": 2
     },
     {
-      "fingerprint": "613edebc694beb3f1c82d9807c336e4fa6eb4ab7a45a2c3467a87012882c1634",
+      "fingerprint": "c1901394435c6390ed4af965a89ba152e48c9203d19dfc2c2a3fea90e5cbefb8",
       "source": "sarj-python-lint",
       "ruleId": "excessive-commentary",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
-      "count": 2
-    },
-    {
-      "fingerprint": "6370a230596e6daed9b4e3f4d3d0b44df3846fc5c5f98a4a1a6c19921f1e4a7a",
-      "source": "sarj-python-lint",
-      "ruleId": "excessive-commentary",
-      "path": "backend/app/document_transform/native_chip_protection.py",
+      "path": "backend/app/document_transform/native_chips/protection.py",
       "count": 1
     },
     {
@@ -8778,38 +8778,38 @@
       "count": 1
     },
     {
-      "fingerprint": "c92fabf5845e7ba4773f8f5526124f0dcefd53d2db238aadf4fa7542afb6e751",
+      "fingerprint": "cc300378019e022d74ee6531a23cd2f2b1c3b6b77b3af0c18769a0190fa15a37",
       "source": "sarj-python-lint",
       "ruleId": "inline-single-use-local",
-      "path": "backend/app/document_transform/native_chip_detection.py",
+      "path": "backend/app/document_transform/native_chips/detection.py",
       "count": 1
     },
     {
-      "fingerprint": "0ee0c201b6c5bf2b9be2b43db9db6e6401d8c2c9f28537b705c9ac20b413eab2",
+      "fingerprint": "299689e7c147fedf0c241435a019d4185d6318928d17e2377e7ebe6199fe731d",
       "source": "sarj-python-lint",
       "ruleId": "inline-single-use-local",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "13e985dce5182d6556904de42e956d165e815687185585ef1c9504aea575fd85",
+      "fingerprint": "773b50baf5537d9ee4c5bfd571a4158ad387ddc1850599cf7f40009fc0954128",
       "source": "sarj-python-lint",
       "ruleId": "inline-single-use-local",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "8570fbbc2cbbc43319e4d909b67817e01bf26d1e8a024749492e25e38b166308",
+      "fingerprint": "8dfb59fd50e74aca2ce0b8dce5b2c6299295dae56b0959a1f81098e9c9d8479c",
       "source": "sarj-python-lint",
       "ruleId": "inline-single-use-local",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "9debe4b4a0fc0aef02b9b4db5993791f30d818f9a68553507aad5162f7bfe55a",
+      "fingerprint": "f30df3274c494d5bfae328ef3ddda50444f3909c79f8c7070fe4b718c7aade6f",
       "source": "sarj-python-lint",
       "ruleId": "inline-single-use-local",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
@@ -9429,17 +9429,17 @@
       "count": 1
     },
     {
-      "fingerprint": "843ae8e172f63e9898d319003870cebf7a43ce840fd8d0f87ffe555bc62e8763",
+      "fingerprint": "3be2a4705c24cee409b9a5751bec9f4b360f2d28528c86b145389c5cb34d3161",
       "source": "sarj-python-lint",
       "ruleId": "merge-converging-adjacent-guards",
-      "path": "backend/app/document_transform/native_chip_detection.py",
+      "path": "backend/app/document_transform/native_chips/detection.py",
       "count": 1
     },
     {
-      "fingerprint": "27ae1bac3f83f3c14a31a1ca1d2448f01da26c1836339b7b650434b3befc6c80",
+      "fingerprint": "4c4d18facfecdf8dbbd1f10b7e79a6bbba0adc441012e741bc8b42c4088c40b0",
       "source": "sarj-python-lint",
       "ruleId": "merge-converging-adjacent-guards",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
@@ -10955,10 +10955,10 @@
       "count": 1
     },
     {
-      "fingerprint": "9225a3a83b0250ff443c9b4c21b2683553a68e365528aac326bc151233a680b3",
+      "fingerprint": "7ad1ab8328a09574f1064aa8d98781c95ce3fea0bddfcb45e740c158c686894e",
       "source": "sarj-python-lint",
       "ruleId": "no-check-then-subscript",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
@@ -11760,10 +11760,10 @@
       "count": 1
     },
     {
-      "fingerprint": "f829d5dcae5d0c3051fb81883dab5e48a402f9210549fe58f2bf9c7f25995ad9",
+      "fingerprint": "59c9a8f699745b8db16732894ccbf88fb1ce90d44188a02d93bb026debb82ca5",
       "source": "sarj-python-lint",
       "ruleId": "no-erased-nominal-argument",
-      "path": "backend/app/document_transform/native_chip_protection.py",
+      "path": "backend/app/document_transform/native_chips/protection.py",
       "count": 1
     },
     {
@@ -13622,80 +13622,80 @@
       "count": 1
     },
     {
-      "fingerprint": "0840e43c6790bd0500602741c68fb6eb34063fd678a9e6b45fcc492601e40431",
+      "fingerprint": "0019401f27e72e9394820d8538010d56991cb0c57550d375e729328bab0f7f9b",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "0de843dba578eae0b35327e4101e51a9b15b6ecf860131493d32b0a6f9ebf0d4",
+      "fingerprint": "0b06756e310a458be8e52313fc026189ea5d86a5377ac2d0499f873f6b6aae1d",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "55ccabf31598f4992e0678c383a18929270679673ffbf04cbb0ab97e36343794",
+      "fingerprint": "451cc5e7c08396cd2d9dda40f4efea5f489e82a6c3f477668ea455477831cf6c",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "f05cdcd990ad135435d6f8ee53a85b327c7c28ac7847dd2da40274f2917e1de5",
+      "fingerprint": "727b89142464d61678e9c4332a97eb3c0ce006024cb1ee854f0ff0322737a715",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "f48793512d321e7869d35456b9a0352170a3105c5f6d39e63975333a7189c1c5",
+      "fingerprint": "f3d238e814b12a141d9c8ac3764c71f6d4aab4eeb4a2d563407e316f5cd8c96a",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "044ebe9f51ca9ea1055c8bab799817840314139619c963a7eb29f25ebbc6c193",
+      "fingerprint": "02cd5f88dd68c186d8a09e11250815fcb3ac35740eb17b05e398d8bc3673d239",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
+      "path": "backend/app/document_transform/native_chips/nodes.py",
       "count": 1
     },
     {
-      "fingerprint": "1b14462936754137cd1acac6ec4eb97c55447b1f0ca457abd9d5299f5df67153",
+      "fingerprint": "1dfd2831ccbd712804bdf1e5d5c7aa08167d50ac932ee984003b5222d06e2c31",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
+      "path": "backend/app/document_transform/native_chips/nodes.py",
       "count": 1
     },
     {
-      "fingerprint": "3aa30c5f5196211863e1494ec6fd5b7199da80c7d790e04145fced162e7bda8b",
+      "fingerprint": "28de5f134e0aee22b6e6b95beffb8dc11958be9bad51a5dbe91b178da6aaa1b4",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
+      "path": "backend/app/document_transform/native_chips/nodes.py",
       "count": 1
     },
     {
-      "fingerprint": "a8933a78a8399dfbde70c573a5ec66b85f44fc5e8b904c6304c36876f48f11f4",
+      "fingerprint": "47299c01866d62cc166ed62b8ea2a4e180aabf76fe59b85b0343eb92d688e54a",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
+      "path": "backend/app/document_transform/native_chips/nodes.py",
       "count": 1
     },
     {
-      "fingerprint": "ac8a3390009855db0bfbeb5125580f4655e91fe8ff4fd9beebd3c34858f90e60",
+      "fingerprint": "c719377cf031039288c06a382c27e180342cd4f5373e2097d454e5176b4bbeef",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
+      "path": "backend/app/document_transform/native_chips/nodes.py",
       "count": 1
     },
     {
-      "fingerprint": "e41e55959cae41b2abe8f6476fd8ed73a74f6246de65e36dab0cc0f2c9aee954",
+      "fingerprint": "cda72a4216fa0417222490e21a8866b68ff5b663e8912c24e85c5b01cf1371b5",
       "source": "sarj-python-lint",
       "ruleId": "no-mutable-field-on-frozen-model",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
+      "path": "backend/app/document_transform/native_chips/nodes.py",
       "count": 1
     },
     {
@@ -14679,10 +14679,10 @@
       "count": 1
     },
     {
-      "fingerprint": "e49acdce7487bfb8539bfeef975d3af31653f2f7fe3c3ff1a92f6a7b373e6aa6",
+      "fingerprint": "112db325c9095307ca24a8afe392c6713be5033775620b7ffa2a935ad5e1f33c",
       "source": "sarj-python-lint",
       "ruleId": "no-partial-zoneinfo-guard",
-      "path": "backend/app/document_transform/native_chip_detection.py",
+      "path": "backend/app/document_transform/native_chips/detection.py",
       "count": 1
     },
     {
@@ -14889,10 +14889,10 @@
       "count": 3
     },
     {
-      "fingerprint": "dbae567b39ae253396110283198bea821eb83e7c3b7af1866bdc7468f1208d40",
+      "fingerprint": "3a454e0ad80d52556d2d2fc42ed9080f6e5bc8ff009c4be8723e4a78d750425f",
       "source": "sarj-python-lint",
       "ruleId": "no-positional-tuple-record",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
@@ -16478,17 +16478,17 @@
       "count": 1
     },
     {
-      "fingerprint": "113baf46b15aaecb622bc01eec808e2a06a4de8018f4907466c57062ff635862",
+      "fingerprint": "3d55fba9fefb51afb34984d3cad4b023e32258e4fbc466fbec02bb4de325a662",
       "source": "sarj-python-lint",
       "ruleId": "no-unguarded-next",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "6da27894bf1d5dde870771e77dade0a66bafe303f5f2927b4189e600eb3b024f",
+      "fingerprint": "9726f463a697daa8470b6d66eda519fb72c9a14127b86c545fe5f4cabd09de76",
       "source": "sarj-python-lint",
       "ruleId": "no-unguarded-next",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
@@ -17318,10 +17318,10 @@
       "count": 4
     },
     {
-      "fingerprint": "d0c79723e5bd5d38e18f63ff29699afb86bbdad9f28fa79bf795d54e28c8b45b",
+      "fingerprint": "a326d965475996e41e02f657ce2d78446bcc5a1fdd279b2d1f9453f69af1ea3d",
       "source": "sarj-python-lint",
       "ruleId": "prefer-digest-field-type",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
@@ -17479,10 +17479,10 @@
       "count": 1
     },
     {
-      "fingerprint": "556efaa73d794fe459d23010cf1cc51d132856cac627046415684caa672995a9",
+      "fingerprint": "d937ba57484c660b9542c5dd69cd256193c8e37ed2585d7f04ca55d189cce862",
       "source": "sarj-python-lint",
       "ruleId": "prefer-exception-propagation",
-      "path": "backend/app/document_transform/native_chip_detection.py",
+      "path": "backend/app/document_transform/native_chips/detection.py",
       "count": 2
     },
     {
@@ -18620,17 +18620,17 @@
       "count": 4
     },
     {
-      "fingerprint": "f73d141642470fc9219fee5d81bf1f1df3d1733a8b9bc47f53dec24b5243060e",
+      "fingerprint": "c0dabd4450b04a18dc3211e1a7b4b60aef15edf4766c92c0516992ac5cb1efcf",
       "source": "sarj-python-lint",
       "ruleId": "prefer-named-literal-alias",
-      "path": "backend/app/document_transform/native_chip_detection.py",
+      "path": "backend/app/document_transform/native_chips/detection.py",
       "count": 1
     },
     {
-      "fingerprint": "b0645a66b471f5e5c1cf65261895ee3fba9f1590d7c16cfb5e30373c7d4ffc65",
+      "fingerprint": "05c8edf53b4a1124512a7f9d9202d859e486e8656353939a7a1c06add2f20890",
       "source": "sarj-python-lint",
       "ruleId": "prefer-named-literal-alias",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 5
     },
     {
@@ -18760,10 +18760,10 @@
       "count": 1
     },
     {
-      "fingerprint": "359618e29f91e071e9d52b4c6eed659fe675ce2427a5a57f4e02faa130de2b0c",
+      "fingerprint": "2bddef0fdabf06f8f90efd1650561908a3830ab3c5db39a2d29cf88b936d16e9",
       "source": "sarj-python-lint",
       "ruleId": "prefer-nominal-id-types",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
+      "path": "backend/app/document_transform/native_chips/nodes.py",
       "count": 1
     },
     {
@@ -19002,34 +19002,6 @@
       "source": "sarj-python-lint",
       "ruleId": "prefer-nonempty-collection-contract",
       "path": "backend/scripts/generate_sarj_loader.py",
-      "count": 1
-    },
-    {
-      "fingerprint": "72c3fa1ba5b11bfeee0d1eedfee0e63a4bfc8ce711667b42dc17fe02710284a5",
-      "source": "sarj-python-lint",
-      "ruleId": "prefer-package-for-module-family",
-      "path": "backend/app/document_transform/native_chip_detection.py",
-      "count": 1
-    },
-    {
-      "fingerprint": "d3a29394eeb6da4efd8ba71ca39191ce2bd00fb909054746aaf1b0022996b222",
-      "source": "sarj-python-lint",
-      "ruleId": "prefer-package-for-module-family",
-      "path": "backend/app/document_transform/native_chip_flow.py",
-      "count": 1
-    },
-    {
-      "fingerprint": "01003523a19bd96361e1eda2489c089055c27fd57f178407d23125130c53fd4e",
-      "source": "sarj-python-lint",
-      "ruleId": "prefer-package-for-module-family",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
-      "count": 1
-    },
-    {
-      "fingerprint": "71f6209ed130355028b560a851ca2d9912960b1f0f8b55e888acf1f29facdf17",
-      "source": "sarj-python-lint",
-      "ruleId": "prefer-package-for-module-family",
-      "path": "backend/app/document_transform/native_chip_protection.py",
       "count": 1
     },
     {
@@ -21406,143 +21378,122 @@
       "count": 1
     },
     {
-      "fingerprint": "0f7708c701947e2e5926681fcfd17ac4ee8e026cef18198156f88f047de79443",
+      "fingerprint": "04a6e9ba7cd77417c3fb234889376984a35706b6dae3ebc41a2f2a63ac25fe0b",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "1c31e7db14735c0ff285ec5810595e2eeeeb05c5f058a43f5d609a5af86514f8",
+      "fingerprint": "0cbba817b221101acf097ce97f69e3a7d5adce9777c64e503fab762e4f814831",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "206732edfa6bd6e51f52577b65e11b306ccb751122de1a518d76b1aa94838049",
+      "fingerprint": "4053bb42ad7e5c36b3f224068381b44f837b76aa51bdbfe5979b6881a7497ae4",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "242d3f15630790a8e6a1b0bd6afcca5008618923bea23b0b3a3408ebfd67c148",
+      "fingerprint": "46e2f581e57a0c6a0c56508eeae5ad7c83cc051ca1543650dda335e347f9fced",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "244388b27d987e293ba399612465ef2b67400a22e5258ac3f3f75b483da1b5f2",
+      "fingerprint": "5a1a2fa551d2d6b7f2420d4fab94039a31f1bf970f3104291659fb4ecec30fc0",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "3e9a2a4b6a605e711f8faac26bdd9a238f96f04c1061790418d2a19a2d34c37e",
+      "fingerprint": "5f81e0e45368c867e120441abcaca114abaaec6633c8235b8ae441dc0809a4a6",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "5fcc34f49a49ebcda24163e9b2882fbfd7e4d191111780bc851f2706e5678cb6",
+      "fingerprint": "8e45249375eca4925e8214d269d004e1b802280f675ddd3d0e2a122982ba357f",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "68c837dbcb7e5dcc60a65aa0d8536dcdf1f6b701f36352dc78b2a9ed8e67ff22",
+      "fingerprint": "96bc2008f97a05bd35f0019c39e6b3f9dfd4f4a931c2cbf1f529876e83663151",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "8cb363ebedc4f2231a3113bf5869eb66959664e51f4304f6311ee4e245eb61b2",
+      "fingerprint": "a3a72c9727e2d413335fbd2286457f74013ffea54416ef3293b781925e0b31f3",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "8ec26b671718ba2dd089f22905be392fa995848f80a66959fa59e91fc3f75be0",
+      "fingerprint": "b2de8d5899d6e88f37d2bfd26b5f8bc9f10e19c18ec752c62c8bf649aceb66ef",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "ae95e3ba8dba9583491cc23f6fc90ff88a1d398386d19c2dd35739ec826976cf",
+      "fingerprint": "db0de2bb8dcbb9a43317aa4d59fe99ce59dec5082bc7e3b15e1d203f210c7c0c",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "b06acd82264758c05d332506a030cec8509c6180902a8c72edbaa43ad121461f",
+      "fingerprint": "e32d9df40f8d80cebee7661cc6659738c2315b732a75cb4f55f67eaa12cdbd46",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "bec345400d4a37d7293cd8b09728e1de57a06d63036d464fe25bbdd066527a9e",
+      "fingerprint": "e3e44a69b843e7a35ec6f130de59d6143611c609fb3f2ef6e61d1fb3b3969ca6",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "c34b5ef5962c6a217350e3516d103207060ab1f4b10ff6ac27fa24d0d1d8e243",
+      "fingerprint": "f8a3c9d362827b701a83ed9dcd2de037efc5bc7837b276ad42f54ae5898d9237",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "d1a15143932d3df3bf3ff0401d5364cd7c319b271e7118aa32f141a285be66cb",
+      "fingerprint": "47155e6287558b9280c3e254d3abbc0740bcffb088fa9a9a899472e727bfb4ce",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/protection.py",
       "count": 1
     },
     {
-      "fingerprint": "e9f01d341b4addcd1d32cebcdc247060ec83df73f1541ee9fa7b695868847972",
+      "fingerprint": "5cabb564fa9e2ffe29d9ee102e221f23b9dade730bfee9d00489577d1304a6ed",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/protection.py",
       "count": 1
     },
     {
-      "fingerprint": "efb0357f8cbf4825db3bf8ea7a043485848c15ad3f48a526593e68f4c523544d",
+      "fingerprint": "e742fae5ffb1ef2dc09344eea6eb44c55b5881811b2eacb27167ec863bd4c93d",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_flow.py",
-      "count": 1
-    },
-    {
-      "fingerprint": "738edb6e1734a958c9be7d39c13921e2139a7df36dfba0150b991d0a6ae064e6",
-      "source": "sarj-python-lint",
-      "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_protection.py",
-      "count": 1
-    },
-    {
-      "fingerprint": "be8bbf7241de61c54b73fa315090fa90d45c857c95d7565528ad9de0c07f8000",
-      "source": "sarj-python-lint",
-      "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_protection.py",
-      "count": 1
-    },
-    {
-      "fingerprint": "eec94904ab7af8c0dadc021aa286320c7cc3c3237a8771d1a5950ba8f5be4af6",
-      "source": "sarj-python-lint",
-      "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/native_chip_protection.py",
+      "path": "backend/app/document_transform/native_chips/protection.py",
       "count": 1
     },
     {
@@ -22562,13 +22513,6 @@
     },
     {
       "fingerprint": "48b8e83fb1e3c484fcb1e675bf100a5e1532eba4493626ef305084e301babd71",
-      "source": "sarj-python-lint",
-      "ruleId": "prefer-read-only-container-parameter",
-      "path": "backend/app/document_transform/readability_json.py",
-      "count": 1
-    },
-    {
-      "fingerprint": "67c776dce9b2b359753296f0a76025404427ae31a5f9a292a384f59c6a3543dc",
       "source": "sarj-python-lint",
       "ruleId": "prefer-read-only-container-parameter",
       "path": "backend/app/document_transform/readability_json.py",
@@ -24444,17 +24388,17 @@
       "count": 1
     },
     {
-      "fingerprint": "ef46a5282451afbf3a8fc9f113dcb038590f724cda3029066d25ab35cde69a49",
+      "fingerprint": "2b9e010fa56ca8a1efac19310f8e6b51fb8fe760ab80c66c24b7e59ab0d8c0f2",
       "source": "sarj-python-lint",
       "ruleId": "prefer-result-over-caught-builtin-error",
-      "path": "backend/app/document_transform/native_chip_detection.py",
+      "path": "backend/app/document_transform/native_chips/detection.py",
       "count": 1
     },
     {
-      "fingerprint": "fe2caeca0acb00edd36959de4daed7644c8ac712d7dee710424545b8ca2a5ef7",
+      "fingerprint": "79e3e87106291c922de73baea154f468869c100a8cd35d9c8e8f306d64d7f0eb",
       "source": "sarj-python-lint",
       "ruleId": "prefer-result-over-caught-builtin-error",
-      "path": "backend/app/document_transform/native_chip_detection.py",
+      "path": "backend/app/document_transform/native_chips/detection.py",
       "count": 1
     },
     {
@@ -25417,24 +25361,24 @@
       "count": 1
     },
     {
-      "fingerprint": "8624d317c8c50a674ac2f3fac11ea2f7b46ce6007c00608fe89e194569c1944f",
+      "fingerprint": "1de708db36b12436ddcca030e5d12c2da42a96f0f9404d70e7acb823df97ee6b",
       "source": "sarj-python-lint",
       "ruleId": "prefer-typed-settings-field",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
-      "fingerprint": "db72e2c74d40d016293dea90a26425e6ff77fbd464f99b6d748401bd3c9498bd",
+      "fingerprint": "90e9556d4fe1f614950f5d5208a5643e323ea16cebb95a4d491fef56a6549b6b",
       "source": "sarj-python-lint",
       "ruleId": "prefer-typed-settings-field",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 4
     },
     {
-      "fingerprint": "40a1e4b4c961d69afeec49c688c69f605273622a106996b83ec16d262f215a05",
+      "fingerprint": "f4043dba639c15893287c25312640d9f2f5a515569f21d79c6f41fb9f7166c5a",
       "source": "sarj-python-lint",
       "ruleId": "prefer-typed-settings-field",
-      "path": "backend/app/document_transform/native_chip_nodes.py",
+      "path": "backend/app/document_transform/native_chips/nodes.py",
       "count": 2
     },
     {
@@ -26383,10 +26327,10 @@
       "count": 1
     },
     {
-      "fingerprint": "012d872e7a807fd9295c2c4855cd0af295a34fa8d2a063f04ed5b29d86521ecc",
+      "fingerprint": "b7521c95f1d321a3326d06d65da87ccf16c6889b928b6b5d00b8e5e84e5f7148",
       "source": "sarj-python-lint",
       "ruleId": "prefer-walrus-awaited-none-guard",
-      "path": "backend/app/document_transform/native_chip_detection.py",
+      "path": "backend/app/document_transform/native_chips/detection.py",
       "count": 1
     },
     {
@@ -33698,10 +33642,10 @@
       "count": 1
     },
     {
-      "fingerprint": "485d6f9dfb775b61e0d9db51bddc1eccf0e55d489476e6b0a80aa7e668f880eb",
+      "fingerprint": "a3ff3fcf49f7245f5b628d303c596885a5869fa837036fa7fa205a6d81cb0046",
       "source": "sarj-python-lint",
       "ruleId": "require-explicit-pydantic-model-config",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 1
     },
     {
@@ -35105,17 +35049,17 @@
       "count": 137
     },
     {
-      "fingerprint": "5ade507ed190c3a7923c251d15ccef4a0d45fe9fadea8d2163fc81de5730b103",
+      "fingerprint": "41dd15d560027e0e286364452ded29af1531496f663c21237fa1c53a1c2855a3",
       "source": "sarj-python-lint",
       "ruleId": "require-pydantic-for-mapping-shape",
-      "path": "backend/app/document_transform/native_chip_flow.py",
+      "path": "backend/app/document_transform/native_chips/flow.py",
       "count": 43
     },
     {
-      "fingerprint": "de57ae110a6db1e628f4bde5c550ef26584db6de79a0936fad2cde7afc13063d",
+      "fingerprint": "1d80556614c7357ecabbd9d8fb779f371bec35cd0742df23ba5d237f42ae2f2d",
       "source": "sarj-python-lint",
       "ruleId": "require-pydantic-for-mapping-shape",
-      "path": "backend/app/document_transform/native_chip_protection.py",
+      "path": "backend/app/document_transform/native_chips/protection.py",
       "count": 6
     },
     {

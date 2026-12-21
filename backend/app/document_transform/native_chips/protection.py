@@ -7,8 +7,8 @@ from pydantic import JsonValue
 from app.document_transform.code_syntax import is_code_font_family
 from app.document_transform.errors import InPlaceNeedsReviewError
 from app.document_transform.ir import BlockKind, DocumentIR, SourceRange, utf16_length
-from app.document_transform.native_chip_detection import BlockedNativeSpan, DetectedNativeSpan
-from app.document_transform.native_chip_nodes import native_chip_node
+from app.document_transform.native_chips.detection import BlockedNativeSpan, DetectedNativeSpan
+from app.document_transform.native_chips.nodes import native_chip_node
 from app.document_transform.native_fonts.context import resolve_native_font_family
 from app.document_transform.native_quote_spans import (
     NativeInlineRange,

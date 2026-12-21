@@ -36,7 +36,7 @@ from app.identifiers import DocsRevisionId, DocsSegmentId, DocsTabId, FileId
 
 
 if TYPE_CHECKING:
-    from app.document_transform.native_chip_flow import NativeChipProvider
+    from app.document_transform.native_chips.flow import NativeChipProvider, NativeChipWriteReceipt
     from app.document_transform.native_literal_lists import LiteralListProvider
     from app.document_transform.readability_provider import ReadabilityProvider
 
@@ -125,6 +125,7 @@ class InPlaceInspection:
 class InPlaceStageResult:
     revision_id: DocsRevisionId
     document: dict[str, Any]
+    receipt: NativeChipWriteReceipt | None = None
 
 
 class HeaderIdentityCapture(Protocol):
@@ -141,6 +142,7 @@ class HeaderIdentityCapture(Protocol):
 class DocumentGateway(ABC):
     readability_provider: ReadabilityProvider | None = None
     native_chip_provider: NativeChipProvider | None = None
+    in_place_native_chip_provider: NativeChipProvider | None = None
     literal_list_provider: LiteralListProvider | None = None
     supports_native_footer = False
     supports_native_dates = False

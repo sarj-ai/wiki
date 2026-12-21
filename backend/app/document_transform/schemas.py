@@ -31,7 +31,7 @@ from app.document_transform.header_provenance import (
 )
 from app.document_transform.ir import MAX_DOC_TABS, MAX_DOCUMENT_BLOCKS
 from app.document_transform.limits import MAX_MARKDOWN_BYTES
-from app.document_transform.native_chip_flow import NativeChipCheckpoint
+from app.document_transform.native_chips.flow import NativeChipCheckpoint
 from app.document_transform.native_date_flow import NativeDateCheckpoint
 from app.document_transform.native_fonts.proof import NativeFontBlockId, NativeFontProof
 from app.document_transform.native_footer_flow import NativeFooterCheckpoint

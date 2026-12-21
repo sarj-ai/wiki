@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from app.document_transform.ir import utf16_length
-from app.document_transform.native_chip_detection import (
+from app.document_transform.native_chips.detection import (
     NativeChipContext,
     detect_address_spans,
     detect_date_spans,

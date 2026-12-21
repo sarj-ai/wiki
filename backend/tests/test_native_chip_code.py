@@ -7,7 +7,7 @@ import pytest
 
 from app.document_transform.errors import InPlaceNeedsReviewError
 from app.document_transform.ir import utf16_length
-from app.document_transform.native_chip_flow import (
+from app.document_transform.native_chips.flow import (
     NativeChipCheckpoint,
     NativeChipProvider,
     legacy_protected_conversion_count,
@@ -15,7 +15,7 @@ from app.document_transform.native_chip_flow import (
 )
 from app.document_transform.readability_json import array, bodies, integer, obj
 from app.identifiers import FileId
-from tests.test_native_chip_flow import _fixture
+from tests.test_native_chip_flow import chip_fixture
 from tests.test_native_table_font import _document as table_document
 
 
@@ -101,7 +101,7 @@ def _document(
     code: str, suffix: str, *, layout: Literal["paragraph", "bullet", "table"]
 ) -> dict[str, JsonValue]:
     prefix = "🗽 Code: "
-    source = _fixture("before")
+    source = chip_fixture("before")
     document = (
         table_document(f"{prefix}{code}{suffix.removesuffix('\n')}")
         if layout == "table"
