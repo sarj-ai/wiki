@@ -441,13 +441,16 @@ class GoogleDocumentGateway(DocumentGateway):
         )
 
     async def _plan_literal_lists(
-        self, document_id: FileId, required_revision_id: DocsRevisionId
+        self, source: DriveFileSource, required_revision_id: DocsRevisionId
     ) -> LiteralListPlan | None:
-        document = await self._read_readability_document(document_id)
-        if document.get("revisionId") != required_revision_id:
+        snapshot = await self.load_drive_source(source)
+        if (
+            not isinstance(snapshot, NativeDocumentSnapshot)
+            or snapshot.revision_id != required_revision_id
+        ):
             raise SourceChangedError
-        plan = plan_literal_lists(document)
-        if plan is not None and await asyncio.to_thread(self._comments_absent_sync, document_id):
+        plan = plan_literal_lists(snapshot.google_document)
+        if plan is not None and await asyncio.to_thread(self._comments_absent_sync, source.file_id):
             return plan
         return None
 

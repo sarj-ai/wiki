@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from itertools import groupby
 import re
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -20,6 +20,10 @@ from app.document_transform.readability_json import (
     plain_text,
 )
 from app.identifiers import DocsRevisionId, DocsTabId, FileId
+
+
+if TYPE_CHECKING:
+    from app.document_transform.schemas import DriveFileSource
 
 
 _LIST_HEADING = re.compile(
@@ -57,7 +61,7 @@ class LiteralListPlan(BaseModel):
 
 @dataclass(frozen=True, slots=True)
 class LiteralListProvider:
-    plan: Callable[[FileId, DocsRevisionId], Awaitable[LiteralListPlan | None]]
+    plan: Callable[[DriveFileSource, DocsRevisionId], Awaitable[LiteralListPlan | None]]
     apply: Callable[[FileId, LiteralListPlan, UUID], Awaitable[LiteralListPlan]]
 
 

@@ -529,8 +529,9 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             return result
         plan = checkpoint.literal_lists
         if plan is None:
-            plan = await provider.plan(checkpoint.document_id, result.output_revision_id)
-            if plan is None:
+            if not isinstance(request.source, DriveFileSource):
+                raise OutputConflictError
+            if (plan := await provider.plan(request.source, result.output_revision_id)) is None:
                 return result
             checkpoint = await self._save_checkpoint(
                 checkpoint.model_copy(

@@ -4099,8 +4099,8 @@ async def test_in_place_format_resumes_literal_lists_after_a_lost_result() -> No
     request = _in_place_request(TransformMode.FORMAT)
     completed_revision = DocsRevisionId("revision-4")
 
-    async def plan(file_id: FileId, revision: DocsRevisionId) -> LiteralListPlan:
-        assert file_id == "source"
+    async def plan(source: DriveFileSource, revision: DocsRevisionId) -> LiteralListPlan:
+        assert source.file_id == "source"
         assert revision == "revision-3"
         return LiteralListPlan(
             revision_id=revision,
