@@ -2,24 +2,30 @@
 # Classify a complete NUL-delimited diff; static/security gates stay unconditional.
 set -euo pipefail
 
-if (($# == 4)) && [[ "$1" == --verify-pr-merge ]]; then
-  if merge_parents=$(git rev-list --parents -n 1 HEAD) &&
-    read -r tested_merge tested_base tested_head extra_parent <<<"$merge_parents" &&
-    [[ "$tested_merge" == "$3" && "$tested_base" == "$2" &&
-      -n "$tested_head" && "$tested_head" == "$4" && -z "$extra_parent" ]]; then
-    printf 'base_sha=%s\n' "$tested_base" >>"$GITHUB_OUTPUT"
-  fi
-  exit 0
-fi
+verified_pr_merge() {
+  local pr_head merge_parents tested_merge tested_base tested_head extra_parent
+  [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]] || return 1
+  pr_head=$(jq -er '.pull_request.head.sha | strings' "${GITHUB_EVENT_PATH:-}") || return 1
+  merge_parents=$(git rev-list --parents -n 1 HEAD) || return 1
+  read -r tested_merge tested_base tested_head extra_parent <<<"$merge_parents" || return 1
+  [[ "$tested_merge" == "${GITHUB_SHA:-}" && "$tested_base" == "$1" &&
+    -n "$tested_head" && "$tested_head" == "$2" &&
+    "$tested_head" == "$pr_head" && -z "$extra_parent" ]] || return 1
+  printf '%s\n' "$tested_merge"
+}
 
 if (($# != 0)); then
   if (($# != 3)) || [[ "$1" != --diff ]]; then
-    echo 'usage: runtime-ci-policy.sh [--diff BASE_SHA HEAD_SHA | --verify-pr-merge BASE_SHA MERGE_SHA PR_HEAD_SHA]' >&2
+    echo 'usage: runtime-ci-policy.sh [--diff BASE_SHA HEAD_SHA]' >&2
     exit 2
   fi
+  diff_head=$3
+  if [[ "${GITHUB_JOB:-}" == changes ]]; then
+    diff_head=$(verified_pr_merge "$2" "$3") || diff_head=
+  fi
   # Disable rename detection so both sides of a move select their domains.
-  if [[ -n "$2" ]] &&
-    git diff --no-ext-diff --no-textconv --no-renames --name-only -z "$2" "$3" -- >"$RUNNER_TEMP/changed-paths"; then
+  if [[ -n "$2" && -n "$diff_head" ]] &&
+    git diff --no-ext-diff --no-textconv --no-renames --name-only -z "$2" "$diff_head" -- >"$RUNNER_TEMP/changed-paths"; then
     exec <"$RUNNER_TEMP/changed-paths"
     exec >>"$GITHUB_OUTPUT"
   else
