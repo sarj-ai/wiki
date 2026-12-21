@@ -33,12 +33,20 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify the checked-out PR merge
+        id: merge
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/github/runtime-ci-policy.sh --verify-pr-merge "$BASE_SHA" "$MERGE_SHA" "$PR_HEAD_SHA"
       - name: Select runtime qualification
         id: policy
         working-directory: .
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ steps.merge.outputs.base_sha }}
+          HEAD_SHA: ${{ github.sha }}
         run: bash scripts/github/runtime-ci-policy.sh --diff "$BASE_SHA" "$HEAD_SHA"
   lint-and-typecheck:
     name: Backend / Lint + typecheck
