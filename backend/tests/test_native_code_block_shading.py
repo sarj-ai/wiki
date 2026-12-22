@@ -130,7 +130,9 @@ def test_code_block_projection_rejects_any_other_output(tamper: Callable[[Json],
 
 
 def _prose_font(document: Json) -> None:
-    run_style(paragraph_parts(_code(document))[0]).pop("weightedFontFamily")
+    part = paragraph_parts(_code(document))[0]
+    run_style(part).pop("weightedFontFamily")
+    text_run(part)["content"] = str(text_run(part)["content"]).replace(":", ",")
 
 
 def _syntax_colored(document: Json) -> None:

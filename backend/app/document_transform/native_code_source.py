@@ -4,11 +4,11 @@ from dataclasses import dataclass, replace
 import hashlib
 import json
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from pydantic import JsonValue
 
-from app.document_transform.code_syntax import is_code_font_family
+from app.document_transform.code_syntax import is_code_font_family, is_indented_yaml
 from app.identifiers import DocsTabId
 
 
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 
 type NativeCodeRecord = dict[str, JsonValue]
+RESTORED_CODE_FONT: Final[NativeCodeRecord] = {"fontFamily": "Courier New", "weight": 400}
 _FENCE = re.compile(r"^ {0,3}(?P<marker>`{3,}+|~{3,}+)[ \t]*+(?P<hint>[^\r\n]*+)\n$")
 _PARAGRAPH_FIELDS = frozenset({"elements", "paragraphStyle"})
 _PARAGRAPH_STYLE_FIELDS = frozenset(
@@ -59,6 +60,10 @@ _TEXT_STYLE_FIELDS = frozenset(
     }
 )
 _FENCED_PROSE_FONTS = frozenset({"arial", "calibri", "aptos", "nunito", "times new roman"})
+_PART_FIELDS = frozenset({"startIndex", "endIndex", "textRun"})
+_RUN_FIELDS = frozenset({"content", "textStyle"})
+_EMPHASIS_FIELDS = ("bold", "italic", "underline", "strikethrough", "smallCaps")
+_NORMAL_WEIGHT = 400
 _NESTED_STYLE_KEYS = frozenset(
     {
         "magnitude",
@@ -93,6 +98,7 @@ class NativeCodeSourceGroup:
     paragraphs: tuple[NativeCodeSourceParagraph, ...]
     language: str | None = None
     fenced: bool = False
+    lost_monospace: bool = False
     complete: bool = True
 
 
@@ -131,7 +137,7 @@ def native_code_groups(raw: NativeCodeRecord) -> tuple[NativeCodeSourceGroup, ..
 
 
 def _body_groups(paragraphs: tuple[NativeCodeSourceParagraph, ...]) -> list[NativeCodeSourceGroup]:
-    groups = []
+    groups: list[NativeCodeSourceGroup] = []
     cursor = 0
     while cursor < len(paragraphs):
         item = paragraphs[cursor]
@@ -152,8 +158,48 @@ def _body_groups(paragraphs: tuple[NativeCodeSourceParagraph, ...]) -> list[Nati
             groups.append(NativeCodeSourceGroup(paragraphs[cursor:stop]))
             cursor = stop
         else:
+            if is_unstyled_yaml(item.element):
+                groups.append(NativeCodeSourceGroup((item,), language="yaml", lost_monospace=True))
             cursor += 1
     return groups
+
+
+def is_unstyled_yaml(element: NativeCodeRecord) -> bool:
+    text = _text(element)
+    if text is None or "\v" not in text:
+        return False
+    paragraph = code_object(element["paragraph"])
+    style = paragraph.get("paragraphStyle", {})
+    return (
+        not set(paragraph) - _PARAGRAPH_FIELDS
+        and _paragraph_style_safe(style)
+        and _unshaded_left_to_right(code_object(style))
+        and all(_plain_prose_run(part) for part in code_array(paragraph["elements"]))
+        and is_indented_yaml(text.removesuffix("\n").replace("\v", "\n"))
+    )
+
+
+def _unshaded_left_to_right(style: NativeCodeRecord) -> bool:
+    shading = code_object(style.get("shading", {}))
+    return style.get("direction") != "RIGHT_TO_LEFT" and not shading.get("backgroundColor")
+
+
+def _plain_prose_run(value: JsonValue) -> bool:
+    part = code_object(value)
+    run = code_object(part["textRun"])
+    style = run.get("textStyle", {})
+    if set(part) - _PART_FIELDS or set(run) - _RUN_FIELDS or not _text_style_safe(style):
+        return False
+    style = code_object(style)
+    font = _font(style)
+    if font is None or (font and font.casefold() not in _FENCED_PROSE_FONTS):
+        return False
+    return (
+        code_object(style.get("weightedFontFamily", {})).get("weight", _NORMAL_WEIGHT)
+        == _NORMAL_WEIGHT
+        and not style.get("backgroundColor")
+        and not any(style.get(key) for key in _EMPHASIS_FIELDS)
+    )
 
 
 def _mono_stop(items: tuple[NativeCodeSourceParagraph, ...], start: int) -> int:
@@ -273,12 +319,12 @@ def _runs_safe(parts: list[JsonValue], start: int, end: int, *, fenced: bool) ->
 
 
 def _safe_part(value: JsonValue, *, fenced: bool) -> bool:
-    if not isinstance(value, dict) or set(value) - {"startIndex", "endIndex", "textRun"}:
+    if not isinstance(value, dict) or set(value) - _PART_FIELDS:
         return False
     if type(value.get("startIndex")) is not int or type(value.get("endIndex")) is not int:
         return False
     run = value.get("textRun")
-    if not isinstance(run, dict) or set(run) - {"content", "textStyle"}:
+    if not isinstance(run, dict) or set(run) - _RUN_FIELDS:
         return False
     text = run.get("content")
     if not isinstance(text, str) or not text:

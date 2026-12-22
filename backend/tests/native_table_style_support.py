@@ -577,6 +577,30 @@ def pre_code_document(build: Callable[[tuple[tuple[str, ...], ...]], Json]) -> J
     return document
 
 
+PLAIN_YAML = (
+    'worker:\v  active: false\v  release_date: "2026-12-22"\v  queues:\v'
+    "    - name: catalog-refresh\v      budget_seconds: 35\v"
+    '      labels: ["build:night", "weekend"]\v    - name: index-backfill\v'
+    "      budget_seconds: 80\v  # Review the query limit before enabling the standby worker.\v"
+    "  query_limit: 120"
+)
+
+
+def plain_yaml_document(
+    build: Callable[[tuple[tuple[str, ...], ...]], Json], text: str = PLAIN_YAML
+) -> Json:
+    document = with_body_paragraph(
+        build((("Item", "Total"), ("Platform fee", "144,000"))), (BodyRun(text),), rtl=False
+    )
+    paragraph = obj(obj(body_content(document)[-1])["paragraph"])
+    obj(obj(array(paragraph["elements"])[0])["textRun"])["textStyle"] = {
+        "weightedFontFamily": {"fontFamily": "Arial", "weight": 400}
+    }
+    return with_body_paragraph(
+        document, (BodyRun("Owner: catalog team. Review date: December 22, 2026."),), rtl=False
+    )
+
+
 MANUAL_TITLE = "Weekly status: Voice platform"
 MANUAL_TITLE_STYLE: Json = {"bold": True, "fontSize": {"magnitude": 20, "unit": "PT"}}
 

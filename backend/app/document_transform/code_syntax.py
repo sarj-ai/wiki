@@ -5,6 +5,7 @@ import json
 import re
 from typing import Final
 
+from pydantic import NonNegativeInt
 from pygments.lexer import Lexer
 from pygments.lexers.data import JsonLexer, YamlLexer
 from pygments.lexers.javascript import JavascriptLexer, TypeScriptLexer
@@ -74,6 +75,16 @@ _SIGNATURES = (
     ("sql", r"(?s)\A\s*(?:SELECT\b.+\bFROM\b|CREATE +TABLE\b|INSERT +INTO\b|UPDATE\b.+\bSET\b)"),
 )
 _YAML_ENTRY = re.compile(r"[\w.-]+:\s+\S.*")
+_MIN_INDENTED_YAML_ENTRIES = 3
+_YAML_COMMENT = re.compile(r" *#(?:[ !].*)?")
+_YAML_LEAD = re.compile(r" *(?:- +)*")
+_YAML_MAPPING_WITHOUT_TITLECASE_KEYS = re.compile(
+    r"(?P<key>\"[^\"]+\"|'[^']+'|<<|[a-z_][\w./-]*|[A-Z][A-Z0-9]*_[A-Z0-9_]*):(?: +(?P<value>\S.*))?",
+    re.ASCII,
+)
+_YAML_OPENING_VALUE = re.compile(r"(?:[&!]\S+(?: +|$))*(?:#.*)?")
+_YAML_BLOCK_SCALAR = re.compile(r"[|>][-+0-9]{0,2}(?: +#.*)?")
+_YAML_TYPED_VALUE = re.compile(r"(?:true|false|null|~|[-+]?\d+(?:\.\d+)?|[\"'\[{&*|>].*)(?: +#.*)?")
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +170,61 @@ def _looks_like_yaml(text: str) -> bool:
     return len(values) >= _MIN_YAML_ENTRIES and all(
         value in {"true", "false", "null"} or re.fullmatch(r"[-+]?\d+(?:\.\d+)?", value)
         for value in values
+    )
+
+
+@dataclass(slots=True)
+class _YamlOutline:
+    levels: list[int]
+    opened: bool = True
+    scalar_column: int | None = None
+    entries: NonNegativeInt = 0
+    nested: bool = False
+    typed: bool = False
+
+    def read(self, line: str) -> bool:
+        indent = len(line) - len(line.lstrip(" "))
+        if not line.strip(" ") or (self.scalar_column is not None and indent > self.scalar_column):
+            return True
+        self.scalar_column = None
+        if _YAML_COMMENT.fullmatch(line) or line in {"---", "..."}:
+            return True
+        lead = _YAML_LEAD.match(line)
+        column = lead.end() if lead else 0
+        entry = _YAML_MAPPING_WITHOUT_TITLECASE_KEYS.fullmatch(line, column)
+        if column > indent and not self._place(2 * indent + 1, opens=entry is not None):
+            return False
+        return column > indent if entry is None else self._read_entry(entry, column, indent)
+
+    def _read_entry(self, entry: re.Match[str], column: int, indent: int) -> bool:
+        value = entry["value"] or ""
+        if not self._place(2 * column, opens=_YAML_OPENING_VALUE.fullmatch(value) is not None):
+            return False
+        if _YAML_BLOCK_SCALAR.fullmatch(value):
+            self.scalar_column = column
+        self.entries += 1
+        self.nested = self.nested or indent > 0
+        self.typed = self.typed or "_" in entry["key"] or bool(_YAML_TYPED_VALUE.fullmatch(value))
+        return True
+
+    def _place(self, level: int, *, opens: bool) -> bool:
+        deeper = not self.levels or level > self.levels[-1]
+        if deeper and self.opened:
+            self.levels.append(level)
+        while self.levels and self.levels[-1] > level:
+            self.levels.pop()
+        self.opened = opens
+        return bool(self.levels) and self.levels[-1] == level
+
+
+def is_indented_yaml(text: str) -> bool:
+    outline = _YamlOutline([])
+    return (
+        len(text) <= MAX_CODE_CHARACTERS
+        and all(outline.read(line) for line in text.split("\n"))
+        and outline.nested
+        and outline.typed
+        and outline.entries >= _MIN_INDENTED_YAML_ENTRIES
     )
 
 

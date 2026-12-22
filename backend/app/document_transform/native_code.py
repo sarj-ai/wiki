@@ -6,9 +6,12 @@ from importlib.metadata import version
 import re
 from typing import TYPE_CHECKING
 
+from pydantic import ConfigDict, RootModel
+
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.code_syntax import CodeToken, format_code
 from app.document_transform.native_code_source import (
+    RESTORED_CODE_FONT,
     NativeCodeRecord,
     NativeCodeSourceGroup,
     NativeCodeSourceParagraph,
@@ -17,6 +20,7 @@ from app.document_transform.native_code_source import (
     code_json,
     code_parents,
     code_units,
+    is_unstyled_yaml,
     native_code_eligible,
     native_code_groups,
     protect_native_code as protect_native_code,
@@ -32,6 +36,10 @@ from app.identifiers import DocsTabId
 
 if TYPE_CHECKING:
     from app.document_transform.ir import DocumentIR, TextBlock
+
+
+class _SourceElement(RootModel[NativeCodeRecord]):
+    model_config = ConfigDict(frozen=True)
 
 
 type _BlockPairs = dict[tuple[DocsTabId, int], tuple[TextBlock, TextBlock]]
@@ -57,6 +65,10 @@ class NativeCodeParagraph:
     source_json: str
     expected_json: str
     colors: tuple[NativeCodeColor, ...]
+
+    @property
+    def restores_font(self) -> bool:
+        return is_unstyled_yaml(_SourceElement.model_validate_json(self.source_json).root)
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +104,16 @@ class NativeCodeStylePlan:
                     }
                 }
             )
+            if item.restores_font:
+                requests.append(
+                    {
+                        "updateTextStyle": {
+                            "range": _range(item, item.target_start, item.target_end),
+                            "textStyle": {"weightedFontFamily": RESTORED_CODE_FONT},
+                            "fields": "weightedFontFamily",
+                        }
+                    }
+                )
             requests.extend(
                 {
                     "updateTextStyle": {
@@ -134,8 +156,9 @@ def _block_pairs(original: DocumentIR, transformed: DocumentIR) -> _BlockPairs:
 def _plan_group(
     group: NativeCodeSourceGroup, blocks: _BlockPairs, original: DocumentIR, transformed: DocumentIR
 ) -> list[NativeCodeParagraph]:
-    if not group.complete or not all(
-        native_code_eligible(item, fenced=group.fenced) for item in group.paragraphs
+    if not group.complete or not (
+        group.lost_monospace
+        or all(native_code_eligible(item, fenced=group.fenced) for item in group.paragraphs)
     ):
         return []
     body = group.paragraphs[1:-1] if group.fenced else group.paragraphs
@@ -144,14 +167,15 @@ def _plan_group(
     if "".join(token.text for token in syntax.tokens) != lexical_text:
         msg = "Code syntax did not preserve the source"
         raise ValueError(msg)
-    if syntax.language is None:
+    language = group.language if group.lost_monospace else syntax.language
+    if language is None:
         return []
     colors = _token_colors(syntax.tokens, code_index(body[0].element["startIndex"])) if body else ()
     result = []
     for paragraph in group.paragraphs:
         start = code_index(paragraph.element["startIndex"])
         delta = _preceding_delta(original, transformed, paragraph.tab_id, start)
-        result.append(_plan_paragraph(paragraph, blocks, colors, syntax.language, delta))
+        result.append(_plan_paragraph(paragraph, blocks, colors, language, delta))
     return result
 
 
@@ -171,7 +195,12 @@ def _plan_paragraph(
         msg = "Native code must remain protected and literal"
         raise ValueError(msg)
     selected = _paragraph_colors(colors, start, end, delta)
-    expected = styled_paragraph(paragraph.element, selected, delta=delta)
+    expected = styled_paragraph(
+        paragraph.element,
+        selected,
+        delta=delta,
+        restore_font=is_unstyled_yaml(paragraph.element),
+    )
     return NativeCodeParagraph(
         paragraph.tab_id,
         paragraph.ordinal,

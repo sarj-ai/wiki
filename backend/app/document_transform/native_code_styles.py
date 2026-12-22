@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from copy import deepcopy
 from importlib.metadata import version
 from itertools import pairwise
@@ -10,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.native_code_source import (
+    RESTORED_CODE_FONT,
     NativeCodeRecord,
     code_array,
     code_bodies,
@@ -91,7 +93,12 @@ def _verify_paragraph(
     ):
         msg = "Native code range changed"
         raise ValueError(msg)
-    expected = styled_paragraph(original, item.colors, delta=item.target_start - item.source_start)
+    expected = styled_paragraph(
+        original,
+        item.colors,
+        delta=item.target_start - item.source_start,
+        restore_font=item.restores_font,
+    )
     if code_json(expected) != item.expected_json:
         msg = "Native code expected style attestation changed"
         raise ValueError(msg)
@@ -171,6 +178,7 @@ def styled_paragraph(
     *,
     delta: int = 0,
     verify: bool = False,
+    restore_font: bool = False,
 ) -> NativeCodeRecord:
     result = _rebased(element, delta)
     paragraph = code_object(result["paragraph"])
@@ -197,12 +205,20 @@ def styled_paragraph(
             msg = "Native code text run gap"
             raise ValueError(msg)
         parts.extend(_styled_parts(part, colors, verify=verify))
+        if restore_font:
+            _restore_font(parts)
         cursor = code_index(part["endIndex"])
     if cursor != result["endIndex"]:
         msg = "Native code paragraph coverage changed"
         raise ValueError(msg)
     paragraph["elements"] = parts
     return result
+
+
+def _restore_font(parts: Sequence[JsonValue]) -> None:
+    for value in parts:
+        style = code_object(code_object(code_object(value)["textRun"]).setdefault("textStyle", {}))
+        style["weightedFontFamily"] = deepcopy(RESTORED_CODE_FONT)
 
 
 def _styled_parts(

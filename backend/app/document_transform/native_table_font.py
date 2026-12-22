@@ -29,6 +29,7 @@ from app.document_transform.ir import (
     has_arabic_letter,
     utf16_length,
 )
+from app.document_transform.native_code_source import RESTORED_CODE_FONT, is_unstyled_yaml
 from app.document_transform.native_fonts.context import resolve_native_font_values
 from app.document_transform.readability_geometry import readable_table_width
 from app.document_transform.readability_json import array, integer, obj, plain_text
@@ -252,6 +253,7 @@ class CodeBlockTarget(BaseModel):
     end: PositiveInt = Field(strict=True)
     shade: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
     source_element: dict[str, JsonValue]
+    restore_font: bool = Field(default=False, strict=True)
 
 
 class BlankSpacerTarget(BaseModel):
@@ -441,22 +443,39 @@ def _body_requests(plan: TableFontPlan) -> list[_Json]:
             requests.append(_script_layout_request(paragraph))
     for heading in plan.headings:
         requests.extend(ruled_heading_requests(heading))
-    requests.extend(_code_block_request(block) for block in plan.code_blocks)
+    for block in plan.code_blocks:
+        requests.extend(_code_block_requests(block))
     requests.extend(_blank_spacer_request(blank) for blank in plan.blank_spacers)
     return requests
 
 
-def _code_block_request(target: CodeBlockTarget) -> _Json:
-    return {
-        "updateParagraphStyle": {
-            "range": {"tabId": target.tab_id, "startIndex": target.start, "endIndex": target.end},
-            "paragraphStyle": {
-                "keepLinesTogether": True,
-                "shading": {"backgroundColor": _rgb_color(target.shade)},
-            },
-            "fields": "keepLinesTogether,shading.backgroundColor",
-        }
+def _code_block_requests(target: CodeBlockTarget) -> list[_Json]:
+    block: _Json = {"tabId": target.tab_id, "startIndex": target.start, "endIndex": target.end}
+    style: _Json = {
+        "keepLinesTogether": True,
+        "shading": {"backgroundColor": _rgb_color(target.shade)},
     }
+    fields = "keepLinesTogether,shading.backgroundColor"
+    if not target.restore_font:
+        return [
+            {"updateParagraphStyle": {"range": block, "paragraphStyle": style, "fields": fields}}
+        ]
+    return [
+        {
+            "updateParagraphStyle": {
+                "range": block,
+                "paragraphStyle": {**style, "alignment": "START"},
+                "fields": f"{fields},alignment",
+            }
+        },
+        {
+            "updateTextStyle": {
+                "range": block,
+                "textStyle": {"weightedFontFamily": RESTORED_CODE_FONT},
+                "fields": "weightedFontFamily",
+            }
+        },
+    ]
 
 
 def _script_layout_request(target: ScriptParagraphTarget) -> _Json:
@@ -2082,8 +2101,9 @@ def _plan_code_block(
     _document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
 ) -> CodeBlockTarget | None:
     element = obj(content[ordinal])
+    restore_font = is_unstyled_yaml(element)
     if (
-        not _plain_code_paragraph(obj(element["paragraph"]))
+        not (restore_font or _plain_code_paragraph(obj(element["paragraph"])))
         or not _table_position_known(content, ordinal)
         or DOCS_CODE_BLOCK_BOUNDARY in json.dumps(content, ensure_ascii=False)
     ):
@@ -2095,6 +2115,7 @@ def _plan_code_block(
         end=integer(element["endIndex"]) - 1,
         shade=_COLORS.subtle,
         source_element=deepcopy(element),
+        restore_font=restore_font,
     )
 
 
@@ -2154,17 +2175,65 @@ def _project_code_blocks(
             or "bullet" in paragraph
         ):
             raise ValueError
-        style = obj(paragraph.setdefault("paragraphStyle", {}))
-        written: _Json = {key: style.pop(key) for key in _CODE_BLOCK_STYLE_KEYS if key in style}
+        if target.restore_font:
+            if applied:
+                _project_restored_code(element, target)
+            continue
+        written = _take_source_style(
+            obj(paragraph.setdefault("paragraphStyle", {})), target, _CODE_BLOCK_STYLE_KEYS
+        )
         expected = (
             _code_block_shaded(written, target) if applied else _code_block_layout_unset(written)
         )
         if not expected:
             raise ValueError
-        source = obj(obj(target.source_element["paragraph"]).get("paragraphStyle", {}))
-        style.update(
-            {key: deepcopy(source[key]) for key in _CODE_BLOCK_STYLE_KEYS if key in source}
-        )
+
+
+def _take_source_style(style: _Json, target: CodeBlockTarget, keys: tuple[str, ...]) -> _Json:
+    written: _Json = {key: style.pop(key) for key in keys if key in style}
+    source = obj(obj(target.source_element["paragraph"]).get("paragraphStyle", {}))
+    style.update({key: deepcopy(source[key]) for key in keys if key in source})
+    return written
+
+
+def _project_restored_code(element: _Json, target: CodeBlockTarget) -> None:
+    source = target.source_element
+    kept = _segments(source)[-1].style.get("weightedFontFamily")
+    font_written = all(
+        segment.style.get("weightedFontFamily") == RESTORED_CODE_FONT
+        or (segment.terminator and segment.style.get("weightedFontFamily") == kept)
+        for segment in _segments(element)
+    )
+    paragraph = obj(element["paragraph"])
+    written = _take_source_style(
+        obj(paragraph.setdefault("paragraphStyle", {})),
+        target,
+        (*_CODE_BLOCK_STYLE_KEYS, "alignment"),
+    )
+    if (
+        not font_written
+        or _runs_without_font_or_explicit_regular(element)
+        != _runs_without_font_or_explicit_regular(source)
+        or not _code_block_shaded(written, target)
+        or written.get("alignment") != "START"
+    ):
+        raise ValueError
+    paragraph["elements"] = deepcopy(obj(source["paragraph"])["elements"])
+
+
+def _runs_without_font_or_explicit_regular(element: _Json) -> list[tuple[str, _Json]]:
+    merged: list[tuple[str, _Json]] = []
+    for segment in _segments(element):
+        content = segment.content
+        style = {
+            key: value
+            for key, value in segment.style.items()
+            if key != "weightedFontFamily" and (key, value) != ("bold", False)
+        }
+        if merged and merged[-1][1] == style:
+            content = merged.pop()[0] + content
+        merged.append((content, style))
+    return merged
 
 
 def _code_block_shaded(style: _Json, target: CodeBlockTarget) -> bool:
