@@ -139,6 +139,7 @@ class TextBlock:
     protected_suffix_links_sha256: str | None = None
     native_prefix_style_json: str | None = None
     native_space_below_pt: float | None = None
+    has_footnote_reference: bool = False
     closes_list: bool = False
     follows_unstyled_paragraph: bool = False
 
@@ -715,6 +716,7 @@ def _parse_structural_element(
         authored_subscript=baseline_marker_ranges(paragraph_data, "SUBSCRIPT"),
         authored_indent=authored_paragraph_indent(paragraph_data),
         native_space_below_pt=_native_space_below(paragraph_data),
+        has_footnote_reference=_has_footnote_reference(paragraph_data),
         source_named_style=(
             paragraph_style["namedStyleType"]
             if isinstance(paragraph_style.get("namedStyleType"), str)
@@ -868,6 +870,14 @@ def paragraph_indent(start: object, end: object, first_line: object) -> Paragrap
             return ParagraphIndent(start_pt, end_pt, first_line_pt)
         case _:
             return None
+
+
+def _has_footnote_reference(paragraph: Mapping[str, JsonValue]) -> bool:
+    match paragraph.get("elements"):
+        case list() as elements:
+            return any(isinstance(part, dict) and "footnoteReference" in part for part in elements)
+        case _:
+            return False
 
 
 def _native_space_below(paragraph: Mapping[str, JsonValue]) -> float | None:

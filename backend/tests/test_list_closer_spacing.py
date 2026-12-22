@@ -137,14 +137,23 @@ _LINKED_DATE: Json = {
 }
 
 
-def _date_then_body(space_below: Json, date: Json) -> DocumentIR:
+_FOOTNOTE: Json = {
+    "footnoteReference": {
+        "footnoteId": "fn.1",
+        "footnoteNumber": "1",
+        "textStyle": {"baselineOffset": "SUPERSCRIPT"},
+    }
+}
+
+
+def _element_then_body(space_below: Json, element: Json) -> DocumentIR:
     dated: Json = {
         "startIndex": 1,
         "endIndex": 12,
         "paragraph": {
             "paragraphStyle": {"namedStyleType": "NORMAL_TEXT", "spaceBelow": space_below},
             "elements": [
-                {"startIndex": 1, "endIndex": 11, **date},
+                {"startIndex": 1, "endIndex": 11, **element},
                 {"startIndex": 11, "endIndex": 12, "textRun": {"content": "\n"}},
             ],
         },
@@ -161,18 +170,20 @@ def _date_then_body(space_below: Json, date: Json) -> DocumentIR:
 
 
 @pytest.mark.parametrize(
-    ("space_below", "date", "gap"),
+    ("space_below", "element", "gap"),
     [
         pytest.param({"magnitude": 6, "unit": "PT"}, _DATE_CHIP, 0, id="spaced-chip"),
         pytest.param({"magnitude": 2, "unit": "PT"}, _DATE_CHIP, 6, id="tight-chip"),
         pytest.param({"unit": "PT"}, _DATE_CHIP, 6, id="unspaced-chip"),
         pytest.param({"magnitude": 6, "unit": "PT"}, _LINKED_DATE, 6, id="linked-text"),
+        pytest.param({"magnitude": 6, "unit": "PT"}, _FOOTNOTE, 0, id="spaced-footnote"),
+        pytest.param({"unit": "PT"}, _FOOTNOTE, 6, id="unspaced-footnote"),
     ],
 )
-def test_only_a_spaced_date_chip_paragraph_already_provides_the_gap(
-    space_below: Json, date: Json, gap: int
+def test_only_a_spaced_native_element_paragraph_already_provides_the_gap(
+    space_below: Json, element: Json, gap: int
 ) -> None:
-    document = _date_then_body(space_below, date)
+    document = _element_then_body(space_below, element)
     assert [block.editable for block in document.blocks] == [False, True]
     body = with_list_closers(document).blocks[1]
     assert paragraph_spacing(body, SarjBrandProfile()).above == gap

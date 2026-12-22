@@ -197,6 +197,16 @@ from app.document_transform.native_footer_flow import (
     verified_footer_projection,
     versioned_footer_invariant_sha256,
 )
+from app.document_transform.native_footnotes import (
+    FootnotePlan,
+    FootnoteProvider,
+    create_footnote_requests,
+    created_footnote_ids,
+    move_footnote_requests,
+    plan_footnotes,
+    remove_footnote_requests,
+    verify_moved_footnotes,
+)
 from app.document_transform.native_literal_lists import (
     LiteralListPlan,
     LiteralListProvider,
@@ -231,6 +241,7 @@ from app.document_transform.provider_diagnostics import native_provider_diagnost
 from app.document_transform.readability_json import (
     array as json_array,
     bulletless_document,
+    document_digest,
     obj as json_object,
 )
 from app.document_transform.readability_provider import ReadabilityProvider
@@ -500,6 +511,108 @@ class GoogleDocumentGateway(DocumentGateway):
             raise InPlacePostMutationVerificationError
         return plan.model_copy(update={"completed_revision_id": revision})
 
+    async def _plan_footnotes(
+        self, source: DriveFileSource, required_revision_id: DocsRevisionId
+    ) -> FootnotePlan | None:
+        snapshot = await self.load_drive_source(source)
+        if (
+            not isinstance(snapshot, NativeDocumentSnapshot)
+            or snapshot.revision_id != required_revision_id
+        ):
+            raise SourceChangedError
+        plan = plan_footnotes(snapshot.google_document)
+        if plan is not None and await asyncio.to_thread(self._comments_absent_sync, source.file_id):
+            return plan
+        return None
+
+    async def _apply_footnotes(
+        self, document_id: FileId, plan: FootnotePlan, operation_id: uuid.UUID
+    ) -> FootnotePlan:
+        created = f"sarj_footnotes_created_{operation_id.hex}"
+        moved = f"sarj_footnotes_moved_{operation_id.hex}"
+        marker_range = dict(plan.marker_range)
+        document: dict[str, JsonValue] | None
+        document = await self._read_readability_document(document_id)
+        if plan.completed_revision_id is not None:
+            if document.get("revisionId") != plan.completed_revision_id:
+                raise SourceChangedError
+            return plan
+        if not _has_exact_named_range(document, moved, marker_range):
+            if not _has_exact_named_range(document, created, marker_range):
+                document = await self._create_footnotes(document_id, document, plan, created)
+            if document is None:
+                return _declined_footnotes(plan, plan.revision_id)
+            if (ids := created_footnote_ids(document, plan, marker=created)) is None:
+                raise InPlacePostMutationVerificationError
+            revision = DocsRevisionId(_required_string(document, "revisionId"))
+            document = await self._write_footnotes(
+                document_id, revision, plan, moved, move_footnote_requests(plan, ids)
+            )
+            if document is None:
+                return await self._remove_created_footnotes(document_id, plan, created)
+        if not verify_moved_footnotes(document, plan, markers=(created, moved)):
+            raise InPlacePostMutationVerificationError
+        return plan.model_copy(
+            update={
+                "completed_revision_id": DocsRevisionId(_required_string(document, "revisionId"))
+            }
+        )
+
+    async def _create_footnotes(
+        self, document_id: FileId, source: dict[str, JsonValue], plan: FootnotePlan, marker: str
+    ) -> dict[str, JsonValue] | None:
+        if plan_footnotes(source) != plan or not await asyncio.to_thread(
+            self._comments_absent_sync, document_id
+        ):
+            raise SourceChangedError
+        document = await self._write_footnotes(
+            document_id, plan.revision_id, plan, marker, create_footnote_requests(plan)
+        )
+        if (
+            document is None
+            and plan_footnotes(await self._read_readability_document(document_id)) != plan
+        ):
+            raise SourceChangedError
+        return document
+
+    async def _write_footnotes(
+        self,
+        document_id: FileId,
+        revision_id: DocsRevisionId,
+        plan: FootnotePlan,
+        marker: str,
+        requests: list[dict[str, JsonValue]],
+    ) -> dict[str, JsonValue] | None:
+        try:
+            stage = await self.apply_in_place_stage(
+                document_id=document_id,
+                required_revision_id=revision_id,
+                marker_name=marker,
+                marker_range=dict(plan.marker_range),
+                requests=requests,
+            )
+        except DocumentGatewayError as exc:
+            if exc.http_status == HTTPStatus.BAD_REQUEST:
+                return None
+            raise
+        return stage.document
+
+    async def _remove_created_footnotes(
+        self, document_id: FileId, plan: FootnotePlan, marker: str
+    ) -> FootnotePlan:
+        document = await self._read_readability_document(document_id)
+        if created_footnote_ids(document, plan, marker=marker) is None:
+            raise SourceChangedError
+        await self._restore_native_chips(
+            document_id,
+            DocsRevisionId(_required_string(document, "revisionId")),
+            remove_footnote_requests(plan, marker=marker),
+        )
+        restored = await self._read_readability_document(document_id)
+        if document_digest(restored) != plan.source_sha256:
+            raise InPlacePostMutationVerificationError
+        return _declined_footnotes(plan, DocsRevisionId(_required_string(restored, "revisionId")))
+
     @override
     async def plan_copy_dates(
         self, *, draft: OutputDraft, operation_id: uuid.UUID
@@ -571,6 +684,7 @@ class GoogleDocumentGateway(DocumentGateway):
         self.literal_list_provider = LiteralListProvider(
             self._plan_literal_lists, self._apply_literal_lists
         )
+        self.footnote_provider = FootnoteProvider(self._plan_footnotes, self._apply_footnotes)
         self.structure_provider = StructureProvider(
             self._get_document_sync, self._write_copy_structure_sync, self._comments_absent_sync
         )
@@ -3201,6 +3315,12 @@ def post_mutation_marker_range(
     return expected
 
 
+def _declined_footnotes(plan: FootnotePlan, revision_id: DocsRevisionId) -> FootnotePlan:
+    return plan.model_copy(
+        update={"completed_revision_id": revision_id, "declined": "provider_rejected"}
+    )
+
+
 def _stage_write_receipt(
     response: Mapping[str, JsonValue], document_id: FileId
 ) -> NativeChipWriteReceipt | None:
@@ -3257,6 +3377,7 @@ def _marker_insertion_delta(
 _STAGE_REQUEST_KINDS = frozenset(
     {
         "createFooter",
+        "createFootnote",
         "createHeader",
         "insertText",
         "deleteContentRange",

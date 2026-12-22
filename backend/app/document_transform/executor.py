@@ -233,6 +233,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-ruled-body-v1-title-colour-v1-import-spacers-v1-arabic-list-items-v1"
     "-per-unit-numbers-v1-duration-numbers-v1-point-changes-v1-footnote-lists-v1"
     "-inline-code-v2-bold-paragraph-breaks-v1-chip-gap-v1-yaml-font-v1"
+    "-footnote-gap-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16
@@ -465,21 +466,13 @@ class DocumentTransformExecutor(DocumentTransformRunner):
                 operation_id=operation_id, request=request, result=result
             )
         checkpoint = self._checkpoint
-        resume_lists = False
+        resume_finishing = False
         if (
             isinstance(checkpoint, CompletedInPlaceCheckpoint)
-            and checkpoint.literal_lists is not None
+            and (saved := _saved_finishing_result(checkpoint, operation_id, request)) is not None
         ):
-            resume_lists = True
-            result = checkpoint.literal_list_result
-            if (
-                result is None
-                or result.operation_id != operation_id
-                or result.mode != request.mode
-                or result.output_strategy != request.output_strategy
-                or request.mode is not TransformMode.FORMAT
-            ):
-                raise OutputConflictError
+            resume_finishing = True
+            result = saved
             await self._verify_readability_source(request, checkpoint)
         elif (
             self._checkpoint is not None
@@ -499,11 +492,18 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             result = await self._execute_in_place(operation_id=operation_id, request=request)
         else:
             result = await self._execute_copy(operation_id=operation_id, request=request)
-        if not resume_lists:
+        if not resume_finishing:
             result = await self._finish_readability(
                 operation_id=operation_id, request=request, result=result
             )
-        result = await self._finish_literal_lists(
+        if (
+            not isinstance(self._checkpoint, CompletedInPlaceCheckpoint)
+            or self._checkpoint.footnotes is None
+        ):
+            result = await self._finish_literal_lists(
+                operation_id=operation_id, request=request, result=result
+            )
+        result = await self._finish_footnotes(
             operation_id=operation_id, request=request, result=result
         )
         return await self._finish_native_chips(
@@ -571,6 +571,69 @@ class DocumentTransformExecutor(DocumentTransformRunner):
                     "current_revision_id": revision,
                     "literal_lists": completed,
                     "literal_list_result": result,
+                }
+            )
+        )
+        return result
+
+    async def _finish_footnotes(
+        self,
+        *,
+        operation_id: uuid.UUID,
+        request: DocumentTransformRequest,
+        result: DocumentTransformResult,
+    ) -> DocumentTransformResult:
+        checkpoint = self._checkpoint
+        provider = self._gateway.footnote_provider
+        if (
+            request.mode is not TransformMode.FORMAT
+            or provider is None
+            or not isinstance(checkpoint, CompletedInPlaceCheckpoint)
+            or result.output_revision_id is None
+            or _is_complex_structure_safe_noop(checkpoint)
+        ):
+            return result
+        plan = checkpoint.footnotes
+        if plan is None:
+            if not isinstance(request.source, DriveFileSource):
+                raise OutputConflictError
+            if (plan := await provider.plan(request.source, result.output_revision_id)) is None:
+                return result
+            checkpoint = await self._save_checkpoint(
+                checkpoint.model_copy(update={"footnotes": plan, "footnote_result": result})
+            )
+        if result.output.file_id != checkpoint.document_id or result.output_revision_id != (
+            plan.completed_revision_id or plan.revision_id
+        ):
+            raise OutputConflictError
+        completed = await provider.apply(checkpoint.document_id, plan, operation_id)
+        if completed == plan:
+            return result
+        converted = completed.declined is None
+        result = result.model_copy(
+            update={
+                "changed": result.changed or converted,
+                "output_revision_id": completed.completed_revision_id,
+                "findings": [
+                    *result.findings,
+                    TransformFinding(
+                        code="native_footnotes_converted"
+                        if converted
+                        else "native_footnotes_provider_rejected",
+                        detail="Typed footnotes became native footnotes."
+                        if converted
+                        else "Google Docs declined the native footnote conversion.",
+                        severity=FindingSeverity.INFORMATIONAL,
+                    ),
+                ],
+            }
+        )
+        await self._save_checkpoint(
+            checkpoint.model_copy(
+                update={
+                    "current_revision_id": completed.completed_revision_id,
+                    "footnotes": completed,
+                    "footnote_result": result,
                 }
             )
         )
@@ -3596,6 +3659,28 @@ def _matches_pre_header_checkpoint(
         == checkpoint.preserved_headers
         and inspection.marker_range == checkpoint.marker_range
     )
+
+
+def _saved_finishing_result(
+    checkpoint: CompletedInPlaceCheckpoint,
+    operation_id: uuid.UUID,
+    request: DocumentTransformRequest,
+) -> DocumentTransformResult | None:
+    if checkpoint.footnotes is not None:
+        result = checkpoint.footnote_result
+    elif checkpoint.literal_lists is not None:
+        result = checkpoint.literal_list_result
+    else:
+        return None
+    if (
+        result is None
+        or result.operation_id != operation_id
+        or result.mode != request.mode
+        or result.output_strategy != request.output_strategy
+        or request.mode is not TransformMode.FORMAT
+    ):
+        raise OutputConflictError
+    return result
 
 
 def _is_complex_structure_safe_noop(checkpoint: InPlaceCheckpoint) -> bool:
