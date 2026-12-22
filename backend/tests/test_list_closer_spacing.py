@@ -1,4 +1,5 @@
 from pydantic import JsonValue, RootModel
+import pytest
 
 from app.document_transform.brand import (
     SarjBrandProfile,
@@ -117,3 +118,61 @@ def test_body_text_after_an_unstyled_code_paragraph_gets_body_spacing_above() ->
 def test_heading_after_an_unstyled_code_paragraph_keeps_heading_spacing() -> None:
     document = _code_then("HEADING_2")
     assert not any(block.follows_unstyled_paragraph for block in with_list_closers(document).blocks)
+
+
+_DATE_CHIP: Json = {
+    "dateElement": {
+        "dateId": "date",
+        "dateElementProperties": {
+            "displayText": "2026-12-22",
+            "timestamp": "2026-12-22T00:00:00Z",
+        },
+    }
+}
+_LINKED_DATE: Json = {
+    "textRun": {
+        "content": "2026-12-22",
+        "textStyle": {"link": {"url": "https://example.test"}},
+    }
+}
+
+
+def _date_then_body(space_below: Json, date: Json) -> DocumentIR:
+    dated: Json = {
+        "startIndex": 1,
+        "endIndex": 12,
+        "paragraph": {
+            "paragraphStyle": {"namedStyleType": "NORMAL_TEXT", "spaceBelow": space_below},
+            "elements": [
+                {"startIndex": 1, "endIndex": 11, **date},
+                {"startIndex": 11, "endIndex": 12, "textRun": {"content": "\n"}},
+            ],
+        },
+    }
+    after = _paragraph(
+        12,
+        "The taller tray fits in the second drawer.",
+        {"namedStyleType": "NORMAL_TEXT"},
+        bullet=False,
+    )
+    document = _document("NORMAL_TEXT")
+    obj(obj(array(document["tabs"])[0])["documentTab"])["body"] = {"content": [dated, after]}
+    return parse_google_document(document, title="Workshop")
+
+
+@pytest.mark.parametrize(
+    ("space_below", "date", "gap"),
+    [
+        pytest.param({"magnitude": 6, "unit": "PT"}, _DATE_CHIP, 0, id="spaced-chip"),
+        pytest.param({"magnitude": 2, "unit": "PT"}, _DATE_CHIP, 6, id="tight-chip"),
+        pytest.param({"unit": "PT"}, _DATE_CHIP, 6, id="unspaced-chip"),
+        pytest.param({"magnitude": 6, "unit": "PT"}, _LINKED_DATE, 6, id="linked-text"),
+    ],
+)
+def test_only_a_spaced_date_chip_paragraph_already_provides_the_gap(
+    space_below: Json, date: Json, gap: int
+) -> None:
+    document = _date_then_body(space_below, date)
+    assert [block.editable for block in document.blocks] == [False, True]
+    body = with_list_closers(document).blocks[1]
+    assert paragraph_spacing(body, SarjBrandProfile()).above == gap
