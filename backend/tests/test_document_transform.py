@@ -85,6 +85,12 @@ from app.document_transform.native_footer_flow import (
     NativeFooterPayload,
     NativeFooterStage,
 )
+from app.document_transform.native_footnotes import (
+    FootnoteNote,
+    FootnotePlan,
+    FootnoteProvider,
+    FootnoteRun,
+)
 from app.document_transform.native_literal_lists import LiteralListPlan, LiteralListProvider
 from app.document_transform.native_table_font import TableFontPlan
 from app.document_transform.planner import TextTransformPlanner
@@ -4141,6 +4147,57 @@ async def test_in_place_format_resumes_literal_lists_after_a_lost_result() -> No
     ).execute(operation_id=task_id, request=request)
     assert result.output_revision_id == completed_revision
     assert result.findings[-1].code == "native_literal_lists_converted"
+    assert gateway.events.count("apply") == 2
+
+
+async def test_in_place_format_resumes_footnotes_after_a_lost_result() -> None:
+    gateway = _InPlaceGateway("Quarterly review", missing_header=True)
+    store = _CheckpointStore(gateway.events)
+    task_id = TaskId(uuid.uuid7())
+    request = _in_place_request(TransformMode.FORMAT)
+    completed_revision = DocsRevisionId("revision-5")
+
+    async def plan(source: DriveFileSource, revision: DocsRevisionId) -> FootnotePlan:
+        assert source.file_id == "source"
+        assert revision == "revision-3"
+        return FootnotePlan(
+            revision_id=revision,
+            tab_id=DocsTabId("tab-1"),
+            marker_range={"startIndex": 4, "endIndex": 5, "tabId": "tab-1"},
+            references=(5,),
+            notes=(
+                FootnoteNote(direction="LEFT_TO_RIGHT", runs=(FootnoteRun(text="A", style={}),)),
+            ),
+            deletions=((20, 24),),
+            source_sha256="a" * 64,
+            created_sha256="b" * 64,
+            moved_sha256="c" * 64,
+        )
+
+    async def apply(file_id: FileId, pending: FootnotePlan, operation: uuid.UUID) -> FootnotePlan:
+        assert file_id == "source"
+        assert operation == task_id
+        assert store.checkpoints[-1].footnotes == pending
+        if gateway.document["revisionId"] != completed_revision:
+            gateway.document["revisionId"] = completed_revision
+            raise DocumentGatewayError
+        return pending.model_copy(update={"completed_revision_id": completed_revision})
+
+    gateway.footnote_provider = FootnoteProvider(plan, apply)
+    with pytest.raises(DocumentGatewayError):
+        await _replay_executor(
+            gateway=gateway, generator=_Generator(), store=store, task_id=task_id
+        ).execute(operation_id=task_id, request=request)
+
+    result = await _replay_executor(
+        gateway=gateway,
+        generator=_Generator(),
+        store=store,
+        task_id=task_id,
+        checkpoint=store.checkpoints[-1],
+    ).execute(operation_id=task_id, request=request)
+    assert result.output_revision_id == completed_revision
+    assert result.findings[-1].code == "native_footnotes_converted"
     assert gateway.events.count("apply") == 2
 
 

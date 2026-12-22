@@ -37,6 +37,7 @@ from app.identifiers import DocsRevisionId, DocsSegmentId, DocsTabId, FileId
 
 if TYPE_CHECKING:
     from app.document_transform.native_chips.flow import NativeChipProvider, NativeChipWriteReceipt
+    from app.document_transform.native_footnotes import FootnoteProvider
     from app.document_transform.native_literal_lists import LiteralListProvider
     from app.document_transform.readability_provider import ReadabilityProvider
 
@@ -144,6 +145,7 @@ class DocumentGateway(ABC):
     native_chip_provider: NativeChipProvider | None = None
     in_place_native_chip_provider: NativeChipProvider | None = None
     literal_list_provider: LiteralListProvider | None = None
+    footnote_provider: FootnoteProvider | None = None
     supports_native_footer = False
     supports_native_dates = False
     structure_provider: StructureProvider | None = None
