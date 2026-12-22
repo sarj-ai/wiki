@@ -138,6 +138,7 @@ class TextBlock:
     protected_suffix: str | None = None
     protected_suffix_links_sha256: str | None = None
     native_prefix_style_json: str | None = None
+    native_space_below_pt: float | None = None
     closes_list: bool = False
     follows_unstyled_paragraph: bool = False
 
@@ -713,6 +714,7 @@ def _parse_structural_element(
         authored_superscript=baseline_marker_ranges(paragraph_data, "SUPERSCRIPT"),
         authored_subscript=baseline_marker_ranges(paragraph_data, "SUBSCRIPT"),
         authored_indent=authored_paragraph_indent(paragraph_data),
+        native_space_below_pt=_native_space_below(paragraph_data),
         source_named_style=(
             paragraph_style["namedStyleType"]
             if isinstance(paragraph_style.get("namedStyleType"), str)
@@ -859,7 +861,7 @@ def authored_paragraph_indent(paragraph: dict[str, JsonValue]) -> ParagraphInden
 
 
 def paragraph_indent(start: object, end: object, first_line: object) -> ParagraphIndent | None:
-    match (_indent_points(start), _indent_points(end), _indent_points(first_line)):
+    match (_native_points(start), _native_points(end), _native_points(first_line)):
         case (float() as start_pt, float() as end_pt, float() as first_line_pt) if (
             max(start_pt, end_pt, first_line_pt) > 0
         ):
@@ -868,7 +870,12 @@ def paragraph_indent(start: object, end: object, first_line: object) -> Paragrap
             return None
 
 
-def _indent_points(value: object) -> float | None:
+def _native_space_below(paragraph: Mapping[str, JsonValue]) -> float | None:
+    style = paragraph.get("paragraphStyle")
+    return _native_points(style.get("spaceBelow")) if isinstance(style, dict) else None
+
+
+def _native_points(value: object) -> float | None:
     match value:
         case {"unit": "PT", "magnitude": int() | float() as magnitude} if (
             not isinstance(magnitude, bool) and 0 <= magnitude < math.inf

@@ -31,7 +31,8 @@ from app.document_transform.ir import (
     parse_google_document,
 )
 from app.document_transform.models import PatchGenerator
-from app.document_transform.readability_json import array, obj
+from app.document_transform.native_chips.flow import NativeChipCheckpoint, NativeChipProvider
+from app.document_transform.readability_json import array, integer, obj
 from app.document_transform.schemas import (
     DocumentTransformCheckpoint,
     DocumentTransformRequest,
@@ -48,6 +49,7 @@ from app.document_transform.verification import BrandVerification
 from app.files.service import GoogleFilesService
 from app.identifiers import DocsRevisionId, DocsSegmentId, DocsTabId, FileId, TaskId
 from tests.bulk_round6_support import BulkDrive, bulk_user
+from tests.postprocessing_support import unexpected_rollback
 
 
 type JsonObject = dict[str, JsonValue]
@@ -562,6 +564,28 @@ class _InMemoryInPlaceDocs(GoogleDocumentGateway):
         )
 
 
+_FORMAT_ORIGINAL = DocumentTransformRequest(
+    source=DriveFileSource(
+        kind="drive_file", file_id=FileId("source"), expected_modified_time="now"
+    ),
+    mode=TransformMode.FORMAT,
+    output_strategy=OutputStrategy.IN_PLACE,
+)
+
+
+async def _run_format(gateway: GoogleDocumentGateway) -> DocumentTransformResult:
+    task_id = TaskId(uuid.uuid7())
+    return await DocumentTransformExecutor(
+        gateway=gateway,
+        generator=_NoPatches(),
+        checkpoint_store=_Store(),
+        task_id=task_id,
+        lease_token=uuid.uuid7(),
+        checkpoint=None,
+        checkpoint_generation=0,
+    ).execute(operation_id=task_id, request=_FORMAT_ORIGINAL)
+
+
 class _InPlaceRun(NamedTuple):
     gateway: _InMemoryInPlaceDocs
     first: DocumentTransformResult
@@ -573,13 +597,6 @@ async def _format_in_place(document: JsonObject, *, outage: bool) -> _InPlaceRun
     gateway = _InMemoryInPlaceDocs(document, outage=outage)
     store = _Store()
     task_id = TaskId(uuid.uuid7())
-    request = DocumentTransformRequest(
-        source=DriveFileSource(
-            kind="drive_file", file_id=FileId("source"), expected_modified_time="now"
-        ),
-        mode=TransformMode.FORMAT,
-        output_strategy=OutputStrategy.IN_PLACE,
-    )
 
     def executor(
         checkpoint: DocumentTransformCheckpoint | None = None,
@@ -597,10 +614,10 @@ async def _format_in_place(document: JsonObject, *, outage: bool) -> _InPlaceRun
     resume: DocumentTransformCheckpoint | None = None
     if outage:
         with pytest.raises(DocumentGatewayError):
-            await executor().execute(operation_id=task_id, request=request)
+            await executor().execute(operation_id=task_id, request=_FORMAT_ORIGINAL)
         resume = store.checkpoints[-1]
-    first = await executor(resume).execute(operation_id=task_id, request=request)
-    repeat = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    first = await executor(resume).execute(operation_id=task_id, request=_FORMAT_ORIGINAL)
+    repeat = await executor().execute(operation_id=uuid.uuid7(), request=_FORMAT_ORIGINAL)
     return _InPlaceRun(gateway, first, repeat, await _inspect(gateway.document))
 
 
@@ -643,6 +660,143 @@ async def test_in_place_format_still_preserves_custom_header(*, outage: bool) ->
     assert run.after.custom_furniture
     assert not run.repeat.changed
     assert run.gateway.writes == 1
+
+
+_DATE_TEXT = "Collection is on December 22, 2026.\n"
+_AFTER_DATE = "The taller tray fits in the second drawer.\n"
+
+
+def _unformatted_date_body() -> JsonObject:
+    content: list[JsonValue] = []
+    start = 1
+    for text in (_DATE_TEXT, _AFTER_DATE):
+        end = start + len(text)
+        run: JsonObject = {"startIndex": start, "endIndex": end, **_authored(text)}
+        content.append(
+            {
+                "startIndex": start,
+                "endIndex": end,
+                "paragraph": {
+                    "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"},
+                    "elements": [run],
+                },
+            }
+        )
+        start = end
+    return {"content": content}
+
+
+def _apply_body_styles(document: JsonObject, requests: list[dict[str, JsonValue]]) -> None:
+    for request in requests:
+        for operation, target in (
+            ("updateParagraphStyle", "paragraphStyle"),
+            ("updateTextStyle", "textStyle"),
+        ):
+            if operation not in request or _segment_id(request) is not None:
+                continue
+            update = obj(request[operation])
+            for value in array(obj(_tab(document)["body"])["content"]):
+                node = obj(value)
+                if node["startIndex"] != obj(update["range"])["startIndex"]:
+                    continue
+                paragraph = obj(node["paragraph"])
+                run = obj(obj(array(paragraph["elements"])[0])["textRun"])
+                owner = paragraph if operation == "updateParagraphStyle" else run
+                obj(owner[target]).update(obj(update[target]))
+
+
+def _insert_date_chip(document: JsonObject, checkpoint: NativeChipCheckpoint) -> None:
+    (span,) = checkpoint.spans
+    dated, after = (obj(item) for item in array(obj(_tab(document)["body"])["content"]))
+    paragraph = obj(dated["paragraph"])
+    run = obj(obj(array(paragraph["elements"])[0])["textRun"])
+    removed = span.end - span.start - 1
+    end = integer(dated["endIndex"]) - removed
+    insert = next(obj(item["insertDate"]) for item in checkpoint.requests if "insertDate" in item)
+    chip: JsonObject = {
+        "dateId": "date-1",
+        "textStyle": run["textStyle"],
+        "dateElementProperties": {
+            **obj(insert["dateElementProperties"]),
+            "displayText": "2026-12-22",
+        },
+    }
+    before: JsonObject = {**run, "content": _DATE_TEXT[: span.start - 1]}
+    rest: JsonObject = {**run, "content": _DATE_TEXT[span.end - 1 :]}
+    paragraph["elements"] = [
+        {"startIndex": 1, "endIndex": span.start, "textRun": before},
+        {"startIndex": span.start, "endIndex": span.start + 1, "dateElement": chip},
+        {"startIndex": span.start + 1, "endIndex": end, "textRun": rest},
+    ]
+    dated["endIndex"] = end
+    for node in (after, obj(array(obj(after["paragraph"])["elements"])[0])):
+        node["startIndex"] = integer(node["startIndex"]) - removed
+        node["endIndex"] = integer(node["endIndex"]) - removed
+    marker: JsonObject = {
+        "namedRangeId": "range-1",
+        "name": checkpoint.marker_name,
+        "ranges": [
+            {
+                "tabId": "tab-a",
+                "startIndex": integer(after["endIndex"]) - 1,
+                "endIndex": after["endIndex"],
+            }
+        ],
+    }
+    _tab(document)["namedRanges"] = {
+        checkpoint.marker_name: {"name": checkpoint.marker_name, "namedRanges": [marker]}
+    }
+
+
+class _DateChipDocs(_InMemoryInPlaceDocs):
+    def __init__(self, document: JsonObject) -> None:
+        super().__init__(document, outage=False)
+        self.native_chip_provider = NativeChipProvider(self._read_chips, self._write_chips)
+        self.in_place_native_chip_provider = NativeChipProvider(
+            self._read_chips, self._write_chips, rollback=unexpected_rollback
+        )
+
+    async def _read_chips(self, document_id: FileId) -> JsonObject:
+        return deepcopy(self.document)
+
+    async def _write_chips(self, document_id: FileId, checkpoint: NativeChipCheckpoint) -> None:
+        _insert_date_chip(self.document, checkpoint)
+        self.document["revisionId"] = "chipped"
+
+    @override
+    async def apply_in_place_stage(
+        self,
+        *,
+        document_id: FileId,
+        required_revision_id: DocsRevisionId,
+        marker_name: str,
+        marker_range: dict[str, JsonValue],
+        requests: list[dict[str, JsonValue]],
+    ) -> InPlaceStageResult:
+        _apply_body_styles(self.document, requests)
+        return await super().apply_in_place_stage(
+            document_id=document_id,
+            required_revision_id=required_revision_id,
+            marker_name=marker_name,
+            marker_range=marker_range,
+            requests=requests,
+        )
+
+
+async def test_format_leaves_a_converted_date_paragraph_alone_after_a_new_revision() -> None:
+    document = _title_only(f"{_TITLE}\n")
+    _tab(document)["body"] = _unformatted_date_body()
+    gateway = _DateChipDocs(document)
+
+    first = await _run_format(gateway)
+    assert "native_dates_converted" in {finding.code for finding in first.findings}
+    gateway.document["revisionId"] = "no-op-edit"
+    formatted = deepcopy(gateway.document)
+    repeat = await _run_format(gateway)
+
+    assert not repeat.changed
+    assert gateway.writes == 1
+    assert gateway.document == formatted
 
 
 def _branded_body_run(text: str, start: int, *, bold: bool) -> JsonObject:

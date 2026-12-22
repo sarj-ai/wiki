@@ -855,8 +855,17 @@ def _unstyled_before_styled_prose(block: TextBlock, following: TextBlock) -> boo
         block.kind not in {BlockKind.HEADING, BlockKind.BLANK, BlockKind.TABLE}
         and block.requires_font_only_format
         and not script_font_paragraph(block)
+        and not _date_chip_paragraph_has_body_gap(block)
         and not _keeps_source_layout(following)
         and _adjacent_body_paragraph(block, following)
+    )
+
+
+def _date_chip_paragraph_has_body_gap(block: TextBlock) -> bool:
+    return (
+        any(chip.kind == "dateElement" for chip in block.native_content)
+        and block.native_space_below_pt is not None
+        and block.native_space_below_pt >= CURRENT_BRAND_MANIFEST.document.paragraph_space_below_pt
     )
 
 
