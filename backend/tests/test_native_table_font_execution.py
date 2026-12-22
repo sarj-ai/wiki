@@ -37,6 +37,7 @@ from tests.native_table_style_support import (
     INLINE_CODE_STYLE,
     MANUAL_TITLE,
     MANUAL_TITLE_STYLE,
+    PLAIN_YAML,
     RULE_EDGE,
     SMALL_PRINT,
     SMALL_PRINT_STYLE,
@@ -52,10 +53,13 @@ from tests.native_table_style_support import (
     imported_spacer_document,
     inline_code_document,
     manual_title_document,
+    paragraph_parts,
     paragraph_text,
+    plain_yaml_document,
     pre_code_document,
     ruled_document,
     ruled_heading,
+    run_style,
     small_print_document,
     table_rows,
     with_body_shading,
@@ -929,4 +933,30 @@ async def test_preformatted_code_is_shaded_kept_together_and_not_rewritten() -> 
     assert code["elements"] == obj(obj(body_content(source)[-1])["paragraph"])["elements"]
     assert obj(code["paragraphStyle"])["keepLinesTogether"] is True
     again = await executor().execute(operation_id=uuid.uuid7(), request=request)
+    assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
+
+
+async def test_format_restores_yaml_once_and_leaves_its_text_alone() -> None:
+    source = plain_yaml_document(imported_document)
+    document = deepcopy(source)
+    gateway = _TableStyleGateway(document)
+    store = _CheckpointStore([])
+
+    result = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    assert (result.changed, result.needs_review) == (True, False)
+    assert any("set in Courier New" in finding.detail for finding in result.findings)
+    yaml, prose = map(obj, body_content(document)[-2:])
+    assert paragraph_text(yaml) == PLAIN_YAML + "\n"
+    assert run_style(paragraph_parts(yaml)[0])["weightedFontFamily"] == {
+        "fontFamily": "Courier New",
+        "weight": 400,
+    }
+    closing = run_style(paragraph_parts(prose)[0])
+    assert obj(closing["weightedFontFamily"])["fontFamily"] == "Nunito"
+
+    again = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
     assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
