@@ -3580,8 +3580,7 @@ class _CrashReplayInPlaceGateway(_InPlaceGateway):
         marker_range: dict[str, Any],
         requests: list[dict[str, Any]],
     ) -> InPlaceStageResult:
-        recovered = self.stage_results.get(marker_name)
-        if recovered is not None:
+        if (recovered := self.stage_results.get(marker_name)) is not None:
             return InPlaceStageResult(
                 revision_id=recovered.revision_id,
                 document=deepcopy(recovered.document),

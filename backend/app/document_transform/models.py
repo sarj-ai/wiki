@@ -216,7 +216,7 @@ class _ReviewPair:
     source: str
     proposed: str
     block_kind: BlockKind
-    source_context: str = ""
+    source_context: str | None = None
     source_kind: Literal["sentence", "clause", "dependent_clause"] = "sentence"
     source_span: tuple[int, int] | None = None
     parent_sentence: str | None = None

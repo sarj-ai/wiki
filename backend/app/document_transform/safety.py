@@ -342,8 +342,7 @@ def _rejection_code(
     if phase is TransformPhase.UNSLOP:
         if aggressive_unslop:
             return _aggressive_unslop_code(block, patch.replacement, framing_source=framing_source)
-        locality_code = _unslop_locality_code(block, patch.replacement)
-        if locality_code is not None:
+        if (locality_code := _unslop_locality_code(block, patch.replacement)) is not None:
             return locality_code
         return None
     similarity = SequenceMatcher(None, block.text, patch.replacement, autojunk=False).ratio()

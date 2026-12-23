@@ -91,8 +91,7 @@ class _SearchTransport:
 
     def request(self, uri: str, _method: str, **_params: Any) -> _HttpResult:
         location = urlsplit(uri)
-        inventory = self._inventory_response(location.path)
-        if inventory is not None:
+        if (inventory := self._inventory_response(location.path)) is not None:
             return inventory
         params = {key: values[0] for key, values in parse_qs(location.query).items()}
         with self.lock:

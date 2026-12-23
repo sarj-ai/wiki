@@ -299,7 +299,6 @@
     "SARJ730": 1,
     "SARJ738": 5,
     "SARJ751": 1,
-    "SARJ771": 1,
     "SARJ781": 1
   },
   "backend/app/document_transform/gateway.py": {
@@ -700,7 +699,7 @@
     "SARJ434": 1,
     "SARJ714": 1,
     "SARJ738": 1,
-    "SARJ771": 2,
+    "SARJ771": 1,
     "SARJ782": 1
   },
   "backend/app/document_transform/presentation_gateway.py": {
@@ -977,8 +976,7 @@
     "SARJ434": 1,
     "SARJ570": 1,
     "SARJ615": 1,
-    "SARJ714": 1,
-    "SARJ771": 1
+    "SARJ714": 1
   },
   "backend/app/document_transform/word_gateway.py": {
     "SARJ434": 1,
