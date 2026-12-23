@@ -389,8 +389,7 @@ class GoogleDriveService(DriveService):
 
     @override
     async def list_drives(self) -> list[DriveSummary]:
-        bounded = self._bounded_drives.get()
-        if bounded is not None:
+        if (bounded := self._bounded_drives.get()) is not None:
             return bounded
         task = self._drives_task
         if task is None:
