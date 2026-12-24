@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -70,10 +70,12 @@ class Services:
             True,
         )
 
-    async def get_accessible_many(self, file_ids: list[FileId]) -> dict[FileId, FileResponse]:
+    async def get_accessible_many(self, file_ids: Sequence[FileId]) -> dict[FileId, FileResponse]:
         return {file_id: await self.get(file_id) for file_id in file_ids} if self.allowed else {}
 
-    async def get_search_metadata_many(self, file_ids: list[FileId]) -> dict[FileId, FileResponse]:
+    async def get_search_metadata_many(
+        self, file_ids: Sequence[FileId]
+    ) -> dict[FileId, FileResponse]:
         return await self.get_accessible_many(file_ids)
 
     async def get_for_owner(self, task_id: TaskId, owner: uuid.UUID) -> Any:

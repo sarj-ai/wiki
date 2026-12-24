@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api-error";
 import { smartCreateApi } from "@/lib/smart-create-client";
@@ -286,7 +287,7 @@ describe("SmartCreateDialog", () => {
     );
     expect(findButtonNow("Create file")).toBeDisabled();
     expect(create).toHaveBeenCalledOnce();
-    expect(window.sessionStorage.length).toBe(1);
+    expect(window.sessionStorage).toHaveLength(1);
   });
 
   it("enqueues once and shows progress while polling the typed task", async () => {

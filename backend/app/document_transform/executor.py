@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field as dataclass_field, replace  # ruff: ignore[banned-api] - Existing use baselined at the 9.590.0 bump.
 import hashlib
 import json
@@ -350,7 +351,7 @@ class _InitialNoop:
 type _InitialCommands = _InitialHeaders | _InitialContent | _InitialNoop
 
 
-def _initial_content(requests: list[DocsRequest]) -> _InitialContent | _InitialNoop:
+def _initial_content(requests: Sequence[DocsRequest]) -> _InitialContent | _InitialNoop:
     if not requests:
         return _InitialNoop()
     first, *remaining = requests

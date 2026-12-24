@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import override
 
@@ -196,7 +197,9 @@ class PostgresAliasService(AliasService):
         await self._db.commit()
 
     @override
-    async def resolve_recent(self, aliases: list[DocumentAliasValue]) -> list[RecentDocumentAlias]:
+    async def resolve_recent(
+        self, aliases: Sequence[DocumentAliasValue]
+    ) -> list[RecentDocumentAlias]:
         if not aliases:
             return []
         unique_aliases = list(dict.fromkeys(aliases))

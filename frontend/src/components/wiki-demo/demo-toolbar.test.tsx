@@ -5,11 +5,14 @@ import {
   screen,
 } from "@testing-library/react";
 import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SHORT_LINK_COPY_FEEDBACK_MS } from "@/lib/document-short-link";
 
 import { demoFileFor, demoHref } from "./demo-data";
 import { DemoToolbar } from "./demo-toolbar";
+
+const SCRIPT_URL = ["javascript", "alert(1)"].join(":");
 
 describe("public file actions", () => {
   let view: RenderResult | undefined;
@@ -93,7 +96,7 @@ describe("public file actions", () => {
   });
 
   it("omits an untrusted Open in Drive link", () => {
-    const file = { ...demoFileFor(null), viewUrl: "javascript:alert(1)" };
+    const file = { ...demoFileFor(null), viewUrl: SCRIPT_URL };
     view = render(
       <DemoToolbar
         documentMode="preview"

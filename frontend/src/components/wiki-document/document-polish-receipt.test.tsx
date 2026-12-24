@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
 
 import type { DocumentTransformResult } from "@/lib/document-transform-types";
 import { MIME_DOC } from "@/types/wiki";

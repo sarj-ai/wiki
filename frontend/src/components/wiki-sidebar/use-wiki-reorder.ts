@@ -420,7 +420,7 @@ function computeDropIntent(
     rect: { current: { initial: { top: number; height: number } | null } };
   },
   over: { rect: { top: number; height: number } },
-  delta: { x: number; y: number },
+  delta: { y: number },
   overIsFolder: boolean,
 ): DropIntent {
   const initial = active.rect.current.initial;

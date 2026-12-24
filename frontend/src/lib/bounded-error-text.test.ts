@@ -1,3 +1,5 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { boundedErrorText } from "@/lib/bounded-error-text";
 
 afterEach(() => {

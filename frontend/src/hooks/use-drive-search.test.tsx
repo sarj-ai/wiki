@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { wikiKeys } from "@/lib/wiki-keys";
 import { WIKI_READ_API } from "@/lib/wiki-read-api";

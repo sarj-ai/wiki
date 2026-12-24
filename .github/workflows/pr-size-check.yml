@@ -34,7 +34,6 @@ jobs:
           cache-dependency-glob: .sarj-standards.toml
       - name: Measure pull-request size
         env:
-          REPOSITORY_STANDARDS_VERSION: 8.27.0
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -42,7 +41,7 @@ jobs:
           test -n "$PR_BASE_SHA"
           test -n "$PR_HEAD_SHA"
           uvx --no-config --isolated --python 3.15.0 \
-            --from "repo-standards==$REPOSITORY_STANDARDS_VERSION" \
+            --from "repo-standards==8.27.0" \
             repo-standards pull-request size . \
             --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA" \
             --generated-attribute pr-size-excluded \

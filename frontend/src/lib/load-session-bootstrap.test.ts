@@ -1,3 +1,5 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { ApiError } from "@/lib/api-error";
 import { loadSessionBootstrap } from "@/lib/load-session-bootstrap";
 import type { Bootstrap, UserProfile } from "@/lib/wiki-api";

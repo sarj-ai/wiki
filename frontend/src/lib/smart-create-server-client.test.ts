@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment node
 
 import { smartCreateServerClient } from "@/lib/smart-create-server-client";

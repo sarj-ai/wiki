@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment happy-dom
 
 import {
@@ -41,7 +42,7 @@ describe("per-user sidebar expansion", () => {
   it("does not persist when authenticated identity is unavailable", () => {
     expandPath(null, "drive-a", ["folder-a"]);
 
-    expect(window.localStorage.length).toBe(0);
+    expect(window.localStorage).toHaveLength(0);
   });
 
   it("expands a breadcrumb with one folder persistence write and skips unchanged paths", () => {

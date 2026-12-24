@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
 // @vitest-environment node
 
 import { boundedText } from "@/lib/bounded-text";

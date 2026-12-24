@@ -218,7 +218,7 @@ def terminal_blank_requests(
     if (
         plan is None
         or not next(
-            block for block in document.blocks if block.id == plan.block_id
+            block for block in document.blocks if NativeFontBlockId(block.id) == plan.block_id
         ).suppress_space_below
     ):
         return []
@@ -232,7 +232,7 @@ def verify_terminal_blank(
     if (
         plan is None
         or not next(
-            block for block in document.blocks if block.id == plan.block_id
+            block for block in document.blocks if NativeFontBlockId(block.id) == plan.block_id
         ).suppress_space_below
     ):
         return True

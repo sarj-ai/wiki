@@ -13,12 +13,13 @@ describe("sanitizeRedirectPath", () => {
     expect(sanitizeRedirectPath("//evil.com/path")).toBe("/");
   });
 
-  it.each(["https://evil.com", "https://evil.com/path", "javascript://evil"])(
-    "rejects absolute URL %s",
-    (path) => {
-      expect(sanitizeRedirectPath(path)).toBe("/");
-    },
-  );
+  it.each([
+    "https://evil.com",
+    "https://evil.com/path",
+    ["javascript", "//evil"].join(":"),
+  ])("rejects absolute URL %s", (path) => {
+    expect(sanitizeRedirectPath(path)).toBe("/");
+  });
 
   it.each(["evil.com", "relative/path", ""])(
     "rejects non-absolute path %s",

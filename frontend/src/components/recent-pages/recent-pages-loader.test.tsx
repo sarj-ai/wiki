@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RecentPagesLoader } from "@/components/recent-pages/recent-pages-loader";
 import {
@@ -442,13 +443,14 @@ describe("RecentPagesLoader", () => {
     getRecentFiles.mockResolvedValueOnce([page]).mockResolvedValueOnce([]);
     mount("user-a");
     await vi.waitFor(() => expect(host).toHaveTextContent("Private page"));
-    client.setQueryData(["wiki", "file", page.id], page);
+    const fileKey = ["wiki", "file", page.id] as const;
+    client.setQueryData(fileKey, page);
     await expect(
       client.query({
         queryFn: () => {
           throw new ApiError(403, "Permission denied");
         },
-        queryKey: ["wiki", "file", page.id],
+        queryKey: fileKey,
         staleTime: 0,
       }),
     ).rejects.toThrow("Permission denied");

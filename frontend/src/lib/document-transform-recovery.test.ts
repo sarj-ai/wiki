@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import { installLocalStorage } from "@/test-stubs/install-local-storage";
 
 import {

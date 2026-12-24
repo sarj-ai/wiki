@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, override
+from typing import Any, Literal
 
 from loguru import logger
 import pytest
@@ -21,14 +21,12 @@ type _Outcome = Literal["failure", "cancel", "success"]
 
 class _ControlledDrive(FakeDrive):
     def __init__(self, outcome: _Outcome) -> None:
-        super().__init__(_tree())
+        super().__init__(_tree(), walk=self._walk)
         self.outcome = outcome
         self.started = asyncio.Event()
         self.release = asyncio.Event()
 
-    @override
-    async def walk_drive_folders(self, drive_id: str) -> DriveTree:
-        self.walks += 1
+    async def _walk(self, _drive_id: DriveId) -> DriveTree:
         self.started.set()
         await self.release.wait()
         if self.outcome == "failure":
@@ -79,7 +77,7 @@ async def _background_refresh_case(
         # Fake sessions complete inline. One loop turn places both callers in
         # the shared wait before cancellation or provider completion.
         await asyncio.sleep(0)
-        assert provider.walks == 1
+        assert provider.walks.call_count == 1
         if cancelled is not None:
             cancelled.cancel()
             with pytest.raises(asyncio.CancelledError):
@@ -107,7 +105,7 @@ async def _background_refresh_case(
         provider.outcome = "success"
         provider.release.set()
         assert (await service.get_drive_tree(_db(FakeSession()), drive_id)).tree == provider.tree
-        assert provider.walks == 2
+        assert provider.walks.call_count == 2
     finally:
         provider.release.set()
         for task in owned:

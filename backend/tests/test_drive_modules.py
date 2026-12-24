@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 import secrets
 import threading
@@ -1045,12 +1045,12 @@ async def test_walk_resolves_folder_and_file_shortcuts_in_one_probe_batch(
         ],
     )
     patch_drive_client(client)
-    calls: list[list[FileId]] = []
+    calls: list[Sequence[FileId]] = []
 
     class RecordingDrive(GoogleDriveService):
         @override
         def _probe_targets_sync(
-            self, target_ids: list[FileId]
+            self, target_ids: Sequence[FileId]
         ) -> dict[FileId, ShortcutProbe | None]:
             calls.append(target_ids)
             return {target_id: ShortcutProbe(accessible=True) for target_id in target_ids}
@@ -1071,7 +1071,7 @@ async def test_shortcut_resolution_keeps_authorization_bound_to_each_target() ->
 
         @override
         def _probe_targets_sync(
-            self, target_ids: list[FileId]
+            self, target_ids: Sequence[FileId]
         ) -> dict[FileId, ShortcutProbe | None]:
             return {
                 target_id: ShortcutProbe(
@@ -1534,7 +1534,7 @@ async def test_probe_targets_dedupes_and_preserves_order() -> None:
     class ProbeDrive(GoogleDriveService):
         @override
         def _probe_targets_sync(
-            self, target_ids: list[FileId]
+            self, target_ids: Sequence[FileId]
         ) -> dict[FileId, ShortcutProbe | None]:
             seen.append(list(target_ids))
             return {
@@ -1557,7 +1557,7 @@ async def test_probe_targets_serves_repeat_walks_from_the_cache() -> None:
     class ProbeDrive(GoogleDriveService):
         @override
         def _probe_targets_sync(
-            self, target_ids: list[FileId]
+            self, target_ids: Sequence[FileId]
         ) -> dict[FileId, ShortcutProbe | None]:
             seen.append(list(target_ids))
             return {

@@ -1,3 +1,5 @@
+import { expect, it, vi } from "vitest";
+
 import {
   captureBrowserSession,
   claimBrowserSession,

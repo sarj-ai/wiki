@@ -98,15 +98,13 @@ export default createRule({
     const globalReceivers = new WeakMap<TSESTree.Node, boolean>();
     const valueReferences = new WeakSet<TSESTree.Node>();
     const sourceScopes = source.scopeManager.scopes;
-    {
-      for (const scope of sourceScopes) {
-        for (const reference of scope.references)
-          if (
-            "isValueReference" in reference &&
-            reference.isValueReference === true
-          )
-            valueReferences.add(reference.identifier);
-      }
+    for (const scope of sourceScopes) {
+      for (const reference of scope.references)
+        if (
+          "isValueReference" in reference &&
+          reference.isValueReference === true
+        )
+          valueReferences.add(reference.identifier);
     }
 
     function inspectNativeUses(program: TSESTree.Program): void {

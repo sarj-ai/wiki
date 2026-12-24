@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   retireDocumentAliasAction,
@@ -10,12 +10,9 @@ import { useSessionMutation } from "@/hooks/use-session-mutation";
 import { runAction } from "@/lib/action-client";
 import { WIKI_READ_API } from "@/lib/wiki-read-api";
 
-const documentAliasKeys = {
-  all: ["document-alias"] as const,
-  file: (fileId: string) => ["document-alias", fileId] as const,
-} as const;
-
-export const documentAliasKey = documentAliasKeys.file;
+export function documentAliasKey(fileId: string): QueryKey {
+  return ["document-alias", fileId];
+}
 
 export function useDocumentAlias(fileId: string, enabled: boolean) {
   return useQuery({

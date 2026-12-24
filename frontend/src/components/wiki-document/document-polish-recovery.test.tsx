@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { DOCUMENT_TRANSFORM_API } from "@/lib/document-transform-api";
 import type { TransformRecovery } from "@/lib/document-transform-recovery";

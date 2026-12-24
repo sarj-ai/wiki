@@ -63816,14 +63816,6 @@
         ],
         "./tests/test_sidebar_cache.py": [
             {
-                "code": "reportExplicitAny",
-                "range": {
-                    "startColumn": 40,
-                    "endColumn": 43,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportAny",
                 "range": {
                     "startColumn": 4,

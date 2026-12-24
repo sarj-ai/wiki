@@ -50,15 +50,24 @@ _SECURITY_HEADERS = {
 }
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, init=False)
 class NativeConsentSettings:
     frontend_origin: str
     redirect_policy: McpRedirectPolicy
     issuer: str
     nonce_cookie: str = "__Host-wiki_mcp_nonce"
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "issuer", canonical_issuer(self.issuer))
+    def __init__(
+        self,
+        frontend_origin: str,
+        redirect_policy: McpRedirectPolicy,
+        issuer: str,
+        nonce_cookie: str = "__Host-wiki_mcp_nonce",
+    ) -> None:
+        object.__setattr__(self, "frontend_origin", frontend_origin)
+        object.__setattr__(self, "redirect_policy", redirect_policy)
+        object.__setattr__(self, "issuer", canonical_issuer(issuer))
+        object.__setattr__(self, "nonce_cookie", nonce_cookie)
         parsed = urlsplit(self.frontend_origin)
         if (
             parsed.scheme not in {"https", "http"}

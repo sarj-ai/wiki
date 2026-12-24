@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api-error";
 import { BrowserUserContext } from "@/lib/browser-user-context";
@@ -11,6 +12,8 @@ import type { FileDetail } from "@/types/wiki";
 
 import { useDocViewerStore } from "./doc-viewer-store";
 import { DocWarmup } from "./doc-warmup";
+
+const RECENT_FILE_KEY = ["wiki", "file", "recent"] as const;
 
 vi.mock("@/lib/last-doc", () => ({
   readRecentDocs: vi.fn(),
@@ -82,13 +85,13 @@ describe("idle document warmup ownership", () => {
   it.each([403, 404])(
     "does not warm retained recent metadata after a known %i outcome",
     async (status) => {
-      client.setQueryData(["wiki", "file", "recent"], FILE);
+      client.setQueryData(RECENT_FILE_KEY, FILE);
       vi.mocked(WIKI_READ_API.getFile).mockRejectedValue(
         new ApiError(status, "Read denied"),
       );
       await client
         .query({
-          queryKey: ["wiki", "file", "recent"],
+          queryKey: RECENT_FILE_KEY,
           queryFn: async () => await WIKI_READ_API.getFile("recent"),
           staleTime: 0,
         })
@@ -100,7 +103,7 @@ describe("idle document warmup ownership", () => {
       await vi.advanceTimersByTimeAsync(3_000);
       expect(WIKI_READ_API.getFile).toHaveBeenCalledTimes(2);
       expect(useDocViewerStore.getState().warm).toEqual([]);
-      expect(client.getQueryData(["wiki", "file", "recent"])).toEqual(FILE);
+      expect(client.getQueryData(RECENT_FILE_KEY)).toEqual(FILE);
       flushSync(() => root.render(null));
       vi.mocked(WIKI_READ_API.getFile).mockResolvedValue({
         ...FILE,
@@ -170,7 +173,7 @@ describe("idle document warmup ownership", () => {
     pending.resolve(FILE);
     await vi.advanceTimersByTimeAsync(0);
     expect(useDocViewerStore.getState().warm).toEqual([]);
-    expect(client.getQueryData(["wiki", "file", "recent"])).toBeDefined();
+    expect(client.getQueryData(RECENT_FILE_KEY)).toBeDefined();
   });
 
   it("skips iframe publication if the tab becomes hidden while authorization is pending", async () => {

@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { NextRouter } from "next/router";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import {

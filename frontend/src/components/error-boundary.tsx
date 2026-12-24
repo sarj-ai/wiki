@@ -18,12 +18,6 @@ export class ErrorBoundary extends React.Component<Props, State> {
     console.error("ErrorBoundary caught:", error, errorInfo);
   }
 
-  override componentDidUpdate(prevProps: Props) {
-    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false });
-    }
-  }
-
   override render() {
     if (this.state.hasError) {
       return (
@@ -54,7 +48,6 @@ interface Props {
   children: React.ReactNode;
 
   fallback?: React.ReactNode;
-  resetKey?: string;
 }
 
 interface State {

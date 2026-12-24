@@ -1,3 +1,5 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { sessionNeedsRefresh } from "@/lib/session-needs-refresh";
 
 afterEach(() => {

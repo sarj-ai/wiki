@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest";
+
 // @vitest-environment node
 import nextConfig from "../../next.config";
 

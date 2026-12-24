@@ -59,11 +59,13 @@ export function createRule(
     createOnce(context) {
       let visitor: Visitor = {};
 
-      const dispatch: Visitor = {};
-      for (const selector of SELECTORS)
-        dispatch[selector] = (node) => visitor[selector]?.(node);
       return {
-        ...dispatch,
+        ...Object.fromEntries(
+          SELECTORS.map((selector): [string, Visitor[string]] => [
+            selector,
+            (node) => visitor[selector]?.(node),
+          ]),
+        ),
         before() {
           visitor = definition.create(context);
         },

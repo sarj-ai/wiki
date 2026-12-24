@@ -73,16 +73,18 @@ def _validate_https_allowlist_entry(uri: str) -> None:
         raise ValueError(_HTTPS_HOST)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, init=False)
 class McpRedirectPolicy:
     # Configure paths from a verified client contract, not a guessed Codex default.
     # HTTPS entries are administrator-owned; never fetch them. Keep CIMD disabled.
     loopback_paths: tuple[str, ...] = ()
     https_callbacks: tuple[str, ...] = ()
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "loopback_paths", tuple(self.loopback_paths))
-        object.__setattr__(self, "https_callbacks", tuple(self.https_callbacks))
+    def __init__(
+        self, loopback_paths: tuple[str, ...] = (), https_callbacks: tuple[str, ...] = ()
+    ) -> None:
+        object.__setattr__(self, "loopback_paths", tuple(loopback_paths))
+        object.__setattr__(self, "https_callbacks", tuple(https_callbacks))
         if len(self.loopback_paths) + len(self.https_callbacks) > _MAX_CALLBACKS:
             raise ValueError(_TOO_MANY)
         if any(not _PATH.fullmatch(path) for path in self.loopback_paths):

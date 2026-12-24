@@ -1,3 +1,5 @@
+import { expect, it, vi } from "vitest";
+
 import { proposeFileReorganizationAction } from "@/app/actions/smart-create-actions";
 
 import { proposeFileReorganization } from "./reorganize-client";

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -16,7 +16,7 @@ from sqlalchemy.sql import ClauseElement
 
 from app.auth.encryption import cache_decoder_identity, decrypt_cache, encrypt_cache
 from app.config import settings
-from app.drive.schemas import DriveNode, DriveTree, SearchResult, SnippetResult
+from app.drive.schemas import DriveNode, DriveSummary, DriveTree
 from app.drive.service import DriveService
 from app.identifiers import DriveId, FileId, GoogleUserId, UserId
 from app.models.user import User
@@ -24,7 +24,7 @@ from app.models.wiki import DriveTreeCache
 import app.sidebar.cache as sidebar_cache
 from app.sidebar.cache import CACHE_MAX_AGE, CachedDriveTree, PostgresSidebarCacheService
 from app.sidebar.singleflight import Singleflight
-from tests.support import dependency
+from tests.support import autospec, dependency, recorded_awaits
 
 
 def _user() -> User:
@@ -53,53 +53,28 @@ def _tree() -> DriveTree:
     )
 
 
-class FakeDrive(DriveService):  # sarj-noqa: SARJ428 -- Used only by this module's cache tests.
-    def __init__(self, tree: DriveTree) -> None:
+class FakeDrive:
+    def __init__(
+        self,
+        tree: DriveTree,
+        *,
+        walk: Callable[[DriveId], Awaitable[DriveTree]] | Exception | None = None,
+    ) -> None:
+        empty: list[DriveSummary] = []
         self.tree = tree
-        self.walks = 0
-
-    @override
-    async def list_drives(self) -> list[Any]:
-        return []
-
-    @override
-    async def walk_drive_folders(self, drive_id: str) -> DriveTree:
-        self.walks += 1
-        return self.tree
-
-    @override
-    async def list_folder_children(self, folder_id: str) -> list[DriveNode]:
-        return []
-
-    @override
-    async def search_drive(
-        self, drive_id: str, query: str, *, limit: int = 50
-    ) -> list[SearchResult]:
-        return []
-
-    @override
-    async def search(self, query: str, *, limit_per_drive: int = 20) -> list[SearchResult]:
-        return []
-
-    @override
-    async def fetch_snippet(
-        self, file_id: str, query: str, *, mime_type: str | None = None
-    ) -> SnippetResult:
-        raise NotImplementedError
-
-
-class BlockingDrive(FakeDrive):
-    def __init__(self, tree: DriveTree, started: asyncio.Event, release: asyncio.Event) -> None:
-        super().__init__(tree)
-        self.started = started
-        self.release = release
-
-    @override
-    async def walk_drive_folders(self, drive_id: str) -> DriveTree:
-        self.walks += 1
-        self.started.set()
-        await self.release.wait()
-        return self.tree
+        self.service = autospec(
+            DriveService,
+            **{
+                "list_drives.return_value": empty,
+                "walk_drive_folders.return_value": tree,
+                "walk_drive_folders.side_effect": walk,
+                "list_folder_children.return_value": empty,
+                "search_drive.return_value": empty,
+                "search.return_value": empty,
+                "fetch_snippet.side_effect": NotImplementedError,
+            },
+        )
+        self.walks = recorded_awaits(self.service.walk_drive_folders)
 
 
 class _SnapshotResult(NamedTuple):
@@ -157,7 +132,7 @@ def _service(
         yield save_session
 
     return service_type(
-        drive=drive,
+        drive=drive.service,
         user=user or _user(),
         singleflight=singleflight or Singleflight(),
         bg_tasks=set(),
@@ -241,7 +216,7 @@ def test_undecryptable_row_is_treated_as_cache_miss() -> None:
 
     assert "DELETE FROM user_drive_tree_cache" in str(db.executed[-1])
     assert "user_drive_tree_cache.xmin" in str(db.executed[-1])
-    assert drive.walks == 1
+    drive.walks.assert_awaited_once_with(DriveId("drive-1"))
     assert cached.tree == tree
     assert cached.refreshed_at is None
 
@@ -334,7 +309,7 @@ async def test_concurrent_cold_tree_reads_decode_once() -> None:
 
     services = [
         CountingCache(
-            drive=FakeDrive(tree),
+            drive=FakeDrive(tree).service,
             user=user,
             singleflight=Singleflight(),
             bg_tasks=set(),
@@ -451,8 +426,14 @@ def test_singleflight_keys_are_scoped_by_principal() -> None:
         second_tree = _tree().model_copy(
             update={"folders": [_tree().folders[0].model_copy(update={"name": "Other principal"})]}
         )
+
+        async def blocking_walk(_drive_id: DriveId) -> DriveTree:
+            started.set()
+            await release.wait()
+            return first_tree
+
         first = _service(
-            BlockingDrive(first_tree, started, release),
+            FakeDrive(first_tree, walk=blocking_walk),
             FakeSession(),
             user=_user(),
             singleflight=shared,
@@ -494,7 +475,7 @@ def test_unparseable_row_is_treated_as_cache_miss() -> None:
     cached = asyncio.run(service.get_drive_tree(_db(db), DriveId("drive-1")))
 
     assert "DELETE FROM user_drive_tree_cache" in str(db.executed[-1])
-    assert drive.walks == 1
+    drive.walks.assert_awaited_once_with(DriveId("drive-1"))
     assert cached.tree == tree
     assert cached.refreshed_at is None
 
@@ -513,7 +494,7 @@ def test_pre_files_complete_row_is_treated_as_cache_miss() -> None:
     cached = asyncio.run(service.get_drive_tree(_db(db), DriveId("drive-1")))
 
     assert "DELETE FROM user_drive_tree_cache" in str(db.executed[-1])
-    assert drive.walks == 1
+    drive.walks.assert_awaited_once_with(DriveId("drive-1"))
     assert cached.tree == tree
 
 
@@ -536,7 +517,7 @@ def test_peek_returns_warm_row_without_walking() -> None:
 
     assert cached is not None
     assert cached.tree == tree
-    assert drive.walks == 0
+    drive.walks.assert_not_called()
 
 
 @pytest.mark.parametrize("status", [429, 503])
@@ -550,13 +531,7 @@ async def test_background_http_failure_preserves_stale_tree_and_refresh_time(sta
     )
     error = HttpError(Response({"reason": "test", "status": str(status)}), b"{}")
 
-    class FailingDrive(FakeDrive):
-        @override
-        async def walk_drive_folders(self, drive_id: str) -> DriveTree:
-            self.walks += 1
-            raise error
-
-    drive = FailingDrive(tree)
+    drive = FakeDrive(tree, walk=error)
     save_session = FakeSession(row=row)
     service = _service(drive, save_session)
 
@@ -566,7 +541,7 @@ async def test_background_http_failure_preserves_stale_tree_and_refresh_time(sta
     assert cached is not None
     assert cached.tree == tree
     assert cached.refreshed_at == refreshed_at
-    assert drive.walks == 1
+    drive.walks.assert_awaited_once_with(DriveId("drive-1"))
     assert save_session.executed == []
     assert save_session.commits == 0
     assert row.refreshed_at == refreshed_at
@@ -580,7 +555,7 @@ def test_peek_cold_cache_returns_none_and_never_walks() -> None:
     cached = asyncio.run(service.peek_drive_tree(_db(FakeSession(row=None)), DriveId("drive-1")))
 
     assert cached is None
-    assert drive.walks == 0
+    drive.walks.assert_not_called()
 
 
 def test_byte_tree_crypto_preserves_legacy_json_and_model_field_exclusions() -> None:

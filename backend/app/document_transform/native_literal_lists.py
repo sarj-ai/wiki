@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from itertools import groupby
 import re
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Final, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -36,7 +36,7 @@ _PRESET = "BULLET_DISC_CIRCLE_SQUARE"
 _PREFIX_WIDTH = 2
 _MIN_ITEMS = 2
 _MAX_ITEMS = 100
-_INDENT: dict[str, JsonValue] = {
+_INDENT: Final[Mapping[str, JsonValue]] = {
     "indentStart": {"magnitude": 36, "unit": "PT"},
     "indentFirstLine": {"magnitude": 18, "unit": "PT"},
 }

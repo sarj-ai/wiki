@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it } from "vitest";
 // @vitest-environment happy-dom
 
 import {
@@ -79,7 +80,7 @@ describe("browser metadata storage", () => {
 
     purgeLegacyBrowserStorage();
 
-    expect(window.localStorage.length).toBe(1);
+    expect(window.localStorage).toHaveLength(1);
     expect(window.localStorage.getItem("sarj-wiki:sidebar-width")).toBe(
       "320px",
     );

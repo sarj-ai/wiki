@@ -249,14 +249,15 @@ function DialogForOwner({
   const continueFromCompose = async () => {
     if (state.phase !== "compose" || phase.current.kind !== "idle") return;
     if (state.mode.kind === "template") {
-      if (state.mode.selection.kind !== "selected") return;
-      const template = state.mode.selection.template;
+      const { selection } = state.mode;
+      if (selection.kind !== "selected") return;
+      const { template } = selection;
       if (template.driveId !== invokingDriveId) {
         toast.error("Choose a template from the current drive");
         return;
       }
       setState({
-        mode: { kind: "template", selection: state.mode.selection },
+        mode: { kind: "template", selection },
         phase: "review",
         plan: {
           alias: defaultAlias(template.name),
@@ -286,7 +287,11 @@ function DialogForOwner({
         invokingFolderId,
       });
       if (phase.current !== proposing) return;
-      setState({ mode: state.mode, phase: "review", plan });
+      setState((current) =>
+        current.mode.kind === "ai"
+          ? { mode: current.mode, phase: "review", plan }
+          : current,
+      );
     } catch (error: unknown) {
       if (phase.current !== proposing) return;
       toast.error(errorMessage(error, "Couldn’t suggest file details"));
@@ -523,7 +528,10 @@ function DialogForOwner({
               onClick={() => {
                 if (state.phase === "review") {
                   publish({ kind: "idle" });
-                  setState({ mode: state.mode, phase: "compose" });
+                  setState((current) => ({
+                    mode: current.mode,
+                    phase: "compose",
+                  }));
                 } else {
                   close();
                 }

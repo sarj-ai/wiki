@@ -53,7 +53,7 @@ export function updateOptimisticFields<TData extends object>(
   const query = qc.getQueryCache().find({ exact: true, queryKey });
   if (!previous || !query || session.aborted) return undefined;
   const owner = fieldsOwner(qc, query, queryKey, session, previous);
-  const id = Symbol();
+  const id = Symbol("optimistic-fields");
   const readRevision = owner.readRevision;
   owner.pending.set(id, patch);
   writePendingFields(qc, queryKey, owner);
@@ -129,7 +129,10 @@ function writePendingFields(
   owner: FieldsOwner,
 ): void {
   let next = owner.base;
-  for (const patch of owner.pending.values()) next = { ...next, ...patch };
+  if (owner.pending.size > 0) {
+    next = { ...owner.base };
+    for (const patch of owner.pending.values()) Object.assign(next, patch);
+  }
   owner.writing = true;
   try {
     qc.setQueryData(queryKey, next);

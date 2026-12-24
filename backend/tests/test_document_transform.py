@@ -79,6 +79,7 @@ from app.document_transform.ir import (
 )
 from app.document_transform.limits import MAX_MARKDOWN_BYTES
 from app.document_transform.models import PatchGenerator
+from app.document_transform.native_fonts.proof import NativeFontBlockId
 from app.document_transform.native_footer_flow import (
     CreatingNativeFooterCheckpoint,
     NativeFooterCheckpoint,
@@ -3965,7 +3966,7 @@ async def test_in_place_complex_safe_noop_keeps_pagination_failure_hard(
     document = parse_google_document(gateway.document, title="Source")
     block = document.blocks[0]
     pagination = executor_module.NativePaginationRule(
-        block_id=block.id,
+        block_id=NativeFontBlockId(block.id),
         text_sha256=block.sha256,
         keep_with_next=True,
     )

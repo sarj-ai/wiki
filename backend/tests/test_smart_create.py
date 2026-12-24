@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from typing import override
 
 from pydantic import ValidationError
@@ -13,8 +14,6 @@ from app.drive.schemas import (
     DriveNode,
     DriveSummary,
     DriveTree,
-    SearchResult,
-    SnippetResult,
 )
 from app.drive.service import DriveService
 from app.files.errors import FileNotInScopeError
@@ -35,54 +34,34 @@ from app.smart_create.service import (
 )
 from app.templates.schemas import TemplateCatalogRead, TemplateMimeType, TemplateRead
 from app.templates.service import TemplateCatalogService
-from tests.support import dependency
+from tests.support import autospec, dependency, recorded_awaits
 
 
 _DOC_MIME: TemplateMimeType = "application/vnd.google-apps.document"
+_DOCUMENT_TEXT = "Product roadmap priorities and milestones"
 
 
-class _Drive(DriveService):
-    def __init__(
-        self, document_text: str | None = "Product roadmap priorities and milestones"
-    ) -> None:
-        self.document_text = document_text
-        self.document_fetches = 0
-
-    @override
-    async def list_drives(self) -> list[DriveSummary]:
-        return [
-            DriveSummary(id=DriveId("product"), name="Product"),
-            DriveSummary(id=DriveId("people"), name="People"),
-        ]
-
-    @override
-    async def walk_drive_folders(self, drive_id: DriveId) -> DriveTree:
-        raise NotImplementedError
-
-    @override
-    async def list_folder_children(self, folder_id: FileId) -> list[DriveNode]:
-        raise NotImplementedError
-
-    @override
-    async def search_drive(
-        self, drive_id: DriveId, query: str, *, limit: int = 50
-    ) -> list[SearchResult]:
-        raise NotImplementedError
-
-    @override
-    async def search(self, query: str, *, limit_per_drive: int = 20) -> list[SearchResult]:
-        raise NotImplementedError
-
-    @override
-    async def fetch_snippet(
-        self, file_id: FileId, query: str, *, mime_type: str | None = None
-    ) -> SnippetResult:
-        raise NotImplementedError
-
-    @override
-    async def fetch_document_text(self, file_id: FileId) -> str | None:
-        self.document_fetches += 1
-        return self.document_text
+def _drive(
+    document_text: str | None = _DOCUMENT_TEXT,
+    *,
+    fetch: Callable[[FileId], Awaitable[str | None]] | None = None,
+) -> DriveService:
+    return autospec(
+        DriveService,
+        **{
+            "list_drives.return_value": [
+                DriveSummary(id=DriveId("product"), name="Product"),
+                DriveSummary(id=DriveId("people"), name="People"),
+            ],
+            "walk_drive_folders.side_effect": NotImplementedError,
+            "list_folder_children.side_effect": NotImplementedError,
+            "search_drive.side_effect": NotImplementedError,
+            "search.side_effect": NotImplementedError,
+            "fetch_snippet.side_effect": NotImplementedError,
+            "fetch_document_text.return_value": document_text,
+            "fetch_document_text.side_effect": fetch,
+        },
+    )
 
 
 class _Cache(SidebarCacheService):
@@ -218,17 +197,13 @@ class _BlockingCache(_Cache):
         raise AssertionError
 
 
-class _OverlappingDrive(_Drive):
-    def __init__(self, content_started: asyncio.Event, tree_started: asyncio.Event) -> None:
-        super().__init__()
-        self.content_started = content_started
-        self.tree_started = tree_started
+def _overlapping_drive(content_started: asyncio.Event, tree_started: asyncio.Event) -> DriveService:
+    async def fetch(_file_id: FileId) -> str | None:
+        content_started.set()
+        await tree_started.wait()
+        return _DOCUMENT_TEXT
 
-    @override
-    async def fetch_document_text(self, file_id: FileId) -> str | None:
-        self.content_started.set()
-        await self.tree_started.wait()
-        return await super().fetch_document_text(file_id)
+    return _drive(fetch=fetch)
 
 
 class _OverlappingCache(_Cache):
@@ -363,7 +338,7 @@ async def test_smart_create_only_exposes_the_invoking_drive() -> None:
     cache = _RecordingCache()
     service = GeminiSmartProposalService(
         db=AsyncSession(),
-        drive=_Drive(),
+        drive=_drive(),
         sidebar_cache=cache,
         templates=_Templates(),
         generator=generator,
@@ -384,7 +359,7 @@ async def test_smart_create_cleans_up_pending_catalog_when_primary_read_aborts(f
     templates = _PendingTemplates()
     service = GeminiSmartProposalService(
         db=AsyncSession(),
-        drive=_Drive(),
+        drive=_drive(),
         sidebar_cache=_BlockingCache(templates, fail=fail),
         templates=templates,
         generator=_Generator(RuntimeError("The generator must not be called")),
@@ -579,7 +554,7 @@ async def test_reorganization_requires_exported_document_content() -> None:
 
 
 async def test_reorganization_rejects_read_only_files_before_exporting_content() -> None:
-    drive = _Drive("This content must not be exported")
+    drive = _drive("This content must not be exported")
     generator = _ReorganizationGenerator(
         GeneratedReorganization(
             destination_folder_id=FileId("product"),
@@ -597,7 +572,7 @@ async def test_reorganization_rejects_read_only_files_before_exporting_content()
     with pytest.raises(FileNotInScopeError, match="not editable"):
         await service.propose(FileId("document"))
 
-    assert drive.document_fetches == 0
+    recorded_awaits(drive.fetch_document_text).assert_not_called()
     assert generator.evidence is None
 
 
@@ -610,7 +585,7 @@ async def test_reorganization_passes_content_and_metadata_to_generator() -> None
     )
     service = GeminiReorganizationService(
         db=AsyncSession(),
-        drive=_Drive("Customer interview findings and roadmap tradeoffs"),
+        drive=_drive("Customer interview findings and roadmap tradeoffs"),
         files=dependency(_Files()),
         sidebar_cache=_Cache(),
         generator=generator,
@@ -632,7 +607,7 @@ async def test_reorganization_overlaps_export_with_independent_tree_read() -> No
             reason="Roadmaps belong with the product planning documents.",
         )
     )
-    drive = _OverlappingDrive(content_started, tree_started)
+    drive = _overlapping_drive(content_started, tree_started)
     service = GeminiReorganizationService(
         db=AsyncSession(),
         drive=drive,
@@ -642,7 +617,7 @@ async def test_reorganization_overlaps_export_with_independent_tree_read() -> No
     )
     proposal = await asyncio.wait_for(service.propose(FileId("document")), timeout=1)
 
-    assert drive.document_fetches == 1
+    recorded_awaits(drive.fetch_document_text).assert_awaited_once_with(FileId("document"))
     assert generator.evidence is not None
     assert generator.evidence.content == "Product roadmap priorities and milestones"
     assert proposal.suggested_destination is not None
@@ -656,7 +631,7 @@ async def test_reorganization_uses_name_and_metadata_for_non_google_docs() -> No
             reason="Current folder is best.",
         )
     )
-    drive = _Drive("This content must not be fetched")
+    drive = _drive("This content must not be fetched")
     service = GeminiReorganizationService(
         db=AsyncSession(),
         drive=drive,
@@ -670,7 +645,7 @@ async def test_reorganization_uses_name_and_metadata_for_non_google_docs() -> No
     assert generator.evidence is not None
     assert not generator.evidence.content
     assert generator.evidence.file_name == "Quarterly investor report.pdf"
-    assert drive.document_fetches == 0
+    recorded_awaits(drive.fetch_document_text).assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -717,7 +692,7 @@ def _request() -> AIMode:
 def _service(proposal: GeneratedProposal | Exception) -> GeminiSmartProposalService:
     return GeminiSmartProposalService(
         db=AsyncSession(),
-        drive=_Drive(),
+        drive=_drive(),
         sidebar_cache=_Cache(),
         templates=_Templates(),
         generator=_Generator(proposal),
@@ -731,7 +706,7 @@ def _reorganization_service(
 ) -> GeminiReorganizationService:
     return GeminiReorganizationService(
         db=AsyncSession(),
-        drive=_Drive(document_text),
+        drive=_drive(document_text),
         files=dependency(_Files()),
         sidebar_cache=_Cache(),
         generator=_ReorganizationGenerator(proposal),

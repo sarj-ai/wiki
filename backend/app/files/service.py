@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import asyncio
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -131,7 +131,7 @@ class FilesService(ABC):
     async def require_access(self, file_id: FileId) -> None:
         await self.get(file_id)
 
-    async def get_accessible_many(self, file_ids: list[FileId]) -> dict[FileId, FileResponse]:
+    async def get_accessible_many(self, file_ids: Sequence[FileId]) -> dict[FileId, FileResponse]:
         async def load(file_id: FileId) -> _AccessibleFile | None:
             try:
                 return _AccessibleFile(file_id, await self.get(file_id))
@@ -143,10 +143,12 @@ class FilesService(ABC):
         loaded = await asyncio.gather(*(load(file_id) for file_id in dict.fromkeys(file_ids)))
         return {item.id: item.response for item in loaded if item is not None}
 
-    async def get_accessible_ids(self, file_ids: list[FileId]) -> set[FileId]:
+    async def get_accessible_ids(self, file_ids: Sequence[FileId]) -> set[FileId]:
         return set(await self.get_accessible_many(file_ids))
 
-    async def get_search_metadata_many(self, file_ids: list[FileId]) -> dict[FileId, FileResponse]:
+    async def get_search_metadata_many(
+        self, file_ids: Sequence[FileId]
+    ) -> dict[FileId, FileResponse]:
         return await self.get_accessible_many(file_ids)
 
     @abstractmethod
@@ -285,15 +287,17 @@ class GoogleFilesService(FilesService):
             raise FileNotInScopeError(msg)
 
     @override
-    async def get_accessible_many(self, file_ids: list[FileId]) -> dict[FileId, FileResponse]:
+    async def get_accessible_many(self, file_ids: Sequence[FileId]) -> dict[FileId, FileResponse]:
         return await self._get_accessible_many(file_ids, fields=_FIELDS)
 
     @override
-    async def get_search_metadata_many(self, file_ids: list[FileId]) -> dict[FileId, FileResponse]:
+    async def get_search_metadata_many(
+        self, file_ids: Sequence[FileId]
+    ) -> dict[FileId, FileResponse]:
         return await self._get_accessible_many(file_ids, fields=_SEARCH_FIELDS)
 
     @override
-    async def get_accessible_ids(self, file_ids: list[FileId]) -> set[FileId]:
+    async def get_accessible_ids(self, file_ids: Sequence[FileId]) -> set[FileId]:
         unique_ids = list(dict.fromkeys(file_ids))
         if not unique_ids:
             return set()
@@ -317,7 +321,7 @@ class GoogleFilesService(FilesService):
 
     async def _get_accessible_many(
         self,
-        file_ids: list[FileId],
+        file_ids: Sequence[FileId],
         *,
         fields: str,
     ) -> dict[FileId, FileResponse]:
@@ -543,7 +547,7 @@ class GoogleFilesService(FilesService):
 
     def _get_accessible_many_sync(
         self,
-        file_ids: list[FileId],
+        file_ids: Sequence[FileId],
         *,
         fields: str = _FIELDS,
     ) -> dict[FileId, FileResponse]:
@@ -552,7 +556,7 @@ class GoogleFilesService(FilesService):
 
     def _get_accessible_records_many_sync[Record: (GoogleFile, GoogleFileAccessLocation)](
         self,
-        file_ids: list[FileId],
+        file_ids: Sequence[FileId],
         *,
         fields: str,
         model: type[Record],

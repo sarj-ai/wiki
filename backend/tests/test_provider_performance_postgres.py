@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple, override
 import uuid
@@ -73,7 +73,7 @@ class _OfflineFiles(GoogleFilesService):
 
     @override
     def _get_accessible_many_sync(
-        self, file_ids: list[FileId], *, fields: str = ""
+        self, file_ids: Sequence[FileId], *, fields: str = ""
     ) -> dict[FileId, FileResponse]:
         return {file_id: self._get_sync(file_id) for file_id in file_ids}
 

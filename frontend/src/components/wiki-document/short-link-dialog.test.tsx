@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Suspense } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   retireDocumentAliasAction,
@@ -11,6 +12,9 @@ import { WIKI_READ_API } from "@/lib/wiki-read-api";
 
 import { ShortLinkDialog } from "./short-link-dialog";
 import type * as ShortLinkEditorModule from "./short-link-editor";
+
+const FILE_A_ALIAS_KEY = ["document-alias", "file-a"] as const;
+const FILE_B_ALIAS_KEY = ["document-alias", "file-b"] as const;
 
 const EDITOR_CHUNK = vi.hoisted(() => ({
   admission: Promise.withResolvers<undefined>(),
@@ -101,7 +105,7 @@ describe("deferred short-link editor", () => {
     expect(viewer).toBeVisible();
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(WIKI_READ_API.getDocumentAlias).not.toHaveBeenCalled();
-    expect(client.getQueryState(["document-alias", "file-b"])).toBeUndefined();
+    expect(client.getQueryState(FILE_B_ALIAS_KEY)).toBeUndefined();
   });
 
   it("keeps the trigger named when its responsive text label is hidden", () => {
@@ -151,7 +155,7 @@ describe("deferred short-link editor", () => {
     );
     render("file-b");
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    expect(client.getQueryState(["document-alias", "file-b"])).toBeUndefined();
+    expect(client.getQueryState(FILE_B_ALIAS_KEY)).toBeUndefined();
   });
 
   it("preserves alias editing and cache updates after loading the deferred editor", async () => {
@@ -169,15 +173,15 @@ describe("deferred short-link editor", () => {
       writeValue("people-handbook");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    const cached = nextAliasCached(client);
     flushSync(() => findButton("Save changes").click());
-    await vi.waitFor(() => {
-      expect(saveDocumentAliasAction).toHaveBeenCalledWith(
-        "file-a",
-        "people-handbook",
-      );
-      expect(client.getQueryData(["document-alias", "file-a"])).toEqual({
-        alias: "people-handbook",
-      });
+    await cached;
+    expect(saveDocumentAliasAction).toHaveBeenCalledWith(
+      "file-a",
+      "people-handbook",
+    );
+    expect(client.getQueryData(FILE_A_ALIAS_KEY)).toEqual({
+      alias: "people-handbook",
     });
   });
 
@@ -224,7 +228,7 @@ describe("deferred short-link editor", () => {
       ok: true,
     });
     await vi.waitFor(() =>
-      expect(client.getQueryData(["document-alias", "file-a"])).toEqual({
+      expect(client.getQueryData(FILE_A_ALIAS_KEY)).toEqual({
         alias: "people-handbook",
       }),
     );
@@ -242,12 +246,12 @@ describe("deferred short-link editor", () => {
     const remove = await vi.waitFor(() => findButton("Remove"));
     flushSync(() => remove.click());
     expect(retireDocumentAliasAction).not.toHaveBeenCalled();
+    const cached = nextAliasCached(client);
     flushSync(() => findButton("Remove link").click());
-    await vi.waitFor(() => {
-      expect(retireDocumentAliasAction).toHaveBeenCalledWith("file-a");
-      expect(client.getQueryData(["document-alias", "file-a"])).toEqual({
-        alias: undefined,
-      });
+    await cached;
+    expect(retireDocumentAliasAction).toHaveBeenCalledWith("file-a");
+    expect(client.getQueryData(FILE_A_ALIAS_KEY)).toEqual({
+      alias: undefined,
     });
   });
 });
@@ -265,4 +269,18 @@ function aliasInput(): HTMLInputElement {
     document.body.querySelector<HTMLInputElement>("#document-alias");
   if (!element) throw new Error("Alias editor input missing");
   return element;
+}
+
+async function nextAliasCached(queryClient: QueryClient): Promise<void> {
+  const cached = Promise.withResolvers<boolean>();
+  const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+    if (
+      event.type === "updated" &&
+      event.action.type === "success" &&
+      event.query.queryHash === JSON.stringify(FILE_A_ALIAS_KEY)
+    )
+      cached.resolve(true);
+  });
+  await cached.promise;
+  unsubscribe();
 }

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 import uuid
@@ -67,7 +67,7 @@ class _PermissionReader:
         self.db = db
         self.database = database
 
-    async def get_accessible_ids(self, file_ids: list[FileId]) -> set[FileId]:
+    async def get_accessible_ids(self, file_ids: Sequence[FileId]) -> set[FileId]:
         assert not self.db.in_transaction()
         # An independent cache checkout reproduces the provider permission path.
         await CachePSqlService(self.database.sessions).get(

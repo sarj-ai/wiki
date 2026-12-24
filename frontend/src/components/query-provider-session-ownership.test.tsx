@@ -6,6 +6,7 @@ import {
 import { StrictMode, useLayoutEffect } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { runAction } from "@/lib/action-client";
@@ -20,6 +21,12 @@ import { makeWikiApi } from "@/lib/wiki-api";
 import { installLocalStorage } from "@/test-stubs/install-local-storage";
 
 import { QueryProvider } from "./query-provider";
+
+const PRIVATE_KEY = ["private-document"] as const;
+const REPLACEMENT_KEY = ["replacement-document"] as const;
+const HYDRATED_KEY = ["hydrated-document"] as const;
+const OBSERVED_KEY = ["observed-document"] as const;
+const STRICT_HTTP_KEY = ["strict-http-document"] as const;
 
 vi.mock("@/lib/session-isolation", () => ({
   broadcastSessionClear: vi.fn(),
@@ -94,20 +101,20 @@ describe("query provider session ownership", () => {
           signal = context.signal;
           return await pending.promise;
         },
-        queryKey: ["private-document"],
+        queryKey: PRIVATE_KEY,
       })
       .catch(() => null);
 
     renderProvider("user-b");
     localStorage.setItem("replacement-user-storage", "keep");
-    client.setQueryData(["private-document"], "replacement-data");
+    client.setQueryData(PRIVATE_KEY, "replacement-data");
     expect(signal?.aborted).toBe(true);
     pending.reject(new ApiError(401, "Retired session expired"));
     await retiredRead;
     await vi.advanceTimersByTimeAsync(0);
 
     expect(retiredClient.getQueryCache().getAll()).toHaveLength(0);
-    expect(client.getQueryData(["private-document"])).toBe("replacement-data");
+    expect(client.getQueryData(PRIVATE_KEY)).toBe("replacement-data");
     expect(localStorage.getItem("replacement-user-storage")).toBe("keep");
     expect(terminalUnauthorized).not.toHaveBeenCalled();
     expect(clearAuthenticatedSession).not.toHaveBeenCalled();
@@ -157,7 +164,7 @@ describe("query provider session ownership", () => {
       expect(action).toHaveBeenCalledOnce();
 
       renderProvider(replacementUser, "new-provider");
-      client.setQueryData(["replacement-document"], "keep");
+      client.setQueryData(REPLACEMENT_KEY, "keep");
       pending.resolve({
         error: "Retired action expired",
         ok: false,
@@ -170,7 +177,7 @@ describe("query provider session ownership", () => {
       expect(fetch).not.toHaveBeenCalled();
       expect(terminalUnauthorized).not.toHaveBeenCalled();
       expect(clearAuthenticatedSession).not.toHaveBeenCalled();
-      expect(client.getQueryData(["replacement-document"])).toBe("keep");
+      expect(client.getQueryData(REPLACEMENT_KEY)).toBe("keep");
     },
   );
 
@@ -247,11 +254,11 @@ describe("query provider session ownership", () => {
       const hydrated = useQuery({
         initialData: "hydrated",
         queryFn: unneededRefetch,
-        queryKey: ["hydrated-document"],
+        queryKey: HYDRATED_KEY,
       });
       const observed = useQuery({
         queryFn: read,
-        queryKey: ["observed-document"],
+        queryKey: OBSERVED_KEY,
       });
       return <span>{`${hydrated.data}:${observed.data ?? "pending"}`}</span>;
     }
@@ -271,8 +278,8 @@ describe("query provider session ownership", () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect(unneededRefetch).not.toHaveBeenCalled();
     expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
-    expect(client.getQueryData(["hydrated-document"])).toBe("hydrated");
-    expect(client.getQueryData(["observed-document"])).toBe("loaded");
+    expect(client.getQueryData(HYDRATED_KEY)).toBe("hydrated");
+    expect(client.getQueryData(OBSERVED_KEY)).toBe("loaded");
     expect(host.textContent).toBe("hydrated:loaded");
   });
 
@@ -301,7 +308,7 @@ describe("query provider session ownership", () => {
       true,
       false,
     ]);
-    expect(client.getQueryData(["strict-http-document"])).toEqual({
+    expect(client.getQueryData(STRICT_HTTP_KEY)).toEqual({
       value: "loaded",
     });
     expect(host.textContent).toBe("loaded");
@@ -320,7 +327,7 @@ describe("query provider session ownership", () => {
     function ReadProbe() {
       const observed = useQuery({
         queryFn: read,
-        queryKey: ["observed-document"],
+        queryKey: OBSERVED_KEY,
       });
       return <span>{observed.data ?? "pending"}</span>;
     }
@@ -331,7 +338,7 @@ describe("query provider session ownership", () => {
 
     expect(read).toHaveBeenCalledTimes(2);
     expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
-    expect(client.getQueryData(["observed-document"])).toBe("replacement");
+    expect(client.getQueryData(OBSERVED_KEY)).toBe("replacement");
     expect(host.textContent).toBe("replacement");
     expect(terminalUnauthorized).not.toHaveBeenCalled();
     expect(clearAuthenticatedSession).not.toHaveBeenCalled();
@@ -377,7 +384,7 @@ function HttpReadProbe() {
         {},
         signal,
       ),
-    queryKey: ["strict-http-document"],
+    queryKey: STRICT_HTTP_KEY,
   });
   return <span>{observed.data?.value ?? "pending"}</span>;
 }
