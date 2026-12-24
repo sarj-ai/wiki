@@ -233,7 +233,7 @@ IN_PLACE_REQUEST_BUILDER_VERSION = (
     "-ruled-body-v1-title-colour-v1-import-spacers-v1-arabic-list-items-v1"
     "-per-unit-numbers-v1-duration-numbers-v1-point-changes-v1-footnote-lists-v1"
     "-inline-code-v2-bold-paragraph-breaks-v1-chip-gap-v1-yaml-font-v1"
-    "-footnote-gap-v1"
+    "-footnote-gap-v1-final-list-gap-v1"
 )
 _MAX_OUTPUT_NAME_LENGTH = 255
 _MAX_GENERATED_NAME_SUFFIXES = 16

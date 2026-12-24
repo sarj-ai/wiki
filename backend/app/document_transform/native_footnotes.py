@@ -312,7 +312,11 @@ def _references(elements: Sequence[_Json], *, count: int) -> tuple[int, ...] | N
         for ordinal, part in enumerate(parts):
             run = obj(part.get("textRun", {}))
             text = str(run.get("content", "")).removesuffix("\n")
-            if not _raised(run) or not _NUMBER.fullmatch(text) or int(text) > count:
+            if (
+                not _raised(run)
+                or not _NUMBER.fullmatch(text)
+                or (int(text) > count and _EXPONENT_BASE.search(_text_before(parts, ordinal)))
+            ):
                 continue
             if not _is_reference(parts, ordinal):
                 return None
@@ -333,12 +337,16 @@ def _is_reference(parts: Sequence[_Json], ordinal: int) -> bool:
         or any(_raised(obj(near.get("textRun", {}))) for near in _neighbours(parts, ordinal))
     ):
         return False
-    before = "".join(
+    before = _text_before(parts, ordinal)
+    base = before[-1]
+    return not base.isspace() and utf16_length(base) == 1 and not _EXPONENT_BASE.search(before)
+
+
+def _text_before(parts: Sequence[_Json], ordinal: int) -> str:
+    return "".join(
         str(obj(item["textRun"])["content"]) if "textRun" in item else "\n"
         for item in parts[:ordinal]
     )
-    base = before[-1]
-    return not base.isspace() and utf16_length(base) == 1 and not _EXPONENT_BASE.search(before)
 
 
 def _neighbours(parts: Sequence[_Json], ordinal: int) -> Iterator[_Json]:
