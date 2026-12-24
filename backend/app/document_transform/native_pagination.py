@@ -225,7 +225,16 @@ def _with_terminal_rule(
 ) -> dict[str, NativePaginationRule]:
     terminal = plan_terminal_blank(native, document)
     if terminal is not None and (terminal.block_id in rules or len(rules) < MAX_PAGINATION_RULES):
-        block = next(block for block in document.blocks if block.id == terminal.block_id)
+        block = next(
+            (
+                block
+                for block in document.blocks
+                if NativeFontBlockId(block.id) == terminal.block_id
+            ),
+            None,
+        )
+        if block is None:
+            raise OutputConflictError
         rule = rules.get(block.id) or NativePaginationRule(
             block_id=NativeFontBlockId(block.id), text_sha256=block.sha256
         )

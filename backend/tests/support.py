@@ -8,8 +8,8 @@ from unittest.mock import create_autospec
 from pydantic import JsonValue
 
 from app.auth.service import AuthSession
-from app.drive.schemas import DriveSummary
-from app.identifiers import FileId
+from app.drive.schemas import DriveSummary, DriveTree
+from app.identifiers import DriveId, FileId
 
 
 def dependency(value: object) -> Any:
@@ -19,6 +19,9 @@ def dependency(value: object) -> Any:
 type DoubleBehaviour = (
     AuthSession
     | Callable[[FileId], Awaitable[str | None]]
+    | Callable[[DriveId], Awaitable[DriveTree]]
+    | DriveTree
+    | Exception
     | Sequence[DriveSummary]
     | str
     | type[NotImplementedError]

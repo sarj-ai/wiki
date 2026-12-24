@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from typing import override
 
 from fastapi import FastAPI, Response
 from httpx import ASGITransport, AsyncClient
@@ -11,7 +10,7 @@ from app.auth.dependencies import auth_service_dep
 from app.auth.service import AuthService, AuthSession
 from app.config import settings
 from app.csrf import CookieOriginMiddleware
-from app.models.user import User
+from tests.support import autospec, recorded_awaits
 
 
 FRONTEND_ORIGIN = "https://wiki.sarj.ai"
@@ -41,34 +40,25 @@ async def client(unit_app: FastAPI) -> AsyncIterator[AsyncClient]:
         yield value
 
 
-class _FakeAuthService(AuthService):
-    def __init__(self) -> None:
-        self.revocations: list[str | None] = []
-
-    @override
-    async def exchange_code_for_session(
-        self, code: str, state: str, expected_state: str | None
-    ) -> AuthSession:
-        raise NotImplementedError
-
-    @override
-    async def refresh_session(self, refresh_token: str) -> AuthSession:
-        return AuthSession(jwt_access="new-access", jwt_refresh="new-refresh")
-
-    @override
-    async def revoke_session(self, access_token: str | None) -> None:
-        self.revocations.append(access_token)
-
-    @override
-    async def resolve_current_user(self, jwt_token: str) -> User:
-        raise NotImplementedError
+def _auth_service() -> AuthService:
+    return autospec(
+        AuthService,
+        **{
+            "exchange_code_for_session.side_effect": NotImplementedError,
+            "refresh_session.return_value": AuthSession(
+                jwt_access="new-access", jwt_refresh="new-refresh"
+            ),
+            "revoke_session.return_value": None,
+            "resolve_current_user.side_effect": NotImplementedError,
+        },
+    )
 
 
 @pytest.fixture
 async def application_client() -> AsyncIterator[AsyncClient]:
     from app.main import app
 
-    app.dependency_overrides[auth_service_dep] = _FakeAuthService
+    app.dependency_overrides[auth_service_dep] = _auth_service
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as value:
         yield value
     app.dependency_overrides.clear()
@@ -170,7 +160,7 @@ async def test_auth_cookie_mutations_are_guarded_in_application(
 async def test_bearer_logout_without_origin_is_allowed_and_revokes_token() -> None:
     from app.main import app
 
-    auth = _FakeAuthService()
+    auth = _auth_service()
     app.dependency_overrides[auth_service_dep] = lambda: auth
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -180,7 +170,7 @@ async def test_bearer_logout_without_origin_is_allowed_and_revokes_token() -> No
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
-    assert auth.revocations == ["server-action-token"]
+    recorded_awaits(auth.revoke_session).assert_awaited_once_with("server-action-token")
 
 
 @pytest.mark.parametrize(

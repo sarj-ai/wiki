@@ -21,7 +21,7 @@ import typer
 
 ROOT = Path(__file__).resolve().parents[1]
 # Audit the latest repository engine independently of the immutable Standards bundle.
-REPOSITORY_STANDARDS_VERSION = "8.27.0"
+REPOSITORY_STANDARDS = "repo-standards==8.27.0"
 REPOSITORY_TESTS = (
     "test_release_gate.py",
     "test_wiki_cli.py",
@@ -96,7 +96,7 @@ def _standards(*arguments: str) -> Command:
 def _repository_standards() -> Command:
     return Command(
         arguments=_isolated(
-            f"repo-standards=={REPOSITORY_STANDARDS_VERSION}",
+            REPOSITORY_STANDARDS,
             "repo-standards",
             "check",
             ".",
