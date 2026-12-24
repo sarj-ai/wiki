@@ -885,7 +885,9 @@ class GoogleDriveService(DriveService):
     def _probe_cache_key(self, target_id: FileId) -> str:
         return f"{self._user.id}:{target_id}"
 
-    def _probe_targets_sync(self, target_ids: list[FileId]) -> dict[FileId, ShortcutProbe | None]:
+    def _probe_targets_sync(
+        self, target_ids: Sequence[FileId]
+    ) -> dict[FileId, ShortcutProbe | None]:
         client = self._client()
         files = client.files()
         probes: dict[FileId, ShortcutProbe | None] = {}

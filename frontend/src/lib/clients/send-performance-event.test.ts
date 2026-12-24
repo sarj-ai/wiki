@@ -1,3 +1,5 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { sendPerformanceEvent } from "@/lib/clients/send-performance-event";
 
 const EVENT = {

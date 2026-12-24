@@ -80,7 +80,7 @@ describe("authenticated parallel wiki reads", () => {
   });
   it("accepts the longest allowlisted path and preserves authenticated streaming", async () => {
     const path = `sidebar/drives/${"a".repeat(128)}/permissions`;
-    expect(path.length).toBe(155);
+    expect(path).toHaveLength(155);
     fetchMock.mockResolvedValue(Response.json({ permissions: [] }));
     const response = await GET(request(path), context(path));
     expect(response.status).toBe(200);

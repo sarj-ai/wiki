@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as wikiActions from "@/app/actions/wiki-actions";
 import { ApiError } from "@/lib/api-error";
@@ -2575,7 +2576,7 @@ describe("DocumentPolishDialog", () => {
     expect(findButtonNow("Import Google Doc")).toBeDisabled();
     clickButton(findButtonNow("Import Google Doc"));
     expect(create).not.toHaveBeenCalled();
-    expect(window.sessionStorage.length).toBe(0);
+    expect(window.sessionStorage).toHaveLength(0);
     renderDialog(root, source, undefined, "owner-1");
     await vi.waitFor(() =>
       expect(findButtonNow("Import Google Doc")).toBeEnabled(),

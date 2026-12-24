@@ -184,7 +184,7 @@ describe("error mapping", () => {
       .catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(ApiError);
     if (!(failure instanceof ApiError)) throw new Error("Expected ApiError");
-    expect(failure.message.length).toBe("API error: 502".length);
+    expect(failure.message).toHaveLength("API error: 502".length);
     expect(received).toBe(40_960);
     expect(cancel).toHaveBeenCalledOnce();
   });

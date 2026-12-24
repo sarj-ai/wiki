@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const DELIVERY = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/clients/send-performance-event", () => ({

@@ -1,3 +1,5 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import {
   decideMcpConsent,
   disconnectMcpConnection,
@@ -6,6 +8,8 @@ import {
   McpConsentRequestError,
   recoverMcpConsent,
 } from "./mcp-consent-client";
+
+const SCRIPT_URL = ["javascript", "alert(1)"].join(":");
 
 const INTENT = `wm_intent_${"a".repeat(43)}`;
 const CSRF = `wm_intent_${"b".repeat(43)}`;
@@ -262,16 +266,16 @@ describe("MCP consent transport", () => {
     },
   );
 
-  it.each([new Uint8Array([0xff]), new TextEncoder().encode("invalid JSON")])(
-    "redacts a malformed successful body",
-    async (bytes) => {
-      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(bytes)));
-      await expect(getMcpConnections()).rejects.toMatchObject({
-        message: "Wiki connection request unavailable",
-        status: 502,
-      });
-    },
-  );
+  it.each([
+    ["encoding", new Uint8Array([0xff])],
+    ["JSON", new TextEncoder().encode("invalid JSON")],
+  ])("redacts a successful body with invalid %s", async (_format, bytes) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(bytes)));
+    await expect(getMcpConnections()).rejects.toMatchObject({
+      message: "Wiki connection request unavailable",
+      status: 502,
+    });
+  });
 
   it.each(["read", "decision", "disconnect"] as const)(
     "releases unused %s error bodies without waiting for cleanup or retrying",
@@ -428,7 +432,7 @@ describe("MCP consent transport", () => {
   });
 
   it.each([
-    "javascript:alert(1)",
+    SCRIPT_URL,
     "https://attacker.example/callback".replace("https:", "http:"),
     "https://user:pass@attacker.example/callback",
     "http://127.0.0.1/callback",

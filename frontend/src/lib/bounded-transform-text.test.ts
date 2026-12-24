@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 // @vitest-environment node
 
 import { boundedTransformText } from "@/lib/bounded-transform-text";

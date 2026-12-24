@@ -1274,25 +1274,23 @@ const REQUIREMENTS: readonly Requirement[] = [
 ];
 
 const TEMPORARY_BASE = realpathSync(tmpdir());
-if (process.env["TMPDIR"] !== undefined)
-  assert.equal(realpathSync(process.env["TMPDIR"]), TEMPORARY_BASE);
+if (
+  process.env["TMPDIR"] !== undefined &&
+  realpathSync(process.env["TMPDIR"]) !== TEMPORARY_BASE
+)
+  throw new Error(`Unexpected temporary directory ${TEMPORARY_BASE}`);
 for (let directory = TEMPORARY_BASE; ; directory = dirname(directory)) {
-  assert.equal(
-    existsSync(join(directory, ".git")),
-    false,
-    `Unexpected Git marker in ${directory}`,
-  );
-  assert.equal(
-    existsSync(join(directory, "pyproject.toml")),
-    false,
-    `Unexpected Python project marker in ${directory}`,
-  );
+  if (existsSync(join(directory, ".git")))
+    throw new Error(`Unexpected Git marker in ${directory}`);
+  if (existsSync(join(directory, "pyproject.toml")))
+    throw new Error(`Unexpected Python project marker in ${directory}`);
   if (dirname(directory) === directory) break;
 }
 const FIXTURE_ROOT = mkdtempSync(join(TEMPORARY_BASE, "wiki-owned-rules-"));
 const PROBE = join(FIXTURE_ROOT, "private-io-probe");
 writeFileSync(PROBE, "owned", { flag: "wx", mode: 0o600 });
-assert.equal(readFileSync(PROBE, "utf8"), "owned");
+if (readFileSync(PROBE, "utf8") !== "owned")
+  throw new Error(`Unexpected content in ${PROBE}`);
 unlinkSync(PROBE);
 writeFileSync(
   join(FIXTURE_ROOT, "tsconfig.json"),

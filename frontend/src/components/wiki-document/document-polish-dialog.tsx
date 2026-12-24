@@ -521,62 +521,64 @@ export function DocumentPolishDialog({
     };
     abortRef.current?.abort();
     abortRef.current = controller;
-    if (unresolved) {
-    } else if (
-      transformSource.kind === "drive_file" &&
-      refreshedDriveSource.current
-    ) {
-      transformSource = refreshedDriveSource.current;
-    } else if (
-      transformSource.kind === "drive_file" &&
-      source.kind === "drive_file"
-    ) {
-      try {
-        const expectedModifiedTime = await source.refreshExpectedModifiedTime();
-        controller.signal.throwIfAborted();
-        transformSource = { ...transformSource, expectedModifiedTime };
-        cacheRefreshedDriveSource(refreshedDriveSource, transformSource);
-      } catch (error: unknown) {
-        if (
-          !(error instanceof DOMException && error.name === "AbortError") &&
-          isCurrent()
-        ) {
-          const message = errorMessage(
-            error,
-            "Couldn’t verify the latest document revision",
+    if (!unresolved) {
+      if (
+        transformSource.kind === "drive_file" &&
+        refreshedDriveSource.current
+      ) {
+        transformSource = refreshedDriveSource.current;
+      } else if (
+        transformSource.kind === "drive_file" &&
+        source.kind === "drive_file"
+      ) {
+        try {
+          const expectedModifiedTime =
+            await source.refreshExpectedModifiedTime();
+          controller.signal.throwIfAborted();
+          transformSource = { ...transformSource, expectedModifiedTime };
+          cacheRefreshedDriveSource(refreshedDriveSource, transformSource);
+        } catch (error: unknown) {
+          if (
+            !(error instanceof DOMException && error.name === "AbortError") &&
+            isCurrent()
+          ) {
+            const message = errorMessage(
+              error,
+              "Couldn’t verify the latest document revision",
+            );
+            sendPolish({ type: "retryable", message });
+            toast.error(message);
+          }
+          finishSubmission();
+          return;
+        }
+      } else if (transformSource.kind === "markdown") {
+        try {
+          const uploadId = await DOCUMENT_TRANSFORM_API.uploadMarkdown(
+            new File([transformSource.content], `${transformSource.name}.md`, {
+              type: "text/markdown",
+            }),
           );
-          sendPolish({ type: "retryable", message });
-          toast.error(message);
+          controller.signal.throwIfAborted();
+          setUploadedMarkdownId(uploadId);
+          transformSource = {
+            destinationFolderId: transformSource.destinationFolderId,
+            kind: "uploaded_markdown",
+            name: transformSource.name,
+            uploadId,
+          };
+        } catch (error: unknown) {
+          if (
+            !(error instanceof DOMException && error.name === "AbortError") &&
+            isCurrent()
+          ) {
+            const message = errorMessage(error, "Couldn’t upload the Markdown");
+            sendPolish({ type: "retryable", message });
+            toast.error(message);
+          }
+          finishSubmission();
+          return;
         }
-        finishSubmission();
-        return;
-      }
-    } else if (transformSource.kind === "markdown") {
-      try {
-        const uploadId = await DOCUMENT_TRANSFORM_API.uploadMarkdown(
-          new File([transformSource.content], `${transformSource.name}.md`, {
-            type: "text/markdown",
-          }),
-        );
-        controller.signal.throwIfAborted();
-        setUploadedMarkdownId(uploadId);
-        transformSource = {
-          destinationFolderId: transformSource.destinationFolderId,
-          kind: "uploaded_markdown",
-          name: transformSource.name,
-          uploadId,
-        };
-      } catch (error: unknown) {
-        if (
-          !(error instanceof DOMException && error.name === "AbortError") &&
-          isCurrent()
-        ) {
-          const message = errorMessage(error, "Couldn’t upload the Markdown");
-          sendPolish({ type: "retryable", message });
-          toast.error(message);
-        }
-        finishSubmission();
-        return;
       }
     }
     if (!isCurrent()) {
@@ -720,6 +722,8 @@ export function DocumentPolishDialog({
     try {
       await perform();
     } catch (error: unknown) {
+      const aborted =
+        error instanceof DOMException && error.name === "AbortError";
       if (error instanceof DocumentTransformNeedsReviewError) {
         if (!isCurrent()) return;
         await completeTransformRecovery(owner, sourceIdentity, operation.key);
@@ -744,9 +748,7 @@ export function DocumentPolishDialog({
           preservedInPlaceOutcome(error.result)?.heading ??
             `The ${artifactNoun} needs review`,
         );
-      } else if (
-        !(error instanceof DOMException && error.name === "AbortError")
-      ) {
+      } else if (!aborted) {
         if (!isCurrent()) return;
         if (error instanceof DocumentTransformTerminalError) {
           await completeTransformRecovery(owner, sourceIdentity, operation.key);

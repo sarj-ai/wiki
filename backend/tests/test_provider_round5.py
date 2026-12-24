@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from typing import TYPE_CHECKING, Self, override
+from unittest.mock import create_autospec
 
 from googleapiclient.errors import HttpError
 from httplib2 import Response
@@ -13,7 +14,7 @@ from app.drive.schemas import MIME_DOC, MIME_FOLDER
 from app.drive.service import GoogleDriveService
 from app.files.errors import DriveUpstreamError
 from app.identifiers import FileId
-from tests.support import dependency
+from tests.support import dependency, recorded_calls
 from tests.test_drive_modules import _FakeClient
 from tests.test_provider_hot_paths import _MetadataFiles, _MetadataProvider, _user
 from tests.test_provider_round3 import _CountingDrive, _SingleFiles, _SingleProvider, _SingleRequest
@@ -21,6 +22,8 @@ from tests.test_provider_round4 import _SearchDrive, _SearchTransport
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from googleapiclient._apis.drive.v3.resources import DriveResource
 
 
@@ -213,6 +216,10 @@ async def test_six_recent_metadata_candidates_remain_fresh_and_member_normalized
     assert provider.batches == 2
 
 
+def _update(**_params: JsonValue) -> _SingleRequest:
+    raise NotImplementedError
+
+
 class _TrashProvider(_SingleProvider):
     def __init__(self, *, revoked: bool = False) -> None:
         super().__init__(
@@ -220,11 +227,9 @@ class _TrashProvider(_SingleProvider):
             if revoked
             else {"id": "document", "name": "Document", "mimeType": MIME_DOC, "driveId": "shared"}
         )
-        self.updates: list[dict[str, JsonValue]] = []
-
-    def update(self, **params: JsonValue) -> _SingleRequest:
-        self.updates.append(params)
-        return _SingleRequest({"id": "document"})
+        self.update: Callable[..., _SingleRequest] = create_autospec(
+            _update, return_value=_SingleRequest({"id": "document"})
+        )
 
 
 async def test_trash_response_projection_keeps_fresh_source_and_one_mutation() -> None:
@@ -232,9 +237,9 @@ async def test_trash_response_projection_keeps_fresh_source_and_one_mutation() -
     result = await _SingleFiles(_CountingDrive(), provider).delete(FileId("document"))
     assert result.source.name == "Document"
     assert len(provider.fields) == 1
-    assert provider.updates == [
-        {"fileId": "document", "body": {"trashed": True}, "fields": "id", "supportsAllDrives": True}
-    ]
+    recorded_calls(provider.update).assert_called_once_with(
+        fileId="document", body={"trashed": True}, fields="id", supportsAllDrives=True
+    )
 
 
 async def test_revoked_delete_never_reaches_projected_mutation() -> None:
@@ -242,7 +247,7 @@ async def test_revoked_delete_never_reaches_projected_mutation() -> None:
     with pytest.raises(DriveUpstreamError) as raised:
         await _SingleFiles(_CountingDrive(), provider).delete(FileId("document"))
     assert raised.value.http_status == 404
-    assert provider.updates == []
+    recorded_calls(provider.update).assert_not_called()
 
 
 class _PermissionDrive(GoogleDriveService):

@@ -2,11 +2,19 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { FocusReturnProvider } from "@/components/ui/focus-return";
 import { useSidebar } from "@/components/ui/sidebar";
 import { captureMutationSession } from "@/lib/mutation-session";
+
+import type { DialogContentScope } from "./dialog-content-scope";
 
 const PreferencesDialog = dynamic(
   async () => {
@@ -24,11 +32,15 @@ interface PreferencesOpening {
   token: symbol;
 }
 
-const PreferencesDialogContext = createContext<{
+interface PreferencesDialogValue {
   hasActiveScope: () => boolean;
   openPreferences: (opener: OpenerRef) => void;
   registerOpener: (element: HTMLButtonElement) => () => void;
-} | null>(null);
+}
+
+const PreferencesDialogContext = createContext<PreferencesDialogValue | null>(
+  null,
+);
 
 export function usePreferencesDialogOutlet() {
   const outlet = useContext(PreferencesDialogContext);
@@ -58,7 +70,6 @@ function PreferencesDialogOwner({
   children: React.ReactNode;
   userId: null | string;
 }) {
-  const queryClient = useQueryClient();
   const { mobileTriggerRef } = useSidebar();
   const accountTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [fallbackTargetRefs] = useState(() => [
@@ -66,46 +77,27 @@ function PreferencesDialogOwner({
     mobileTriggerRef,
   ]);
   const [opening, setOpening] = useState<null | PreferencesOpening>(null);
-  const contentRef = useRef<{
-    content: HTMLElement | null;
-    token: symbol;
-  } | null>(null);
-  useEffect(() => {
-    if (!opening) return;
-    const retire = () =>
-      setOpening((current) =>
-        current?.token === opening.token ? null : current,
-      );
-    if (opening.session.aborted) {
-      retire();
-      return;
-    }
-    opening.session.addEventListener("abort", retire);
-    return () => opening.session.removeEventListener("abort", retire);
-  }, [opening]);
+  const contentRef = useRef<DialogContentScope | null>(null);
+  const openingSession = opening?.session;
+  const retired = useSyncExternalStore(
+    (notify) => {
+      openingSession?.addEventListener("abort", notify);
+      return () => openingSession?.removeEventListener("abort", notify);
+    },
+    () => openingSession?.aborted ?? false,
+    () => false,
+  );
 
-  const currentOpening = opening?.session.aborted ? null : opening;
+  const currentOpening = retired ? null : opening;
+  const value = usePreferencesDialogValue({
+    accountTriggerRef,
+    contentRef,
+    currentOpening,
+    setOpening,
+    userId,
+  });
   return (
-    <PreferencesDialogContext
-      value={{
-        hasActiveScope: () =>
-          !!currentOpening &&
-          contentRef.current?.token === currentOpening.token &&
-          !!contentRef.current.content?.isConnected,
-        openPreferences: (opener) => {
-          const session = captureMutationSession(queryClient);
-          if (!userId || session.aborted) return;
-          setOpening({ open: true, opener, session, token: Symbol() });
-        },
-        registerOpener: (element) => {
-          accountTriggerRef.current = element;
-          return () => {
-            if (accountTriggerRef.current === element)
-              accountTriggerRef.current = null;
-          };
-        },
-      }}
-    >
+    <PreferencesDialogContext value={value}>
       {children}
       {currentOpening ? (
         <FocusReturnProvider
@@ -143,4 +135,43 @@ function PreferencesDialogOwner({
       ) : null}
     </PreferencesDialogContext>
   );
+}
+
+function usePreferencesDialogValue({
+  accountTriggerRef,
+  contentRef,
+  currentOpening,
+  setOpening,
+  userId,
+}: {
+  accountTriggerRef: React.RefObject<HTMLButtonElement | null>;
+  contentRef: React.RefObject<DialogContentScope | null>;
+  currentOpening: null | PreferencesOpening;
+  setOpening: React.Dispatch<React.SetStateAction<null | PreferencesOpening>>;
+  userId: null | string;
+}): PreferencesDialogValue {
+  const queryClient = useQueryClient();
+  return {
+    hasActiveScope: () =>
+      !!currentOpening &&
+      contentRef.current?.token === currentOpening.token &&
+      !!contentRef.current.content?.isConnected,
+    openPreferences: (opener) => {
+      const session = captureMutationSession(queryClient);
+      if (!userId || session.aborted) return;
+      setOpening({
+        open: true,
+        opener,
+        session,
+        token: Symbol("preferences-opening"),
+      });
+    },
+    registerOpener: (element) => {
+      accountTriggerRef.current = element;
+      return () => {
+        if (accountTriggerRef.current === element)
+          accountTriggerRef.current = null;
+      };
+    },
+  };
 }

@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { WIKI_READ_API } from "@/lib/wiki-read-api";
 import type { DriveTree } from "@/types/wiki";

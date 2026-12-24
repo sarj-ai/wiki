@@ -87,7 +87,7 @@ _REGISTER = frozenset(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, init=False)
 class NativeOAuthGuardSettings:
     resource: str
     redirect_policy: McpRedirectPolicy
@@ -99,8 +99,28 @@ class NativeOAuthGuardSettings:
     cookie_name: str = "__Host-wiki_mcp_nonce"
     cookie_secure: bool = True
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "issuer", canonical_issuer(self.issuer))
+    def __init__(
+        self,
+        *,
+        resource: str,
+        redirect_policy: McpRedirectPolicy,
+        issuer: str,
+        authorize_path: str = "/authorize",
+        token_path: str = _DEFAULT_EXCHANGE_PATH,
+        register_path: str = "/register",
+        revoke_path: str = "/revoke",
+        cookie_name: str = "__Host-wiki_mcp_nonce",
+        cookie_secure: bool = True,
+    ) -> None:
+        object.__setattr__(self, "resource", resource)
+        object.__setattr__(self, "redirect_policy", redirect_policy)
+        object.__setattr__(self, "issuer", canonical_issuer(issuer))
+        object.__setattr__(self, "authorize_path", authorize_path)
+        object.__setattr__(self, "token_path", token_path)
+        object.__setattr__(self, "register_path", register_path)
+        object.__setattr__(self, "revoke_path", revoke_path)
+        object.__setattr__(self, "cookie_name", cookie_name)
+        object.__setattr__(self, "cookie_secure", cookie_secure)
         paths = (self.authorize_path, self.token_path, self.register_path, self.revoke_path)
         if len(set(paths)) != len(paths) or any(
             not path.startswith("/") or "?" in path for path in paths

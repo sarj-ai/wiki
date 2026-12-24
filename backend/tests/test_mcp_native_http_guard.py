@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from base64 import urlsafe_b64encode
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 import hashlib
 import logging  # Assert SDK stdlib records are redacted only inside guarded OAuth requests.
@@ -510,6 +510,28 @@ def test_insecure_host_cookie_configuration_rejected() -> None:
             redirect_policy=McpRedirectPolicy(),
             cookie_secure=False,
         )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"issuer": "http://wiki.test/"},
+        {"issuer": "https://user:pass@wiki.test/"},
+        {"resource": ""},
+        {"resource": "x" * 2049},
+        {"token_path": "/authorize"},
+        {"revoke_path": "revoke"},
+        {"register_path": "/register?next=1"},
+        {"cookie_name": "bad name"},
+    ],
+)
+def test_guard_settings_reject_invalid_configuration(overrides: dict[str, str]) -> None:
+    valid = NativeOAuthGuardSettings(
+        issuer="https://wiki.test", resource=RESOURCE, redirect_policy=McpRedirectPolicy()
+    )
+    assert valid.issuer == "https://wiki.test/"
+    with pytest.raises(NativeOAuthRequestError):
+        replace(valid, **overrides)
 
 
 async def test_actual_sdk_pkce_verifies_before_exchange() -> None:

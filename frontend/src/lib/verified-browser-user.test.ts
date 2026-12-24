@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { expect, it } from "vitest";
 
 import {
   activateMutationSession,

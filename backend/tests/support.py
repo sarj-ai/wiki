@@ -1,11 +1,67 @@
+from collections.abc import Awaitable, Callable, Sequence
 from copy import deepcopy
 from pathlib import Path
 import runpy
-from typing import Any, Self
+from typing import Any, Protocol, Self, runtime_checkable
+from unittest.mock import create_autospec
+
+from pydantic import JsonValue
+
+from app.auth.service import AuthSession
+from app.drive.schemas import DriveSummary
+from app.identifiers import FileId
 
 
 def dependency(value: object) -> Any:
     return value
+
+
+type DoubleBehaviour = (
+    AuthSession
+    | Callable[[FileId], Awaitable[str | None]]
+    | Sequence[DriveSummary]
+    | str
+    | type[NotImplementedError]
+    | None
+)
+
+
+@runtime_checkable
+class _ConfigurableDouble(Protocol):
+    def configure_mock(self, **behaviour: DoubleBehaviour) -> None: ...
+
+
+@runtime_checkable
+class RecordedCalls(Protocol):
+    call_count: int
+
+    def assert_called_once_with(self, *args: object, **kwargs: JsonValue) -> None: ...
+
+    def assert_not_called(self) -> None: ...
+
+
+@runtime_checkable
+class RecordedAwaits(RecordedCalls, Protocol):
+    def assert_awaited_once_with(self, *args: object, **kwargs: JsonValue) -> None: ...
+
+
+def autospec[Contract](contract: type[Contract], **behaviour: DoubleBehaviour) -> Contract:
+    create: Callable[..., object] = create_autospec
+    double = create(contract, instance=True, spec_set=True)
+    assert isinstance(double, _ConfigurableDouble)
+    double.configure_mock(**behaviour)
+    assert isinstance(double, contract)
+    return double
+
+
+def recorded_calls(method: object) -> RecordedCalls:
+    assert isinstance(method, RecordedCalls)
+    return method
+
+
+def recorded_awaits(method: object) -> RecordedAwaits:
+    assert isinstance(method, RecordedAwaits)
+    return method
 
 
 class WordDriveFake:

@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest";
+
 import { folderAncestorIds } from "@/lib/folder-ancestor-ids";
 import { indexNodes } from "@/lib/wiki-indexes";
 import { MIME_FOLDER } from "@/types/wiki";

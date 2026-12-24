@@ -1,3 +1,5 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
 import { clearUserBrowserStorage } from "@/lib/browser-storage";
 import type { TransformRecovery } from "@/lib/document-transform-recovery";
 import {
@@ -88,7 +90,7 @@ it("fails closed on quota failure", () => {
 });
 
 it.each(["bad json", "{}", '{"secret":"never echo"}'])(
-  "rejects malformed bundles without echoing payload",
+  "rejects malformed bundle %s without echoing payload",
   (raw) => {
     expect(() => validateMarkdownRecovery(raw, "owner", OPERATION)).toThrow();
   },

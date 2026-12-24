@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from datetime import UTC, datetime
 from typing import NamedTuple, override
 
@@ -72,7 +72,9 @@ class ReleasedAliasFiles(BulkFiles):
         self.db = db
 
     @override
-    async def get_search_metadata_many(self, file_ids: list[FileId]) -> dict[FileId, FileResponse]:
+    async def get_search_metadata_many(
+        self, file_ids: Sequence[FileId]
+    ) -> dict[FileId, FileResponse]:
         assert not self.db.in_transaction()
         # The single pool connection must be available before provider work.
         async with self.database.sessions() as other:

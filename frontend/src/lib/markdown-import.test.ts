@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest";
+
 import {
   MARKDOWN_LIMIT_BYTES,
   markdownByteLength,

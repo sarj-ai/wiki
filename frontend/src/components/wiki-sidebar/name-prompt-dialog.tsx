@@ -1,13 +1,7 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { useLayoutEffect, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +25,12 @@ export function NamePromptDialog({
   title,
 }: NamePromptDialogProps) {
   const [value, setValue] = useState(defaultValue);
+  const [seed, setSeed] = useState({ defaultValue, open });
+  // Prop changes intentionally reset controlled input state.
+  if (seed.open !== open || seed.defaultValue !== defaultValue) {
+    setSeed({ defaultValue, open });
+    if (open) setValue(defaultValue);
+  }
   const [submitting, startSubmit] = useTransition();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const promptOwner = useRef<{ submitted: boolean } | null>(null);
@@ -45,11 +45,6 @@ export function NamePromptDialog({
       focusFrame.current = null;
     };
   }, [open]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react/set-state-in-effect -- Prop changes intentionally reset controlled input state.
-    if (open) setValue(defaultValue);
-  }, [open, defaultValue]);
 
   const handleSubmit = () => {
     const owner = promptOwner.current;

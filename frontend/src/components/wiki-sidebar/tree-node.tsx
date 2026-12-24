@@ -262,7 +262,7 @@ function ExpandedFolderContents({
   );
   const sortableItems = childItems.map((child) => child.node.id);
   return (
-    <SidebarMenuSub className="mx-0 gap-0.5 border-l-0 px-0">
+    <SidebarMenuSub className="mx-0 gap-0.5 border-s-0 px-0">
       <SortableContext
         id={`parent:${node.id}`}
         items={sortableItems}

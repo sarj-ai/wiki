@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool
 from app.document_transform.errors import InPlaceNeedsReviewError, OutputConflictError
 from app.document_transform.ir import BlockKind, DocumentIR, TextBlock, utf16_length
 from app.document_transform.native_fields import native_field_groups, native_paragraph_matches
+from app.document_transform.native_fonts.proof import NativeFontBlockId
 from app.document_transform.native_terminal import plan_terminal_blank
 from app.document_transform.readability_json import array, integer, obj
 
@@ -104,7 +105,7 @@ class _RuleStyleMatch:
 class NativePaginationRule(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    block_id: str = Field(min_length=1, max_length=64)
+    block_id: NativeFontBlockId = Field(min_length=1, max_length=64)
     text_sha256: str = Field(pattern="^[0-9a-f]{64}$")
     keep_with_next: StrictBool | None = None
     above_spacer_sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
@@ -226,7 +227,7 @@ def _with_terminal_rule(
     if terminal is not None and (terminal.block_id in rules or len(rules) < MAX_PAGINATION_RULES):
         block = next(block for block in document.blocks if block.id == terminal.block_id)
         rule = rules.get(block.id) or NativePaginationRule(
-            block_id=block.id, text_sha256=block.sha256
+            block_id=NativeFontBlockId(block.id), text_sha256=block.sha256
         )
         return {
             **rules,
@@ -270,7 +271,7 @@ def _pagination_body(
 def _group_rules(mapped: list[TextBlock | None]) -> dict[str, NativePaginationRule] | None:
     rules: dict[str, NativePaginationRule] = {
         block.id: NativePaginationRule(
-            block_id=block.id, text_sha256=block.sha256, keep_with_next=True
+            block_id=NativeFontBlockId(block.id), text_sha256=block.sha256, keep_with_next=True
         )
         for group in native_field_groups(mapped)
         for block in group
@@ -278,7 +279,7 @@ def _group_rules(mapped: list[TextBlock | None]) -> dict[str, NativePaginationRu
     for first, second, third in zip(mapped, mapped[1:], mapped[2:], strict=False):
         for block, keep in _pagination_group(first, second, third):
             rule = NativePaginationRule(
-                block_id=block.id, text_sha256=block.sha256, keep_with_next=keep
+                block_id=NativeFontBlockId(block.id), text_sha256=block.sha256, keep_with_next=keep
             )
             if block.id in rules and rules[block.id] != rule:
                 return None
@@ -346,7 +347,7 @@ def _add_spacer_rules(
             continue
         for block, field in ((first, "below_spacer_sha256"), (third, "above_spacer_sha256")):
             existing = planned_rules.get(block.id) or NativePaginationRule(
-                block_id=block.id, text_sha256=block.sha256
+                block_id=NativeFontBlockId(block.id), text_sha256=block.sha256
             )
             planned_rules[block.id] = existing.model_copy(update={field: spacer})
         if len(planned_rules) > MAX_PAGINATION_RULES:
@@ -857,7 +858,7 @@ def apply_native_pagination(
         raise OutputConflictError
     blocks = []
     for block in document.blocks:
-        rule = by_id.get(block.id)
+        rule = by_id.get(NativeFontBlockId(block.id))
         if rule is not None:
             if block.sha256 != rule.text_sha256:
                 raise OutputConflictError

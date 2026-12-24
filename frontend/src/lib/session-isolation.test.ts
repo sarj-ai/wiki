@@ -1,6 +1,6 @@
-// @vitest-environment happy-dom
-
 import { QueryClient } from "@tanstack/react-query";
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
 
 import { clearAuthenticatedSession } from "@/lib/session-isolation";
 

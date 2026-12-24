@@ -4,6 +4,7 @@ import { StrictMode, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { QueryProvider } from "@/components/query-provider";
@@ -30,6 +31,8 @@ import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
 import { useDragOverStore } from "./use-drag-over-store";
 import { useInFlightMovesStore } from "./use-in-flight-moves";
 import { useWikiReorder } from "./use-wiki-reorder";
+
+const REPLACEMENT_KEY = ["replacement-private-data"] as const;
 
 const ArrayIndexKeySchema = z.string().regex(/^\d+$/);
 
@@ -446,12 +449,12 @@ describe("sidebar mutation session ownership", () => {
     move();
     expect(ACTIONS.move).not.toHaveBeenCalled();
     renderProvider("user-b");
-    client.setQueryData(["replacement-private-data"], "keep");
+    client.setQueryData(REPLACEMENT_KEY, "keep");
     await vi.advanceTimersByTimeAsync(0);
 
     expect(ACTIONS.move).not.toHaveBeenCalled();
     expect(oldClient.getQueryCache().getAll()).toHaveLength(0);
-    expect(client.getQueryData(["replacement-private-data"])).toBe("keep");
+    expect(client.getQueryData(REPLACEMENT_KEY)).toBe("keep");
     expect(useInFlightMovesStore.getState().ids.size).toBe(0);
     expect(toast.error).not.toHaveBeenCalled();
     expect(deduplicatedRefresh).not.toHaveBeenCalled();
@@ -545,14 +548,14 @@ describe("sidebar mutation session ownership", () => {
         await boundary.promise;
       const operation = mutate(kind, hooks).catch((error: unknown) => error);
       renderProvider("user-b");
-      client.setQueryData(["replacement-private-data"], "keep");
+      client.setQueryData(REPLACEMENT_KEY, "keep");
       boundary.resolve(undefined);
       await expect(operation).resolves.toMatchObject({ name: "AbortError" });
       await vi.advanceTimersByTimeAsync(0);
 
       expect(ACTIONS[kind]).not.toHaveBeenCalled();
       expect(oldClient.getQueryCache().getAll()).toHaveLength(0);
-      expect(client.getQueryData(["replacement-private-data"])).toBe("keep");
+      expect(client.getQueryData(REPLACEMENT_KEY)).toBe("keep");
     },
   );
 

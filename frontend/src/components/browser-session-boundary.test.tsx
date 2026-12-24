@@ -1,8 +1,8 @@
-// @vitest-environment happy-dom
-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+// @vitest-environment happy-dom
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BrowserSessionBoundary } from "@/components/browser-session-boundary";
 import {
@@ -79,7 +79,7 @@ describe("browser session identity boundary", () => {
     });
 
     expect(container.textContent).toBe("anonymous");
-    expect(window.sessionStorage.length).toBe(0);
+    expect(window.sessionStorage).toHaveLength(0);
   });
 });
 

@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
 
 import { SortableItem } from "./sortable-item";
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 import hashlib
 from typing import NamedTuple, override
@@ -398,3 +399,23 @@ async def test_operational_auth_failure_is_sanitized_unavailable() -> None:
     assert response.status_code == 503
     assert "private-session-canary" not in response.text
     assert "set-cookie" not in response.headers
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"frontend_origin": "ftp://wiki.test"},
+        {"frontend_origin": "https://wiki.test/"},
+        {"frontend_origin": "https://user@wiki.test"},
+        {"frontend_origin": ""},
+        {"nonce_cookie": "bad name"},
+        {"nonce_cookie": "a" * 65},
+    ],
+)
+def test_consent_settings_reject_invalid_configuration(overrides: dict[str, str]) -> None:
+    valid = NativeConsentSettings(
+        frontend_origin=ORIGIN, issuer="https://api.test", redirect_policy=McpRedirectPolicy()
+    )
+    assert valid.issuer == ISSUER
+    with pytest.raises(NativeOAuthError):
+        replace(valid, **overrides)

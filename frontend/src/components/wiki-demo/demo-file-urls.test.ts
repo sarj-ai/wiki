@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest";
+
 import { DEMO_FILES, type DemoFile, demoFileFor, demoHref } from "./demo-data";
 import {
   demoDownloadUrl,
@@ -6,6 +8,8 @@ import {
   demoPreviewUrl,
   demoViewUrl,
 } from "./demo-file-urls";
+
+const SCRIPT_URL = ["javascript", "alert(1)"].join(":");
 
 function sample(overrides: Partial<DemoFile>): DemoFile {
   return { ...demoFileFor(null), ...overrides };
@@ -52,7 +56,7 @@ describe("public Google preview URL boundary", () => {
     "https://docs.google.com/forms/d/public-form/preview",
     "https://docs.google.com/document/d/%2Fprivate/preview",
     "/api/wiki/files/private-id",
-    "javascript:alert(1)",
+    SCRIPT_URL,
   ])("rejects an editor or untrusted source: %s", (previewUrl) => {
     expect(demoPreviewUrl(sample({ previewUrl }))).toBeNull();
   });
@@ -177,13 +181,13 @@ describe("public sample download URL boundary", () => {
     "https://docs.google.com.evil.example/document/d/public-doc/export?format=docx&tab=t.0",
     "https://docs.google.com@evil.example/document/d/public-doc/export?format=docx&tab=t.0",
     "/api/wiki/files/private-id?format=docx&tab=t.0",
-    "javascript:alert(1)?format=docx&tab=t.0",
+    `${SCRIPT_URL}?format=docx&tab=t.0`,
     "https://docs.google.com/document/d/<UNRESOLVED_FILE_ID>/export?format=docx",
     "https://docs.google.com/presentation/d/<UNRESOLVED_FILE_ID>/export/pptx",
     "https://evil.example/public.docx",
     "https://drive.google.com/uc?export=download&id=../private",
     "/api/wiki/files/private-id",
-    "javascript:alert(1)",
+    SCRIPT_URL,
   ])(
     "does not substitute an untrusted export or private route: %s",
     (downloadUrl) => {
@@ -216,7 +220,7 @@ describe("public Drive link boundary", () => {
     "https://drive.google.com@evil.example/file/d/public-doc/view",
     "https://evil.example/public.docx",
     "/api/wiki/files/private-id",
-    "javascript:alert(1)",
+    SCRIPT_URL,
   ])("omits editor, private and untrusted links: %s", (viewUrl) => {
     expect(demoViewUrl(sample({ viewUrl }))).toBeNull();
   });

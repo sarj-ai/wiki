@@ -2,7 +2,14 @@
 
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { FocusReturnProvider } from "@/components/ui/focus-return";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -16,6 +23,7 @@ import type {
   FileDetail,
 } from "@/types/wiki";
 
+import type { DialogContentScope } from "./dialog-content-scope";
 import type { ItemMenuProps } from "./item-menu";
 
 const MoveFileDialog = dynamic(
@@ -32,16 +40,28 @@ interface MoveSelection {
   item: ItemMenuProps;
   open: boolean;
   opener: OpenerRef;
-  session: AbortSignal;
+  retirement: MoveRetirement;
   token: symbol;
 }
 
-const MoveDialogContext = createContext<{
+interface MoveRetirement {
+  isRetired: () => boolean;
+  subscribe: (notify: () => void) => () => void;
+}
+
+const NEVER_RETIRED: MoveRetirement = {
+  isRetired: () => false,
+  subscribe: () => () => null,
+};
+
+interface MoveDialogValue {
   hasActiveScope: (item: ItemMenuProps) => boolean;
   isOpenFor: (item: ItemMenuProps) => boolean;
   observeItem: (item: ItemMenuProps, opener: OpenerRef) => void;
   openItem: (item: ItemMenuProps, opener: OpenerRef) => void;
-} | null>(null);
+}
+
+const MoveDialogContext = createContext<MoveDialogValue | null>(null);
 
 export function useMoveDialogOutlet() {
   return useContext(MoveDialogContext);
@@ -68,13 +88,9 @@ function MoveDialogOwner({
   children: React.ReactNode;
   userId: null | string;
 }) {
-  const queryClient = useQueryClient();
   const { mobileTriggerRef } = useSidebar();
   const [move, setMove] = useState<MoveSelection | null>(null);
-  const contentRef = useRef<{
-    content: HTMLElement | null;
-    token: symbol;
-  } | null>(null);
+  const contentRef = useRef<DialogContentScope | null>(null);
   const closeTimer = useRef<null | number>(null);
 
   useEffect(
@@ -84,68 +100,22 @@ function MoveDialogOwner({
     [],
   );
 
-  useEffect(() => {
-    if (!move) return;
-    const retire = () =>
-      setMove((current) => (current?.token === move.token ? null : current));
-    if (move.session.aborted) {
-      retire();
-      return;
-    }
-    move.session.addEventListener("abort", retire);
-    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-      if (event.type !== "updated") return;
-      const rawKey: unknown = event.query.queryKey;
-      if (!Array.isArray(rawKey)) return;
-      const key: readonly unknown[] = rawKey;
-      const denied =
-        event.action.type === "error" &&
-        sameKey(key, wikiKeys.file(move.item.fileId)) &&
-        event.action.error instanceof ApiError &&
-        (event.action.error.status === 403 ||
-          event.action.error.status === 404);
-      const changed =
-        event.action.type === "success" &&
-        !sourceStillMatches(queryClient, move.item, key);
-      if (denied || changed) retire();
-    });
-    return () => {
-      move.session.removeEventListener("abort", retire);
-      unsubscribe();
-    };
-  }, [move, queryClient]);
+  const retirement = move?.retirement ?? NEVER_RETIRED;
+  const retired = useSyncExternalStore(
+    retirement.subscribe,
+    retirement.isRetired,
+    NEVER_RETIRED.isRetired,
+  );
 
-  const currentMove = move?.session.aborted ? null : move;
+  const currentMove = retired ? null : move;
+  const value = useMoveDialogValue({
+    contentRef,
+    currentMove,
+    setMove,
+    userId,
+  });
   return (
-    <MoveDialogContext
-      value={{
-        hasActiveScope: (item) =>
-          !!currentMove &&
-          sameItem(currentMove.item, item) &&
-          contentRef.current?.token === currentMove.token &&
-          !!contentRef.current.content?.isConnected,
-        isOpenFor: (item) =>
-          !!currentMove?.open && sameItem(currentMove.item, item),
-        observeItem: (item, opener) => {
-          setMove((current) =>
-            current?.opener === opener && !sameItem(current.item, item)
-              ? null
-              : current,
-          );
-        },
-        openItem: (item, opener) => {
-          const session = captureMutationSession(queryClient);
-          if (!userId || session.aborted) return;
-          setMove({
-            item: { ...item },
-            open: true,
-            opener,
-            session,
-            token: Symbol(),
-          });
-        },
-      }}
-    >
+    <MoveDialogContext value={value}>
       {children}
       {currentMove ? (
         <FocusReturnProvider
@@ -201,6 +171,83 @@ function MoveDialogOwner({
       ) : null}
     </MoveDialogContext>
   );
+}
+
+function useMoveDialogValue({
+  contentRef,
+  currentMove,
+  setMove,
+  userId,
+}: {
+  contentRef: React.RefObject<DialogContentScope | null>;
+  currentMove: MoveSelection | null;
+  setMove: React.Dispatch<React.SetStateAction<MoveSelection | null>>;
+  userId: null | string;
+}): MoveDialogValue {
+  const queryClient = useQueryClient();
+  return {
+    hasActiveScope: (item) =>
+      !!currentMove &&
+      sameItem(currentMove.item, item) &&
+      contentRef.current?.token === currentMove.token &&
+      !!contentRef.current.content?.isConnected,
+    isOpenFor: (item) =>
+      !!currentMove?.open && sameItem(currentMove.item, item),
+    observeItem: (item, opener) => {
+      setMove((current) =>
+        current?.opener === opener && !sameItem(current.item, item)
+          ? null
+          : current,
+      );
+    },
+    openItem: (item, opener) => {
+      const session = captureMutationSession(queryClient);
+      if (!userId || session.aborted) return;
+      setMove({
+        item: { ...item },
+        open: true,
+        opener,
+        retirement: moveRetirement(queryClient, item, session),
+        token: Symbol("move-selection"),
+      });
+    },
+  };
+}
+
+function moveRetirement(
+  queryClient: QueryClient,
+  item: ItemMenuProps,
+  session: AbortSignal,
+): MoveRetirement {
+  let invalidated = false;
+  return {
+    isRetired: () => invalidated || session.aborted,
+    subscribe: (notify) => {
+      session.addEventListener("abort", notify);
+      const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+        if (invalidated || event.type !== "updated") return;
+        const rawKey: unknown = event.query.queryKey;
+        if (!Array.isArray(rawKey)) return;
+        const key: readonly unknown[] = rawKey;
+        const denied =
+          event.action.type === "error" &&
+          sameKey(key, wikiKeys.file(item.fileId)) &&
+          event.action.error instanceof ApiError &&
+          (event.action.error.status === 403 ||
+            event.action.error.status === 404);
+        const changed =
+          event.action.type === "success" &&
+          !sourceStillMatches(queryClient, item, key);
+        if (!denied && !changed) return;
+        invalidated = true;
+        notify();
+      });
+      return () => {
+        session.removeEventListener("abort", notify);
+        unsubscribe();
+      };
+    },
+  };
 }
 
 function sameItem(left: ItemMenuProps, right: ItemMenuProps): boolean {

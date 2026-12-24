@@ -1,3 +1,5 @@
+import { describe, expect, it } from "vitest";
+
 import { MIME_DOC, MIME_SHEET } from "@/types/wiki";
 
 import { DEMO_FILES, demoFileFor, demoHref } from "./demo-data";
