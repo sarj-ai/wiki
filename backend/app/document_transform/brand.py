@@ -847,7 +847,16 @@ def with_list_closers(document: DocumentIR) -> DocumentIR:
             blocks[index] = replace(blocks[index], closes_list=True)
         if _unstyled_before_styled_prose(block, following):
             blocks[index + 1] = replace(following, follows_unstyled_paragraph=True)
+    if blocks and _final_list_item_has_body_gap(blocks[-1]):
+        blocks[-1] = replace(blocks[-1], closes_list=True)
     return replace(document, blocks=tuple(blocks))
+
+
+def _final_list_item_has_body_gap(block: TextBlock) -> bool:
+    return (
+        block.kind in LISTED_BLOCK_KINDS
+        and block.native_space_below_pt == CURRENT_BRAND_MANIFEST.document.paragraph_space_below_pt
+    )
 
 
 def _unstyled_before_styled_prose(block: TextBlock, following: TextBlock) -> bool:

@@ -534,6 +534,7 @@ def _replaced(ordinal: int, line: _Line) -> tuple[_Line, ...]:
         pytest.param(_replaced(3, _Line(("Reviewed", _Ref(2)))), id="reused-reference"),
         pytest.param((_BODY[0], _BODY[3], *_BODY[1:3], *_LINES[4:]), id="references-out-of-order"),
         pytest.param((*_BODY, _NOTES[0], _NOTES[2], _BLANK), id="missing-note"),
+        pytest.param((*_BODY, *_NOTES[:2], _BLANK), id="missing-last-note"),
         pytest.param((*_BODY, _NOTES[1], _NOTES[0], _NOTES[2], _BLANK), id="notes-out-of-order"),
         pytest.param((*_LINES, _Line(("Closing remarks.",))), id="text-after-notes"),
         pytest.param((*_BODY, _Line(("Notes",), style="HEADING_2"), *_NOTES), id="notes-heading"),

@@ -88,6 +88,27 @@ def test_list_item_before_a_heading_keeps_the_compact_list_spacing() -> None:
     assert _space_below(document)[:3] == [2, 2, 2]
 
 
+@pytest.mark.parametrize(
+    ("space_below", "gap"),
+    [
+        pytest.param({"magnitude": 6, "unit": "PT"}, 6, id="spaced-for-moved-notes"),
+        pytest.param({"magnitude": 12, "unit": "PT"}, 2, id="authored-gap"),
+        pytest.param({"magnitude": 2, "unit": "PT"}, 2, id="compact"),
+        pytest.param({"unit": "PT"}, 2, id="unspaced"),
+    ],
+)
+def test_final_list_item_keeps_the_gap_it_had_before_its_notes_moved(
+    space_below: Json, gap: int
+) -> None:
+    document = _document("NORMAL_TEXT")
+    body = obj(obj(obj(array(document["tabs"])[0])["documentTab"])["body"])
+    items = array(body["content"])[:-1]
+    for item in items:
+        obj(obj(obj(item)["paragraph"])["paragraphStyle"])["spaceBelow"] = space_below
+    body["content"] = items
+    assert _space_below(parse_google_document(document, title="Workshop")) == [2, 2, gap]
+
+
 def _code_then(following_style: str) -> DocumentIR:
     code = _paragraph(
         1, "uv run deploy --canary 10", {"namedStyleType": "NORMAL_TEXT"}, bullet=False
