@@ -41,7 +41,7 @@ jobs:
           test -n "$PR_BASE_SHA"
           test -n "$PR_HEAD_SHA"
           uvx --no-config --isolated --python 3.15.0 \
-            --from "repo-standards==8.27.0" \
+            --from "repo-standards==8.31.0" \
             repo-standards pull-request size . \
             --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA" \
             --generated-attribute pr-size-excluded \
