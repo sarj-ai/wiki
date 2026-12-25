@@ -25,7 +25,7 @@ from app.files.schemas import (
     RecentFilesResponse,
 )
 from app.files.service import FilesService
-from app.identifiers import FileId
+from app.identifiers import FileId, root_folder_id
 from app.openapi import authentication_responses
 from app.performance import increment
 from app.sidebar.cache import SidebarCacheService
@@ -146,7 +146,11 @@ async def read_file(
     file, drives = await asyncio.gather(files.get(file_id), drive.list_drives())
     drive_name = next((d.name for d in drives if d.id == file.drive_id), None)
     cached = None
-    if file.drive_id and file.parent_folder_id and file.parent_folder_id != FileId(file.drive_id):
+    if (
+        file.drive_id
+        and file.parent_folder_id
+        and file.parent_folder_id != root_folder_id(file.drive_id)
+    ):
         cached = await cache.peek_drive_tree(db, file.drive_id)
         increment("file_tree_cache_hit" if cached is not None else "file_tree_cache_miss")
     else:

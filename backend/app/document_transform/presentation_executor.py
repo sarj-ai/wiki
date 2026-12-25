@@ -29,6 +29,7 @@ from app.document_transform.presentation_gateway import (
     PresentationDraft,
     PresentationGateway,
     PresentationSourceSnapshot,
+    result_revision_id,
 )
 from app.document_transform.presentation_state import (
     AppliedPresentationMutation,
@@ -455,11 +456,11 @@ class PresentationTransformExecutor(DocumentTransformRunner):
             output_strategy=OutputStrategy.COPY,
             changed=bool(mutation.requests),
             source_revision_id=(
-                DocsRevisionId(snapshot.revision_id)
+                result_revision_id(snapshot.revision_id)
                 if isinstance(snapshot, NativePresentationSource)
                 else None
             ),
-            output_revision_id=DocsRevisionId(applied.revision_id),
+            output_revision_id=result_revision_id(applied.revision_id),
             artifact_kind="presentation",
             access_scope="inherited",
         )
@@ -544,7 +545,7 @@ class PresentationTransformExecutor(DocumentTransformRunner):
             source_revision_id=(
                 DocsRevisionId(source_revision_id) if source_revision_id is not None else None
             ),
-            output_revision_id=DocsRevisionId(draft.revision_id),
+            output_revision_id=result_revision_id(draft.revision_id),
             artifact_kind="presentation",
             access_scope="inherited",
         )
@@ -583,7 +584,7 @@ class PresentationTransformExecutor(DocumentTransformRunner):
             pipeline_version=PRESENTATION_PIPELINE_VERSION,
             needs_review=True,
             changed=True,
-            output_revision_id=DocsRevisionId(draft.revision_id),
+            output_revision_id=result_revision_id(draft.revision_id),
             artifact_kind="presentation",
             access_scope="inherited",
         )

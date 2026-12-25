@@ -22,7 +22,7 @@ from app.drive.service import DriveService
 from app.files.errors import FileNotInScopeError
 from app.files.schemas import FileResponse
 from app.files.service import FilesService
-from app.identifiers import DriveId, FileId
+from app.identifiers import DriveId, FileId, root_folder_id
 from app.sidebar.cache import SidebarCacheService
 from app.smart_create.errors import ReorganizationUnavailableError
 from app.smart_create.schemas import (
@@ -243,7 +243,7 @@ class GeminiReorganizationService(ReorganizationService):
             modified_time=file.modified_time,
         )
         folders = organization_candidates(evidence, file.parent_folder_id, drive, cached.tree)
-        current_id = file.parent_folder_id or FileId(drive.id)
+        current_id = file.parent_folder_id or root_folder_id(drive.id)
         current = next((item for item in folders if item.folder_id == current_id), None)
         if current is None:
             tree = await self._sidebar_cache.refresh_drive(self._db, drive.id)
@@ -464,9 +464,9 @@ def organization_candidates(
     drive: DriveSummary,
     tree: DriveTree,
 ) -> list[ProposalDestination]:
-    current_id = current_parent_id or FileId(drive.id)
+    current_id = current_parent_id or root_folder_id(drive.id)
     root = ProposalDestination(
-        folder_id=FileId(drive.id),
+        folder_id=root_folder_id(drive.id),
         drive_id=drive.id,
         drive_name=drive.name,
         folder_path=[drive.name],
@@ -625,7 +625,7 @@ def _smart_create_destinations(
 ) -> list[ProposalDestination]:
     destinations: list[ProposalDestination] = [
         ProposalDestination(
-            folder_id=FileId(drive.id),
+            folder_id=root_folder_id(drive.id),
             drive_id=drive.id,
             drive_name=drive.name,
             folder_path=[drive.name],
@@ -646,7 +646,7 @@ def _smart_create_bounded_destinations(
     candidate_depth: int,
 ) -> list[ProposalDestination]:
     paths = chain(
-        [(FileId(drive.id), [drive.name])],
+        [(root_folder_id(drive.id), [drive.name])],
         (
             item
             for tree in trees

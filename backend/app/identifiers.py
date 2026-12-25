@@ -1,7 +1,7 @@
 from typing import Annotated, NewType
 import uuid
 
-from pydantic import StringConstraints
+from pydantic import RootModel, StringConstraints
 
 
 NonEmptyStr = Annotated[str, StringConstraints(min_length=1)]
@@ -28,3 +28,17 @@ ModelRequestHash = NewType("ModelRequestHash", str)
 ModelCallId = NewType("ModelCallId", uuid.UUID)
 ModelBatchJobId = NewType("ModelBatchJobId", uuid.UUID)
 VertexBatchJobName = NewType("VertexBatchJobName", str)
+
+
+class _FileIdValue(RootModel[FileId], frozen=True): ...
+
+
+class _DriveIdValue(RootModel[DriveId], frozen=True): ...
+
+
+def root_folder_id(drive_id: DriveId) -> FileId:
+    return _FileIdValue.model_validate(drive_id).root
+
+
+def personal_drive_id(root_folder: FileId) -> DriveId:
+    return _DriveIdValue.model_validate(root_folder).root

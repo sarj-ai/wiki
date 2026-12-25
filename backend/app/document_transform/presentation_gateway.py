@@ -4,16 +4,23 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, NewType, Protocol
 import uuid
 
-from pydantic import JsonValue
+from pydantic import JsonValue, RootModel
 
 from app.document_transform.presentation_state import PresentationMutation, ReadyPresentation
 from app.document_transform.schemas import DriveFileSource
 from app.document_transform.verification import RequestedBrandVerification
-from app.identifiers import FileId
+from app.identifiers import DocsRevisionId, FileId
 
 
 PresentationRevisionId = NewType("PresentationRevisionId", str)
 DriveFileVersion = NewType("DriveFileVersion", str)
+
+
+class _ResultRevisionId(RootModel[DocsRevisionId], frozen=True): ...
+
+
+def result_revision_id(revision_id: PresentationRevisionId) -> DocsRevisionId:
+    return _ResultRevisionId.model_validate(revision_id).root
 
 
 @dataclass(frozen=True, slots=True)

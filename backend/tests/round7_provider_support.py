@@ -10,7 +10,7 @@ import json
 import random
 import re
 import threading
-from typing import TYPE_CHECKING, NamedTuple, NewType, override
+from typing import TYPE_CHECKING, NamedTuple, override
 from urllib.parse import parse_qs, unquote, urlsplit
 import uuid
 
@@ -58,8 +58,6 @@ FIXTURE_TIME = datetime(2026, 10, 11, tzinfo=UTC)
 SEED = 73011
 SHARED = DriveSummary(id=DriveId("round7-shared"), name="Round 7 絵")
 PERSONAL = DriveSummary(id=DriveId("round7-personal"), name="My Drive", is_personal=True)
-FolderId = NewType("FolderId", str)
-ParentFolderId = NewType("ParentFolderId", str)
 
 
 class TransportResponse(NamedTuple):
@@ -195,25 +193,23 @@ def google_drive(transport: DriveTransport, user: User | None = None) -> GoogleD
     return GoogleDriveService(user or fixture_user(), client_factory=transport.factory)
 
 
-def folder(file_id: FolderId, name: str, parent_id: ParentFolderId | None) -> DriveNode:
+def folder(file_id: FileId, name: str, parent_id: FileId | None) -> DriveNode:
     return DriveNode(
-        id=FileId(file_id),
+        id=file_id,
         name=name,
         mime_type=MIME_FOLDER,
-        parent_id=FileId(parent_id) if parent_id is not None else None,
+        parent_id=parent_id,
         modified_time="2026-10-11T00:00:00Z",
     )
 
 
 def wide_tree(count: int = 10_000) -> DriveTree:
-    folders = [
-        folder(FolderId(f"category-{i}"), f"Category {i} 絵 Straße", None) for i in range(40)
-    ]
+    folders = [folder(FileId(f"category-{i}"), f"Category {i} 絵 Straße", None) for i in range(40)]
     folders.extend(
         folder(
-            FolderId(f"folder-{i}"),
+            FileId(f"folder-{i}"),
             f"Plan {i % 29} 日本語 Budget",
-            ParentFolderId(f"category-{i % 40}"),
+            FileId(f"category-{i % 40}"),
         )
         for i in range(count)
     )
@@ -224,15 +220,14 @@ def wide_tree(count: int = 10_000) -> DriveTree:
 def deep_tree(count: int = 10_000) -> DriveTree:
     folders = [
         folder(
-            FolderId(f"level-{i}"),
+            FileId(f"level-{i}"),
             f"Level {i} Straße 日本語",
-            ParentFolderId(f"level-{i - 1}") if i else None,
+            FileId(f"level-{i - 1}") if i else None,
         )
         for i in range(9)
     ]
     folders.extend(
-        folder(FolderId(f"leaf-{i}"), f"Leaf {i} 絵", ParentFolderId("level-8"))
-        for i in range(count)
+        folder(FileId(f"leaf-{i}"), f"Leaf {i} 絵", FileId("level-8")) for i in range(count)
     )
     random.Random(SEED + 1).shuffle(folders)
     return DriveTree(drive_id=SHARED.id, folders=folders, files=[], files_complete=True)
