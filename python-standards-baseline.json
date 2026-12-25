@@ -1034,8 +1034,7 @@
     "SARJ447": 10,
     "SARJ542": 1,
     "SARJ570": 1,
-    "SARJ592": 7,
-    "SARJ608": 3,
+    "SARJ592": 6,
     "SARJ615": 1,
     "SARJ627": 2,
     "SARJ628": 1,
@@ -1492,8 +1491,7 @@
   },
   "backend/tests/round7_provider_support.py": {
     "SARJ551": 1,
-    "SARJ567": 2,
-    "SARJ608": 1
+    "SARJ567": 2
   },
   "backend/tests/round7_reads_support.py": {
     "SARJ567": 1

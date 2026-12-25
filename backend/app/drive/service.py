@@ -76,7 +76,13 @@ from app.drive.schemas import (
     SnippetResult,
 )
 from app.drive.snippets import escape_query_value, extract_snippet, has_snippet_terms
-from app.identifiers import DriveId, FileId, GoogleUserId
+from app.identifiers import (
+    DriveId,
+    FileId,
+    GoogleUserId,
+    personal_drive_id,
+    root_folder_id,
+)
 from app.models.user import User
 from app.sidebar.singleflight import Singleflight
 
@@ -212,8 +218,9 @@ class DriveService(ABC):
         return await self.list_folder_children(folder_id)
 
     async def list_named_root_folders(self, drive_id: DriveId, *, name: str) -> list[DriveNode]:
-        nodes = await self.list_template_children(FileId(drive_id))
-        return _named_folders(nodes, name=name)
+        return _named_folders(
+            await self.list_template_children(root_folder_id(drive_id)), name=name
+        )
 
     async def list_folder_children_bounded(
         self,
@@ -447,7 +454,7 @@ class GoogleDriveService(DriveService):
         is_descendant = await asyncio.to_thread(
             self._is_personal_descendant_sync,
             file_id=file_id,
-            root_id=FileId(personal.id),
+            root_id=root_folder_id(personal.id),
             parent_id=parent_id,
             strict=self._bounded_drives.get() is not None,
         )
@@ -465,7 +472,7 @@ class GoogleDriveService(DriveService):
         personal = next((drive for drive in drives if drive.is_personal), None)
         if personal is None:
             return resolved
-        root_id = FileId(personal.id)
+        root_id = root_folder_id(personal.id)
         parents = parent_ids or {}
         personal_parents: dict[FileId, FileId] = {}
         for file_id, drive_id in files.items():
@@ -559,7 +566,7 @@ class GoogleDriveService(DriveService):
     async def list_named_root_folders(self, drive_id: DriveId, *, name: str) -> list[DriveNode]:
         parsed = await asyncio.to_thread(
             self._list_members_sync,
-            FileId(drive_id),
+            root_folder_id(drive_id),
             max_pages=None,
             max_children=None,
             fail_closed=False,
@@ -676,7 +683,9 @@ class GoogleDriveService(DriveService):
         if not isinstance(records, list) or len(records) > 7:
             msg = "Invalid bounded drive inventory"
             raise ValueError(msg)
-        drives = [DriveSummary(id=DriveId(root.id), name=_MY_DRIVE_NAME, is_personal=True)]
+        drives = [
+            DriveSummary(id=personal_drive_id(root.id), name=_MY_DRIVE_NAME, is_personal=True)
+        ]
         for record in records:
             drive = GoogleDrive.model_validate(record)
             if not drive.hidden:
@@ -938,7 +947,9 @@ class GoogleDriveService(DriveService):
                 client.files().get(fileId=_MY_DRIVE_ALIAS, fields="id", supportsAllDrives=True)
             )
             root = GoogleFileLocation.model_validate(raw)
-            out.append(DriveSummary(id=DriveId(root.id), name=_MY_DRIVE_NAME, is_personal=True))
+            out.append(
+                DriveSummary(id=personal_drive_id(root.id), name=_MY_DRIVE_NAME, is_personal=True)
+            )
         except HttpError as exc:
             _log_provider_failure("my_drive_root", exc)
         except ValidationError:
@@ -1756,7 +1767,7 @@ def _search_result_from_api(
     file = GoogleFile.model_validate(raw)
     home_drive_id = file.drive_id or drive_id
     parent_id: FileId | None = file.parents[0] if file.parents else None
-    if home_drive_id is not None and parent_id == FileId(home_drive_id):
+    if home_drive_id is not None and parent_id == root_folder_id(home_drive_id):
         parent_id = None
     details = file.shortcut_details
     return SearchResult(
@@ -1774,7 +1785,7 @@ def _search_result_from_api(
 
 def _node_from_api(file: GoogleFile, drive_id: DriveId) -> DriveNode:
     parent_id: FileId | None = file.parents[0] if file.parents else None
-    if parent_id == FileId(drive_id):
+    if parent_id == root_folder_id(drive_id):
         parent_id = None
     details = file.shortcut_details
     return DriveNode(

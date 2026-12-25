@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from app.drive.schemas import DriveTree
 from app.files.schemas import BreadcrumbItem
-from app.identifiers import DriveId, FileId
+from app.identifiers import DriveId, FileId, root_folder_id
 
 
 _MAX_DEPTH = 64
@@ -28,5 +28,5 @@ def build_breadcrumb(
             depth += 1
         chain.reverse()
     if drive_id and drive_name:
-        chain.insert(0, BreadcrumbItem(id=FileId(drive_id), name=drive_name))
+        chain.insert(0, BreadcrumbItem(id=root_folder_id(drive_id), name=drive_name))
     return chain

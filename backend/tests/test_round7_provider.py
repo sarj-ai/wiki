@@ -34,10 +34,8 @@ from tests.round7_provider_support import (
     PERSONAL,
     SHARED,
     DriveTransport,
-    FolderId,
     JsonObject,
     ListPayload,
-    ParentFolderId,
     RecordingTaskClient,
     deep_tree,
     fixture_user,
@@ -139,11 +137,11 @@ def test_long_paths_keep_existing_depth_duplicate_cycle_and_unicode_semantics() 
     tree = deep_tree(40)
     tree.folders.extend(
         [
-            folder(FolderId("cycle-a"), "A", ParentFolderId("cycle-b")),
-            folder(FolderId("cycle-b"), "B", ParentFolderId("cycle-a")),
-            folder(FolderId("duplicate"), "Shallow Straße", None),
-            folder(FolderId("duplicate"), "Deep Straße", ParentFolderId("level-8")),
-            folder(FolderId("orphan"), "Orphan 日本語", ParentFolderId("absent")),
+            folder(FileId("cycle-a"), "A", FileId("cycle-b")),
+            folder(FileId("cycle-b"), "B", FileId("cycle-a")),
+            folder(FileId("duplicate"), "Shallow Straße", None),
+            folder(FileId("duplicate"), "Deep Straße", FileId("level-8")),
+            folder(FileId("orphan"), "Orphan 日本語", FileId("absent")),
         ]
     )
     request = AIMode(
@@ -175,9 +173,9 @@ def test_breadcrumb_append_reverse_keeps_order_and_existing_depth_cap(depth: int
         drive_id=SHARED.id,
         folders=[
             folder(
-                FolderId(f"level-{index}"),
+                FileId(f"level-{index}"),
                 f"Level {index}",
-                ParentFolderId(f"level-{index - 1}") if index else None,
+                FileId(f"level-{index - 1}") if index else None,
             )
             for index in range(depth)
         ],
@@ -194,7 +192,7 @@ def test_breadcrumb_append_reverse_keeps_order_and_existing_depth_cap(depth: int
 def test_breadcrumb_cycle_root_missing_and_absent_tree_contracts() -> None:
     tree = DriveTree(
         drive_id=SHARED.id,
-        folders=[folder(FolderId("loop"), "Loop", ParentFolderId("loop"))],
+        folders=[folder(FileId("loop"), "Loop", FileId("loop"))],
         files=[],
         files_complete=True,
     )
@@ -391,7 +389,7 @@ def test_streamed_reorganization_keeps_top80_current_ties_and_all_input_validati
     assert len(result) == 80
     assert result[0].folder_id == "folder-99"
     assert len({item.folder_id for item in result}) == 80
-    tree.folders.append(folder(FolderId("bad-late"), "Invalid late record", None))
+    tree.folders.append(folder(FileId("bad-late"), "Invalid late record", None))
     tree.folders[-1].name = dependency(123)
     with pytest.raises(ValidationError):
         organization_candidates(evidence(), FileId("folder-99"), SHARED, tree)

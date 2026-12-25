@@ -15,7 +15,7 @@ from app.drive.service import DriveService
 from app.files.errors import FileNotInScopeError
 from app.files.schemas import FileResponse
 from app.files.service import FilesService
-from app.identifiers import FileId, UserId
+from app.identifiers import FileId, UserId, root_folder_id
 from app.tasks.queue import TaskEnqueuer
 from app.tasks.service import TaskService
 
@@ -76,7 +76,7 @@ async def submit_document_by_id(
             raise HTTPException(
                 status_code=503, detail="A writable My Drive destination is required"
             )
-        destination = FileId(personal.id)
+        destination = root_folder_id(personal.id)
     payload = DocumentTransformRequest(
         source=DriveFileSource(
             kind="drive_file_id",
