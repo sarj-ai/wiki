@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -144,7 +144,7 @@ class NullCacheService(CacheService):
     async def get_many(
         self,
         namespace: CacheNamespace,
-        keys: list[str],
+        keys: Sequence[str],
     ) -> dict[str, JsonValue]:
         return {}
 

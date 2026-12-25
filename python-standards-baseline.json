@@ -144,8 +144,7 @@
     "SARJ556": 2,
     "SARJ592": 1,
     "SARJ605": 1,
-    "SARJ714": 1,
-    "SARJ738": 2
+    "SARJ714": 1
   },
   "backend/app/config.py": {
     "SARJ532": 5,
@@ -387,7 +386,7 @@
     "SARJ714": 1,
     "SARJ724": 1,
     "SARJ728": 3,
-    "SARJ738": 33
+    "SARJ738": 32
   },
   "backend/app/document_transform/limits.py": {
     "SARJ434": 1
@@ -2283,7 +2282,7 @@
   "scripts/standards_checks/check_standards.py": {
     "SARJ712": 1,
     "SARJ720": 1,
-    "SARJ738": 6
+    "SARJ738": 5
   },
   "scripts/wiki.py": {
     "SARJ432": 1,

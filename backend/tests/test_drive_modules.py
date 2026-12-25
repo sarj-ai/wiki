@@ -168,7 +168,9 @@ class _Cache(CacheService):
         return self.values.get((namespace, key))
 
     @override
-    async def get_many(self, namespace: CacheNamespace, keys: list[str]) -> dict[str, JsonValue]:
+    async def get_many(
+        self, namespace: CacheNamespace, keys: Sequence[str]
+    ) -> dict[str, JsonValue]:
         return {
             key: self.values[cache_key]
             for key in keys

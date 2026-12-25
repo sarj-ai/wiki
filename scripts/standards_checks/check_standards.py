@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-import json
+from importlib.metadata import version
 import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, ClassVar
 
+from pydantic import ConfigDict, RootModel
 from sarj_iac_lint.__main__ import main as iac_main
 from sarj_iac_lint.rules import REGISTRY as IAC_RULES
 from sarj_python_lint.__main__ import main as python_main
@@ -22,6 +24,7 @@ if TYPE_CHECKING:
 
 
 _BASELINE = Path(__file__).resolve().parents[2] / "python-standards-baseline.json"
+_BASELINE_LINTER = _BASELINE.with_name("python-standards-baseline-linter.txt")
 CLI = typer.Typer(add_completion=False, pretty_exceptions_enable=False)
 _IGNORED_DIRS = frozenset(
     {
@@ -35,6 +38,10 @@ _IGNORED_DIRS = frozenset(
         "vendor",
     }
 )
+
+
+class _Counts(RootModel[Mapping[str, Mapping[str, int]]]):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, strict=True)
 
 
 @dataclass
@@ -55,26 +62,17 @@ def main(paths: list[str]) -> int:
 
 
 def verify_python_baseline(paths: list[str]) -> int:
-    python_paths = group_paths(paths).python
     with TemporaryDirectory(prefix="wiki-python-baseline-") as directory:
         generated = Path(directory) / "baseline.json"
-        status = python_main(
-            [
-                "check",
-                *_rule_arguments(PYTHON_RULES),
-                "--update-baseline",
-                str(generated),
-                "--jobs",
-                os.environ.get("WIKI_PYTHON_BASELINE_JOBS", "1"),  # ruff: ignore[banned-api] -- standalone CLI forwards the native analysis budget.
-                *python_paths,
-            ]
-        )
+        status = write_python_findings(paths, generated)
         if status:
             return status
-        committed_data = json.loads(_BASELINE.read_text(encoding="utf-8"))
-        generated_data = json.loads(generated.read_text(encoding="utf-8"))
+        committed_data = _Counts.model_validate_json(_BASELINE.read_bytes()).root
+        generated_data = _Counts.model_validate_json(generated.read_bytes()).root
     if committed_data == generated_data:
         return 0
+    if _baseline_linter_changed():
+        return _report_findings_above(committed_data, generated_data)
     sys.stderr.write(
         "python-standards-baseline.json is stale or inflated. "
         "Regenerate it from current diagnostics and only shrink existing allowances.\n"
@@ -82,8 +80,46 @@ def verify_python_baseline(paths: list[str]) -> int:
     return 1
 
 
-def update_python_baseline(paths: list[str]) -> int:
+def write_python_findings(paths: Sequence[str], destination: Path) -> int:
     return python_main(
+        [
+            "check",
+            *_rule_arguments(PYTHON_RULES),
+            "--update-baseline",
+            str(destination),
+            "--jobs",
+            os.environ.get("WIKI_PYTHON_BASELINE_JOBS", "1"),  # ruff: ignore[banned-api] -- standalone CLI forwards the native analysis budget.
+            *group_paths(paths).python,
+        ]
+    )
+
+
+def _baseline_linter_changed() -> bool:
+    return _BASELINE_LINTER.is_file() and _BASELINE_LINTER.read_text(
+        encoding="utf-8"
+    ).strip() != version("sarj-python-lint")
+
+
+def _report_findings_above(
+    allowed: Mapping[str, Mapping[str, int]], found: Mapping[str, Mapping[str, int]]
+) -> int:
+    above = [
+        f"{filename}/{rule}: {allowed.get(filename, {}).get(rule, 0)} -> {count}"
+        for filename, rules in sorted(found.items())
+        for rule, count in sorted(rules.items())
+        if count > allowed.get(filename, {}).get(rule, 0)
+    ]
+    if not above:
+        return 0
+    sys.stderr.write(
+        "The installed linter finds more than python-standards-baseline.json allows. "
+        "Fix the findings:\n" + "\n".join(above) + "\n"
+    )
+    return 1
+
+
+def update_python_baseline(paths: Sequence[str]) -> int:
+    status = python_main(
         [
             "check",
             *_rule_arguments(PYTHON_RULES),
@@ -92,6 +128,9 @@ def update_python_baseline(paths: list[str]) -> int:
             *group_paths(paths).python,
         ]
     )
+    if status == 0:
+        _BASELINE_LINTER.write_text(version("sarj-python-lint") + "\n", encoding="utf-8")
+    return status
 
 
 def _run_python(paths: list[str]) -> int:
@@ -161,8 +200,9 @@ def _check_command(
     *,
     update_baseline: Annotated[bool, typer.Option("--update-python-baseline")] = False,
     verify_baseline: Annotated[bool, typer.Option("--verify-python-baseline")] = False,
+    findings_path: Annotated[Path | None, typer.Option("--write-python-findings")] = None,
 ) -> None:
-    if update_baseline and verify_baseline:
+    if [update_baseline, verify_baseline, findings_path is not None].count(True) > 1:
         message = "Choose one Python baseline operation."
         raise typer.BadParameter(message)
     arguments = paths or ["."]
@@ -170,6 +210,8 @@ def _check_command(
         raise SystemExit(update_python_baseline(arguments))
     if verify_baseline:
         raise SystemExit(verify_python_baseline(arguments))
+    if findings_path is not None:
+        raise SystemExit(write_python_findings(arguments, findings_path))
     raise SystemExit(main(arguments))
 
 

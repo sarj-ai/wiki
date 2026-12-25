@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from importlib.metadata import version
 import json
 from pathlib import Path
 import runpy
@@ -71,6 +72,190 @@ def test_standards_cli_uses_native_engine_and_private_exact_baseline(
     result = _run(script, "--verify-python-baseline", "target.py", cwd=source)
     assert result.returncode == 1
     assert "stale or inflated" in result.stderr
+
+
+def _record_baseline(project: _StandardsProject, *, count: int, linter: str) -> None:
+    project.baseline.write_text(json.dumps({"target.py": {"SARJ477": count}}))
+    project.baseline.with_name("python-standards-baseline-linter.txt").write_text(f"{linter}\n")
+
+
+def test_update_records_the_linter_that_counted(standards_project: _StandardsProject) -> None:
+    result = _run(
+        standards_project.script,
+        "--update-python-baseline",
+        "target.py",
+        cwd=standards_project.source,
+    )
+
+    record = standards_project.baseline.with_name("python-standards-baseline-linter.txt")
+    assert result.returncode == 0
+    assert record.read_text() == f"{version('sarj-python-lint')}\n"
+
+
+@pytest.mark.parametrize(
+    ("count", "linter", "expected", "reported"),
+    [
+        pytest.param(2, version("sarj-python-lint"), 1, "stale or inflated", id="same-linter"),
+        pytest.param(2, "0.0.1", 0, "", id="new-linter-finds-less"),
+        pytest.param(1, "0.0.1", 0, "", id="new-linter-finds-the-same"),
+        pytest.param(0, "0.0.1", 1, "target.py/SARJ477: 0 -> 1", id="new-linter-finds-more"),
+    ],
+)
+def test_another_linter_may_find_less_but_never_more(
+    standards_project: _StandardsProject, count: int, linter: str, expected: int, reported: str
+) -> None:
+    _record_baseline(standards_project, count=count, linter=linter)
+
+    result = _run(
+        standards_project.script,
+        "--verify-python-baseline",
+        "target.py",
+        cwd=standards_project.source,
+    )
+
+    assert result.returncode == expected
+    assert reported in result.stderr
+
+
+_FINDING = "def collect(**kwargs: object) -> dict[str, object]:\n    return kwargs\n"
+_CLEAN = "LIMIT = 3\n"
+
+
+@dataclass(frozen=True)
+class _FindingsRepository:
+    root: Path
+    environment: dict[str, str]
+
+    def git(self, *arguments: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *arguments],
+            cwd=self.root,
+            env=self.environment,
+            check=True,
+            capture_output=True,
+        )
+
+    def record_linter(self, linter: str) -> None:
+        (self.root / "python-standards-baseline-linter.txt").write_text(f"{linter}\n")
+
+    def check_against_previous_commit(self) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [str(self.root / "scripts/check-python-findings-growth.sh"), "HEAD^1"],
+            cwd=self.root,
+            env=self.environment,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+
+@pytest.fixture
+def findings_repository(tmp_path: Path) -> _FindingsRepository:
+    root, tools = tmp_path / "repository", tmp_path / "tools"
+    git_binary = shutil.which("git")
+    assert git_binary is not None
+    for name in ("check-python-findings-growth.sh", "standards_checks/check_standards.py"):
+        (root / "scripts" / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / "scripts" / name, root / "scripts" / name)
+    shutil.copy(
+        ROOT / "scripts/standards_checks/check_baseline_growth.py",
+        root / "scripts/standards_checks",
+    )
+    tools.mkdir()
+    uv = tools / "uv"
+    uv.write_text(f'#!/bin/sh\nshift 5\nexec "{sys.executable}" "$@"\n')
+    uv.chmod(0o755)
+    (root / "python-standards-baseline-linter.txt").write_text("0.0.1\n")
+    (root / "target.py").write_text(_FINDING)
+    (root / "clean.py").write_text(_CLEAN)
+    repository = _FindingsRepository(
+        root,
+        {
+            "HOME": str(tmp_path),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "PATH": f"{tools}:{Path(git_binary).parent}:/usr/bin:/bin",
+        },
+    )
+    repository.git("init", "-q")
+    repository.git("add", ".")
+    repository.git("commit", "-qm", "base")
+    return repository
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected", "reported"),
+    [
+        pytest.param({"target.py": _CLEAN}, 0, "", id="fixed"),
+        pytest.param({"clean.py": _FINDING}, 1, "clean.py/SARJ477: 0 -> 1", id="new-finding"),
+        pytest.param(
+            {"target.py": _CLEAN, "clean.py": _FINDING},
+            1,
+            "clean.py/SARJ477: 0 -> 1",
+            id="moved-to-another-file",
+        ),
+    ],
+)
+def test_pull_request_is_compared_with_its_base_under_one_linter(
+    findings_repository: _FindingsRepository, changes: dict[str, str], expected: int, reported: str
+) -> None:
+    for name, source in changes.items():
+        (findings_repository.root / name).write_text(source)
+    findings_repository.git("commit", "-qam", "change")
+
+    result = findings_repository.check_against_previous_commit()
+
+    assert result.returncode == expected, result.stderr
+    assert reported in result.stderr
+
+
+def test_refreshing_the_baseline_does_not_hide_a_new_finding(
+    findings_repository: _FindingsRepository,
+) -> None:
+    (findings_repository.root / "clean.py").write_text(_FINDING)
+    findings_repository.record_linter(version("sarj-python-lint"))
+    findings_repository.git("commit", "-qam", "refresh")
+
+    result = findings_repository.check_against_previous_commit()
+
+    assert result.returncode == 1
+    assert "clean.py/SARJ477: 0 -> 1" in result.stderr
+
+
+def test_one_linter_on_both_sides_leaves_the_exact_check_in_charge(
+    findings_repository: _FindingsRepository,
+) -> None:
+    findings_repository.record_linter(version("sarj-python-lint"))
+    findings_repository.git("commit", "-qam", "refresh")
+    (findings_repository.root / "clean.py").write_text(_FINDING)
+    findings_repository.git("commit", "-qam", "change")
+
+    result = findings_repository.check_against_previous_commit()
+
+    assert result.returncode == 0
+    assert not result.stdout
+
+
+def test_a_failing_base_scan_fails_the_check(findings_repository: _FindingsRepository) -> None:
+    (findings_repository.root / "link.py").symlink_to("clean.py")
+    findings_repository.git("add", ".")
+    findings_repository.git("commit", "-qm", "symlink")
+    (findings_repository.root / "link.py").unlink()
+    findings_repository.git("commit", "-qam", "remove")
+
+    result = findings_repository.check_against_previous_commit()
+
+    assert result.returncode != 0
+    assert "refusing symlink input" in result.stderr
+
+
+def test_renamed_file_keeps_its_findings(findings_repository: _FindingsRepository) -> None:
+    findings_repository.git("mv", "target.py", "renamed.py")
+    findings_repository.git("commit", "-qm", "rename")
+
+    result = findings_repository.check_against_previous_commit()
+
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize(
