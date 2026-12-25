@@ -31,7 +31,14 @@ from app.document_transform.ir import (
 )
 from app.document_transform.native_code_source import RESTORED_CODE_FONT, is_unstyled_yaml
 from app.document_transform.native_fonts.context import resolve_native_font_values
-from app.document_transform.readability_geometry import readable_table_width
+from app.document_transform.native_pasted_tables import (
+    CellPosition,
+    is_border_docs_keeps_inside_pasted_merge,
+    scaled_to_page,
+    widened_for_padding,
+    without_pasted_styles,
+)
+from app.document_transform.readability_geometry import pageless_tab, readable_table_width
 from app.document_transform.readability_json import array, integer, obj, plain_text
 from app.document_transform.ruled_headings import (
     HeadingAnchor,
@@ -212,6 +219,7 @@ class TableStyleTarget(BaseModel):
     columns: PositiveInt = Field(le=_MAX_COLUMNS, strict=True)
     header_rows: NonNegativeInt = Field(strict=True)
     widths: tuple[PositiveInt, ...] = Field(default=(), max_length=_MAX_COLUMNS)
+    pasted_widths: tuple[PositiveInt, ...] = Field(default=(), max_length=_MAX_COLUMNS)
     whole_rows: tuple[NonNegativeInt, ...] = Field(default=(), max_length=_MAX_TARGETS)
 
 
@@ -694,7 +702,12 @@ def _plan_table(
         return None
     if table is None or targets is None:
         return None
-    fitted = _with_fitted_widths(document, table, obj(content[ordinal]))
+    if table.pasted_widths:
+        fitted = _with_pasted_widths(document, table, obj(content[ordinal]))
+        if fitted is None:
+            return None
+    else:
+        fitted = _with_fitted_widths(document, table, obj(content[ordinal]))
     return _PlannedTable(_with_whole_rows(fitted, obj(content[ordinal])), tuple(targets))
 
 
@@ -753,6 +766,34 @@ def _with_fitted_widths(
     return table.model_copy(update={"widths": widths})
 
 
+def _with_pasted_widths(
+    document: _Json, table: TableStyleTarget, element: _Json
+) -> TableStyleTarget | None:
+    try:
+        widths = _pasted_table_widths(document, table, element)
+    except _PLAN_ERRORS:
+        return None
+    return None if widths is None else table.model_copy(update={"widths": widths})
+
+
+def _pasted_table_widths(
+    document: _Json, table: TableStyleTarget, element: _Json
+) -> tuple[int, ...] | None:
+    widened = widened_for_padding(table.pasted_widths, padding_pt=_PADDING_HORIZONTAL_PT)
+    tab = _tabs(document)[table.tab_id]
+    if pageless_tab(tab):
+        return widened
+    total = readable_table_width(document, tab, start=table.start)
+    if sum(widened) <= total:
+        return widened
+    scaled = scaled_to_page(table.pasted_widths, padding_pt=_PADDING_HORIZONTAL_PT, total=total)
+    if scaled is not None or any(merge.columns > 1 for merge in _table_merges(element, table)):
+        return scaled
+    return fitted_table_column_widths(
+        _cell_texts(element, table), total=total, header_rows=table.header_rows
+    )
+
+
 def _default_width_total(
     document: _Json, table: TableStyleTarget, columns: tuple[_ColumnProperties, ...]
 ) -> int | None:
@@ -777,6 +818,13 @@ def _equal_fixed_twips(columns: tuple[_ColumnProperties, ...], count: int) -> in
     if len(columns) != count or len(widths) != 1:
         return None
     return next(iter(widths))
+
+
+def _fixed_widths_twips(columns: tuple[_ColumnProperties, ...], count: int) -> tuple[int, ...]:
+    widths = [width for column in columns if (width := _fixed_width_twips(column)) is not None]
+    if not len(widths) == len(columns) == count:
+        raise ValueError
+    return tuple(widths)
 
 
 def _fixed_width_twips(column: _ColumnProperties) -> int | None:
@@ -805,10 +853,18 @@ def _table_target(
     table_rows = [obj(row) for row in array(table["tableRows"])]
     if not 0 < columns <= _MAX_COLUMNS or len(table_rows) != rows:
         return None
+    pasted_widths: tuple[int, ...] = ()
+    pasted = without_pasted_styles(table_rows, _covered_cells(table_rows, columns))
+    if pasted is not None:
+        table_rows = list(pasted.rows)
+        pasted_widths = _fixed_widths_twips(_table_columns(element), columns)
     if (header_rows := _leading_header_rows(table_rows)) is None:
         return None
     if header_rows == 0 and _bold_label_row(table_rows):
         header_rows = 1
+    may_only_arrange_text = pasted is not None and not pasted.bordered and header_rows == 0
+    if may_only_arrange_text:
+        return None
     if not all(
         _plain_row(row, columns, shaded=index >= header_rows)
         for index, row in enumerate(table_rows)
@@ -824,6 +880,15 @@ def _table_target(
         rows=rows,
         columns=columns,
         header_rows=header_rows,
+        pasted_widths=pasted_widths,
+    )
+
+
+def _covered_cells(rows: list[_Json], columns: int) -> frozenset[CellPosition]:
+    return frozenset(
+        position
+        for merge in _merged_cells(rows, columns) or ()
+        for position in merge.positions() - {CellPosition(merge.row, merge.column)}
     )
 
 
@@ -918,27 +983,21 @@ def _cell_span(style: _Json) -> _CellSpan | None:
 
 
 @dataclass(frozen=True, slots=True)
-class _CellPosition:
-    row: int
-    column: int
-
-
-@dataclass(frozen=True, slots=True)
 class _MergedCell:
     row: int
     column: int
     rows: int
     columns: int
 
-    def covers(self, cell: _CellPosition) -> bool:
+    def covers(self, cell: CellPosition) -> bool:
         return (
             self.row <= cell.row < self.row + self.rows
             and self.column <= cell.column < self.column + self.columns
         )
 
-    def positions(self) -> frozenset[_CellPosition]:
+    def positions(self) -> frozenset[CellPosition]:
         return frozenset(
-            _CellPosition(row, column)
+            CellPosition(row, column)
             for row in range(self.row, self.row + self.rows)
             for column in range(self.column, self.column + self.columns)
         )
@@ -946,7 +1005,7 @@ class _MergedCell:
     def crosses_row(self, boundary: int) -> bool:
         return self.row < boundary < self.row + self.rows
 
-    def interior_borders(self, cell: _CellPosition) -> frozenset[str]:
+    def interior_borders(self, cell: CellPosition) -> frozenset[str]:
         if not self.covers(cell):
             return frozenset()
         inside = {
@@ -972,7 +1031,7 @@ def _merged_cells(rows: list[_Json], columns: int) -> tuple[_MergedCell, ...] | 
 
 
 def _merges_fit(merges: list[_MergedCell], cells: list[list[_Json]], columns: int) -> bool:
-    covered: set[_CellPosition] = set()
+    covered: set[CellPosition] = set()
     for merge in merges:
         if merge.row + merge.rows > len(cells) or merge.column + merge.columns > columns:
             return False
@@ -980,7 +1039,7 @@ def _merges_fit(merges: list[_MergedCell], cells: list[list[_Json]], columns: in
         if region & covered:
             return False
         covered |= region
-        hidden = region - {_CellPosition(merge.row, merge.column)}
+        hidden = region - {CellPosition(merge.row, merge.column)}
         if not all(_blank_cell(cells[cell.row][cell.column]) for cell in hidden):
             return False
     return True
@@ -992,7 +1051,7 @@ def _blank_cell(cell: _Json) -> bool:
     )
 
 
-def _interior_borders(merges: tuple[_MergedCell, ...], cell: _CellPosition) -> frozenset[str]:
+def _interior_borders(merges: tuple[_MergedCell, ...], cell: CellPosition) -> frozenset[str]:
     return frozenset(key for merge in merges for key in merge.interior_borders(cell))
 
 
@@ -1385,15 +1444,28 @@ def _project_cells(tabs: dict[DocsTabId, _Json], table: TableStyleTarget, *, app
         if len(cells) != table.columns:
             raise ValueError
         for column, cell_value in enumerate(cells):
-            interior = _interior_borders(merges, _CellPosition(index, column))
-            _project_cell(obj(cell_value), expected, interior, applied=applied)
+            interior = _interior_borders(merges, CellPosition(index, column))
+            _project_cell(
+                obj(cell_value),
+                expected,
+                interior,
+                applied=applied,
+                pasted=bool(table.pasted_widths),
+            )
 
 
-def _project_cell(cell: _Json, expected: _Json, interior: frozenset[str], *, applied: bool) -> None:
+def _project_cell(
+    cell: _Json, expected: _Json, interior: frozenset[str], *, applied: bool, pasted: bool
+) -> None:
     style = obj(cell.get("tableCellStyle", {}))
     for key, wanted in expected.items():
         written = style.pop(key, None)
-        matched = written is None if key in interior else _matches(written, wanted)
+        if key in interior:
+            matched = written is None or (
+                pasted and is_border_docs_keeps_inside_pasted_merge(written)
+            )
+        else:
+            matched = _matches(written, wanted)
         if applied and not matched:
             raise ValueError
     if "tableCellStyle" in cell and not style:
@@ -1422,6 +1494,9 @@ def _project_widths(value: _Json, table: TableStyleTarget, *, applied: bool) -> 
             _fixed_width_twips(column) != width
             for column, width in zip(columns, table.widths, strict=True)
         ):
+            raise ValueError
+    elif table.pasted_widths:
+        if _fixed_widths_twips(columns, table.columns) != table.pasted_widths:
             raise ValueError
     elif not (
         _evenly_distributed(columns, table.columns)

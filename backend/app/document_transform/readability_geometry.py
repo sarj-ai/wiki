@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -46,6 +47,14 @@ class _Geometry(_GeometryModel):
     flipped: bool = Field(default=False, alias="flipPageOrientation")
     columns: list[_Column] = Field(default_factory=list, alias="columnProperties")
     document_format: _DocumentFormat = Field(default=_DocumentFormat(), alias="documentFormat")
+
+
+def pageless_tab(tab: Mapping[str, JsonValue]) -> bool:
+    match tab.get("documentStyle"):
+        case {"documentFormat": {"documentMode": mode}}:
+            return mode != "PAGES"
+        case _:
+            return False
 
 
 def readable_table_width(
