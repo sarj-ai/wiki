@@ -354,6 +354,10 @@ class GeminiModelPolicy:
     review_timeout: timedelta | None = None
     writer_review_reserve: timedelta = timedelta(0)
 
+    @property
+    def effective_review_timeout(self) -> timedelta:
+        return self.timeout if self.review_timeout is None else self.review_timeout
+
     def __post_init__(self) -> None:
         if self.writer_review_reserve < timedelta(0):
             msg = "Writer review reserve must not be negative"
@@ -922,12 +926,7 @@ class VertexGeminiPatchGenerator(PatchGenerator):
             )
         for attempt in range(first_attempt, _MAX_REVIEW_ATTEMPTS + 1):
             if progress.durable:
-                # Admit before durably counting the call. An interrupted or
-                # ambiguous provider call consumes its attempt across restarts.
-                _model_request_timeout_seconds(
-                    self._policy.review_timeout or self._policy.timeout,
-                    minimum_budget=_MIN_REVIEW_ATTEMPT_BUDGET,
-                )
+                self._require_review_budget_before_the_attempt_is_counted()
             await progress.begin(attempt)
             try:
                 reviews = await self._review_once(model=model, pairs=pairs)
@@ -949,6 +948,12 @@ class VertexGeminiPatchGenerator(PatchGenerator):
                 return decision
         raise exhausted_model_failure(last_error) from _model_failure_cause(last_error)
 
+    def _require_review_budget_before_the_attempt_is_counted(self) -> None:
+        _model_request_timeout_seconds(
+            self._policy.effective_review_timeout,
+            minimum_budget=_MIN_REVIEW_ATTEMPT_BUDGET,
+        )
+
     async def _review_once(self, *, model: str, pairs: list[_ReviewPair]) -> PatchReviewEnvelope:
         prompt = _review_prompt(pairs)
         logger.info(
@@ -958,9 +963,7 @@ class VertexGeminiPatchGenerator(PatchGenerator):
             model_review_prompt_characters=len(prompt),
         )
         seconds = _model_request_timeout_seconds(
-            self._policy.timeout
-            if self._policy.review_timeout is None
-            else self._policy.review_timeout,
+            self._policy.effective_review_timeout,
             minimum_budget=_MIN_REVIEW_ATTEMPT_BUDGET,
         )
         async with asyncio.timeout(seconds):
