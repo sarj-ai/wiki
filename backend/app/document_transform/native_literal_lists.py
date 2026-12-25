@@ -19,6 +19,11 @@ from app.document_transform.readability_json import (
     obj,
     plain_text,
 )
+from app.document_transform.unordered_numbering import (
+    UnorderedSet,
+    disc_definition,
+    unordered_sets,
+)
 from app.identifiers import DocsRevisionId, DocsTabId, FileId
 
 
@@ -52,11 +57,22 @@ class LiteralListPlan(BaseModel):
     tab_id: DocsTabId
     marker_range: Mapping[str, JsonValue]
     starts: tuple[tuple[int, ...], ...]
+    numbered_list_ids: tuple[str, ...] = ()
     source_sha256: _ListDigest
     expected_sha256: _ListDigest
     requests: tuple[Mapping[str, JsonValue], ...] = Field(min_length=1, max_length=3 * _MAX_ITEMS)
     completed_revision_id: DocsRevisionId | None = None
     declined: Literal["provider_rejected"] | None = None
+
+    @property
+    def converted_detail(self) -> str:
+        typed = "Typed list markers became native bullets."
+        numbered = "Numbered lists with no set order became bulleted lists."
+        return " ".join(
+            detail
+            for detail, applies in ((typed, self.starts), (numbered, self.numbered_list_ids))
+            if applies
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,14 +81,18 @@ class LiteralListProvider:
     apply: Callable[[FileId, LiteralListPlan, UUID], Awaitable[LiteralListPlan]]
 
 
-def plan_literal_lists(document: dict[str, JsonValue]) -> LiteralListPlan | None:
+def plan_literal_lists(
+    document: dict[str, JsonValue], numbered_list_ids: tuple[str, ...] = ()
+) -> LiteralListPlan | None:
     try:
-        return _plan(document)
+        return _plan(document, numbered_list_ids)
     except KeyError, TypeError, ValueError, IndexError:
         return None
 
 
-def _plan(document: dict[str, JsonValue]) -> LiteralListPlan | None:
+def _plan(
+    document: dict[str, JsonValue], numbered_list_ids: tuple[str, ...]
+) -> LiteralListPlan | None:
     tabs = tuple(bodies(document))
     revision = document.get("revisionId")
     if len(tabs) != 1 or not isinstance(revision, str) or not revision:
@@ -81,7 +101,12 @@ def _plan(document: dict[str, JsonValue]) -> LiteralListPlan | None:
     elements = [obj(item) for item in content(tab)]
     groups = _eligible_groups(elements)
     source_starts = tuple(integer(item["startIndex"]) for group in groups for item in group)
-    if not source_starts or len(source_starts) > _MAX_ITEMS:
+    numbered = tuple(item for item in unordered_sets(document) if item.list_id in numbered_list_ids)
+    if (
+        not (source_starts or numbered)
+        or len(source_starts) > _MAX_ITEMS
+        or len(numbered) != len(numbered_list_ids)
+    ):
         return None
 
     expected = deepcopy(document)
@@ -99,6 +124,10 @@ def _plan(document: dict[str, JsonValue]) -> LiteralListPlan | None:
     )
     for group_starts in starts:
         requests.extend(_project_group(tab_id, group_starts, expected_items))
+    if numbered:
+        requests.extend(
+            _project_numbered(tab_id, obj(expected_tab["lists"]), numbered, source_starts)
+        )
     return LiteralListPlan(
         revision_id=DocsRevisionId(revision),
         tab_id=tab_id,
@@ -106,10 +135,33 @@ def _plan(document: dict[str, JsonValue]) -> LiteralListPlan | None:
             tab_id, integer(elements[-1]["endIndex"]) - 1, integer(elements[-1]["endIndex"])
         ),
         starts=starts,
+        numbered_list_ids=numbered_list_ids,
         source_sha256=document_digest(document),
         expected_sha256=_projection_digest(expected, expected_tab),
         requests=tuple(requests),
     )
+
+
+def _project_numbered(
+    tab_id: DocsTabId,
+    expected_lists: dict[str, JsonValue],
+    numbered: tuple[UnorderedSet, ...],
+    source_starts: tuple[int, ...],
+) -> list[dict[str, JsonValue]]:
+    expected_lists.update({item.list_id: disc_definition() for item in numbered})
+    return [
+        _bullet_request(tab_id, _shift(item.start, source_starts), _shift(item.end, source_starts))
+        for item in numbered
+    ]
+
+
+def _bullet_request(tab_id: DocsTabId, start: int, end: int) -> dict[str, JsonValue]:
+    return {
+        "createParagraphBullets": {
+            "range": _range(tab_id, start, end),
+            "bulletPreset": _PRESET,
+        }
+    }
 
 
 def _paragraph_positions(values: Sequence[JsonValue]) -> dict[int, dict[str, JsonValue]]:
@@ -123,12 +175,7 @@ def _project_group(
 ) -> list[dict[str, JsonValue]]:
     first, *_, last = starts
     requests: list[dict[str, JsonValue]] = [
-        {
-            "createParagraphBullets": {
-                "range": _range(tab_id, first, integer(expected_items[last]["endIndex"]) - 1),
-                "bulletPreset": _PRESET,
-            }
-        }
+        _bullet_request(tab_id, first, integer(expected_items[last]["endIndex"]) - 1)
     ]
     for start in starts:
         source = expected_items[start]

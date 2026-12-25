@@ -571,7 +571,7 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             code="native_literal_lists_converted"
             if completed.completed_revision_id
             else "native_literal_lists_provider_rejected",
-            detail="Typed list markers became native bullets."
+            detail=completed.converted_detail
             if completed.completed_revision_id
             else "Google Docs declined the native list conversion.",
             severity=FindingSeverity.INFORMATIONAL,
