@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Literal, TypedDict, assert_never
+from typing import Annotated, Any, Literal, TypedDict, assert_never
 from urllib.parse import urlsplit
 
 from pydantic import ConfigDict, Field
@@ -18,6 +18,9 @@ from app.identifiers import DocsRevisionId, DocsSegmentId, DocsTabId
 MAX_FOOTER_URL_LENGTH = 200
 FIRST_PRINTABLE_CODEPOINT = 32
 FOOTER_LINK_CAPTION = "Open in Wiki"
+
+
+type _NonemptyRequest = Annotated[DocsRequest, Field(min_length=1)]
 
 
 class FooterAction(StrEnum):
@@ -59,12 +62,7 @@ class FooterBatchBody(TypedDict):
 class WritingFooterPlan:
     action: Literal[FooterAction.CREATE, FooterAction.POPULATE]
     revision_id: DocsRevisionId
-    first_request: DocsRequest = Field(min_length=1)
-    remaining_requests: tuple[DocsRequest, ...] = ()
-
-    @property
-    def requests(self) -> tuple[DocsRequest, *tuple[DocsRequest, ...]]:
-        return self.first_request, *self.remaining_requests
+    requests: tuple[_NonemptyRequest, ...] = Field(min_length=1)
 
     def batch_body(self) -> FooterBatchBody:
         # CAS also protects empty-footer plans from concurrent custom edits.
@@ -113,12 +111,14 @@ def plan_native_footer(
         return WritingFooterPlan(
             FooterAction.CREATE,
             revision_id,
-            {
-                "createFooter": {
-                    "type": "DEFAULT",
-                    "sectionBreakLocation": {"index": 0, "tabId": tab_id},
-                }
-            },
+            (
+                {
+                    "createFooter": {
+                        "type": "DEFAULT",
+                        "sectionBreakLocation": {"index": 0, "tabId": tab_id},
+                    }
+                },
+            ),
         )
     if not isinstance(footer_id, str):
         return NonWritingFooterPlan(FooterAction.NEEDS_REVIEW, revision_id)
@@ -138,7 +138,7 @@ def plan_native_footer(
         return NonWritingFooterPlan(FooterAction.UNCHANGED, revision_id)
     if text != "\n":
         return NonWritingFooterPlan(FooterAction.PRESERVE, revision_id)
-    first, *remaining = _population_requests(
+    requests = _population_requests(
         tab_id=tab_id,
         footer_id=DocsSegmentId(footer_id),
         short_link=short_link,
@@ -147,8 +147,7 @@ def plan_native_footer(
     return WritingFooterPlan(
         FooterAction.POPULATE,
         revision_id,
-        first,
-        tuple(remaining),
+        requests,
     )
 
 

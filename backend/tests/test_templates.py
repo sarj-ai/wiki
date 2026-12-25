@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import override
 from uuid import uuid7
@@ -83,7 +83,9 @@ class _Cache(CacheService):
         return self.values.get((namespace, key))
 
     @override
-    async def get_many(self, namespace: CacheNamespace, keys: list[str]) -> dict[str, JsonValue]:
+    async def get_many(
+        self, namespace: CacheNamespace, keys: Sequence[str]
+    ) -> dict[str, JsonValue]:
         return {
             key: value for key in keys if (value := self.values.get((namespace, key))) is not None
         }

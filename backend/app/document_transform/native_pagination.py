@@ -741,7 +741,7 @@ def _spacer_style_values_known(style: object) -> bool:
 
 def _page_boundaries_known(native: dict[str, JsonValue], body: dict[str, JsonValue]) -> bool:
     try:
-        scopes = tuple(_PageScope.model_validate(scope) for scope in (native, body))
+        scopes = (_PageScope.model_validate(native), _PageScope.model_validate(body))
     except ValueError:
         return False
     return all(

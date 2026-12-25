@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import asyncio
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import cache
@@ -200,7 +200,7 @@ class CacheService(ABC):
     async def get_many(
         self,
         namespace: CacheNamespace,
-        keys: list[str],
+        keys: Sequence[str],
     ) -> dict[str, JsonValue]: ...
 
     @abstractmethod
@@ -275,7 +275,7 @@ class CachePSqlService(CacheService):
     async def get_many(
         self,
         namespace: CacheNamespace,
-        keys: list[str],
+        keys: Sequence[str],
     ) -> dict[str, JsonValue]:
         if not keys:
             return {}
@@ -410,8 +410,8 @@ class CachePSqlService(CacheService):
     def _unprotect_rows(
         self,
         namespace: CacheNamespace,
-        physical_by_logical: dict[str, tuple[str, ...]],
-        rows_by_key: dict[str, JsonValue],
+        physical_by_logical: Mapping[str, tuple[str, ...]],
+        rows_by_key: Mapping[str, JsonValue],
     ) -> dict[str, JsonValue]:
         values: dict[str, JsonValue] = {}
         for logical_key, physical_keys in physical_by_logical.items():

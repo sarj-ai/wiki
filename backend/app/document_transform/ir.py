@@ -183,12 +183,6 @@ class TextBlock:
 
 
 @dataclass(frozen=True, slots=True)
-class BlockClassification:
-    kind: BlockKind
-    level: int | None
-
-
-@dataclass(frozen=True, slots=True)
 class DocumentIR:
     title: str
     blocks: tuple[TextBlock, ...]
@@ -682,20 +676,18 @@ def _parse_structural_element(
     paragraph_style = paragraph_data.get("paragraphStyle", {})
     if not isinstance(paragraph_style, dict):
         raise UnsupportedSourceError
-    classification = _classify_block(paragraph_style)
+    heading_level = _paragraph_level(paragraph_style)
     bullet = paragraph_data.get("bullet")
     if "bullet" in paragraph_data and not isinstance(bullet, dict):
         raise UnsupportedSourceError
-    if isinstance(bullet, dict) and classification.kind == BlockKind.PARAGRAPH:
-        classification = BlockClassification(BlockKind.LIST_ITEM, None)
     editable = not captured.contains_non_text and _paragraph_is_editable(
         captured.runs, paragraph_data, start=start, end=end
     )
     block = TextBlock(
         id=f"b{ordinal}",
-        kind=classification.kind,
+        kind=_block_kind(heading_level, bulleted=isinstance(bullet, dict)),
         text=text,
-        level=classification.level,
+        level=heading_level,
         source_range=SourceRange(
             start_index=start,
             end_index=end - 1,
@@ -1314,18 +1306,21 @@ def _terminal_run_offsets_match(
     return cursor == end
 
 
-def _classify_block(paragraph_style: dict[object, object]) -> BlockClassification:
+def _block_kind(heading_level: int | None, *, bulleted: bool) -> BlockKind:
+    if heading_level is not None:
+        return BlockKind.HEADING
+    return BlockKind.LIST_ITEM if bulleted else BlockKind.PARAGRAPH
+
+
+def _paragraph_level(paragraph_style: Mapping[object, object]) -> int | None:
     named_style = str(paragraph_style.get("namedStyleType", "NORMAL_TEXT"))
     if named_style.startswith("HEADING_"):
-        return BlockClassification(
-            BlockKind.HEADING,
-            int(named_style.rsplit("_", maxsplit=1)[-1]),
-        )
+        return int(named_style.rsplit("_", maxsplit=1)[-1])
     if named_style == "TITLE":
-        return BlockClassification(BlockKind.HEADING, 1)
+        return 1
     if named_style == "SUBTITLE":
-        return BlockClassification(BlockKind.HEADING, 2)
-    return BlockClassification(BlockKind.PARAGRAPH, None)
+        return 2
+    return None
 
 
 def is_short_bold_title(text: str) -> bool:
