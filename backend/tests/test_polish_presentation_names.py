@@ -119,7 +119,7 @@ def test_truncation_never_splits_a_token_or_grapheme(token: str) -> None:
     [
         ("Company values", "Company Values"),
         ("👩🏽‍💻 Engineering", "👩🏽‍💻 Engineering"),
-        ("x" * 60, "X" + "x" * 59),
+        ("x" * 50, "X" + "x" * 49),
         ("security review 2026-09-04", "Security Review"),
     ],
 )
@@ -154,7 +154,7 @@ def test_generic_names_and_sibling_collisions_are_deterministic() -> None:
         "Goals and Actions",
         "Goals and Actions (2)",
     ]
-    assert all(utf16_length(rename.title) <= 60 for rename in plan.renames)
+    assert all(utf16_length(rename.title) <= 50 for rename in plan.renames)
     assert (
         plan_tab_names(document, _tabs("Goals", "🎯 Goals"))
         .renames[0]

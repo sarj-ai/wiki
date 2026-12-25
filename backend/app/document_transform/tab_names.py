@@ -15,7 +15,7 @@ from app.document_transform.naming import (
 from app.identifiers import DocsTabId
 
 
-MAX_TAB_TITLE_UNITS = 60
+MAX_TAB_TITLE_UNITS = 50
 _MAX_LEAD_IN_WORDS = 12
 _GENERIC_DOCUMENT_TITLES = frozenset(
     {"document", "untitled document", "new document", "overview", "introduction"}
