@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Callable, Hashable, Iterator, Mapping
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field as dataclass_field, replace  # ruff: ignore[banned-api] - Existing use baselined at the 9.590.0 bump.
-from functools import cache
+from functools import cache, partial
 import hashlib
 from http import HTTPStatus
 from io import BytesIO
@@ -266,6 +266,7 @@ from app.document_transform.tab_metadata import (
 )
 from app.document_transform.tab_names import plan_tab_names
 from app.document_transform.tab_structure_execution import StructureProvider
+from app.document_transform.unordered_numbering import unordered_sets
 from app.document_transform.verification import BrandVerification, ExistingBrandVerification
 from app.drive.retry import (
     CompletedDownload,
@@ -474,7 +475,13 @@ class GoogleDocumentGateway(DocumentGateway):
             or snapshot.revision_id != required_revision_id
         ):
             raise SourceChangedError
-        plan = plan_literal_lists(snapshot.google_document)
+        numbered: tuple[str, ...] = ()
+        if candidates := unordered_sets(snapshot.google_document):
+            exported = await asyncio.to_thread(self._export_plain_text_sync, source.file_id)
+            numbered = tuple(
+                item.list_id for item in candidates if item.is_visibly_numbered_in(exported)
+            )
+        plan = plan_literal_lists(snapshot.google_document, numbered)
         if plan is not None and await asyncio.to_thread(self._comments_absent_sync, source.file_id):
             return plan
         return None
@@ -486,7 +493,7 @@ class GoogleDocumentGateway(DocumentGateway):
             document_id,
             plan,
             f"sarj_literal_lists_{operation_id.hex}",
-            replan=plan_literal_lists,
+            replan=partial(plan_literal_lists, numbered_list_ids=plan.numbered_list_ids),
             verify=verify_literal_lists,
         )
 
@@ -778,6 +785,13 @@ class GoogleDocumentGateway(DocumentGateway):
                 body={"writeControl": {"requiredRevisionId": revision_id}, "requests": requests},
             )
         )
+
+    def _export_plain_text_sync(self, source_id: FileId) -> str:
+        request = self._drive().files().export(fileId=source_id, mimeType="text/plain")
+        try:
+            return self._execute_bytes(request).decode()
+        except DocumentGatewayError, UnicodeDecodeError:
+            return ""
 
     def _comments_absent_sync(self, source_id: FileId) -> bool:
         token: str | None = None
