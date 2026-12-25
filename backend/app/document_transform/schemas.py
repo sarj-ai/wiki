@@ -36,6 +36,7 @@ from app.document_transform.native_date_flow import NativeDateCheckpoint
 from app.document_transform.native_fonts.proof import NativeFontBlockId, NativeFontProof
 from app.document_transform.native_footer_flow import NativeFooterCheckpoint
 from app.document_transform.native_footnotes import FootnotePlan
+from app.document_transform.native_heading_ornaments import HeadingOrnamentPlan
 from app.document_transform.native_literal_lists import LiteralListPlan
 from app.document_transform.native_pagination import MAX_PAGINATION_RULES, NativePaginationRule
 from app.document_transform.native_paragraph_layout import NativeParagraphLayout
@@ -460,6 +461,8 @@ class InPlacePlan(TabNamingStateModel):
     literal_list_result: DocumentTransformResult | None = None
     footnotes: FootnotePlan | None = None
     footnote_result: DocumentTransformResult | None = None
+    heading_ornaments: HeadingOrnamentPlan | None = None
+    heading_ornament_result: DocumentTransformResult | None = None
     visual_authority_block_ids: tuple[
         Annotated[NativeFontBlockId, StringConstraints(pattern=r"^b[0-9]+$", max_length=12)], ...
     ] = Field(default=(), max_length=MAX_DOCUMENT_BLOCKS)

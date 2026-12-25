@@ -497,17 +497,35 @@ class DocumentTransformExecutor(DocumentTransformRunner):
             result = await self._finish_readability(
                 operation_id=operation_id, request=request, result=result
             )
-        if (
-            not isinstance(self._checkpoint, CompletedInPlaceCheckpoint)
-            or self._checkpoint.footnotes is None
-        ):
-            result = await self._finish_literal_lists(
-                operation_id=operation_id, request=request, result=result
-            )
-        result = await self._finish_footnotes(
+        result = await self._finish_typed_structure(
             operation_id=operation_id, request=request, result=result
         )
         return await self._finish_native_chips(
+            operation_id=operation_id, request=request, result=result
+        )
+
+    async def _finish_typed_structure(
+        self,
+        *,
+        operation_id: uuid.UUID,
+        request: DocumentTransformRequest,
+        result: DocumentTransformResult,
+    ) -> DocumentTransformResult:
+        saved = self._checkpoint
+        resumed = saved if isinstance(saved, CompletedInPlaceCheckpoint) else None
+        footnotes_finished = resumed is not None and resumed.heading_ornaments is not None
+        lists_finished = footnotes_finished or (
+            resumed is not None and resumed.footnotes is not None
+        )
+        if not lists_finished:
+            result = await self._finish_literal_lists(
+                operation_id=operation_id, request=request, result=result
+            )
+        if not footnotes_finished:
+            result = await self._finish_footnotes(
+                operation_id=operation_id, request=request, result=result
+            )
+        return await self._finish_heading_ornaments(
             operation_id=operation_id, request=request, result=result
         )
 
@@ -635,6 +653,72 @@ class DocumentTransformExecutor(DocumentTransformRunner):
                     "current_revision_id": completed.completed_revision_id,
                     "footnotes": completed,
                     "footnote_result": result,
+                }
+            )
+        )
+        return result
+
+    async def _finish_heading_ornaments(
+        self,
+        *,
+        operation_id: uuid.UUID,
+        request: DocumentTransformRequest,
+        result: DocumentTransformResult,
+    ) -> DocumentTransformResult:
+        checkpoint = self._checkpoint
+        provider = self._gateway.heading_ornament_provider
+        if (
+            request.mode is not TransformMode.FORMAT
+            or provider is None
+            or not isinstance(checkpoint, CompletedInPlaceCheckpoint)
+            or result.output_revision_id is None
+            or _is_complex_structure_safe_noop(checkpoint)
+        ):
+            return result
+        plan = checkpoint.heading_ornaments
+        if plan is None:
+            if not isinstance(request.source, DriveFileSource):
+                raise OutputConflictError
+            if (plan := await provider.plan(request.source, result.output_revision_id)) is None:
+                return result
+            checkpoint = await self._save_checkpoint(
+                checkpoint.model_copy(
+                    update={"heading_ornaments": plan, "heading_ornament_result": result}
+                )
+            )
+        if result.output.file_id != checkpoint.document_id or result.output_revision_id != (
+            plan.completed_revision_id or plan.revision_id
+        ):
+            raise OutputConflictError
+        completed = await provider.apply(checkpoint.document_id, plan, operation_id)
+        if completed == plan:
+            return result
+        removed = completed.declined is None
+        revision = completed.completed_revision_id or result.output_revision_id
+        result = result.model_copy(
+            update={
+                "changed": result.changed or removed,
+                "output_revision_id": revision,
+                "findings": [
+                    *result.findings,
+                    TransformFinding(
+                        code="heading_ornaments_removed"
+                        if removed
+                        else "heading_ornaments_provider_rejected",
+                        detail="Decorative emoji were removed from headings; the wording was kept."
+                        if removed
+                        else "Google Docs declined to remove decorative emoji from headings.",
+                        severity=FindingSeverity.INFORMATIONAL,
+                    ),
+                ],
+            }
+        )
+        await self._save_checkpoint(
+            checkpoint.model_copy(
+                update={
+                    "current_revision_id": revision,
+                    "heading_ornaments": completed,
+                    "heading_ornament_result": result,
                 }
             )
         )
@@ -3667,7 +3751,9 @@ def _saved_finishing_result(
     operation_id: uuid.UUID,
     request: DocumentTransformRequest,
 ) -> DocumentTransformResult | None:
-    if checkpoint.footnotes is not None:
+    if checkpoint.heading_ornaments is not None:
+        result = checkpoint.heading_ornament_result
+    elif checkpoint.footnotes is not None:
         result = checkpoint.footnote_result
     elif checkpoint.literal_lists is not None:
         result = checkpoint.literal_list_result
