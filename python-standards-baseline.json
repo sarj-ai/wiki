@@ -387,8 +387,7 @@
     "SARJ714": 1,
     "SARJ724": 1,
     "SARJ728": 3,
-    "SARJ738": 33,
-    "SARJ795": 1
+    "SARJ738": 33
   },
   "backend/app/document_transform/limits.py": {
     "SARJ434": 1
@@ -610,8 +609,7 @@
     "SARJ702": 3,
     "SARJ715": 10,
     "SARJ738": 16,
-    "SARJ770": 1,
-    "SARJ795": 1
+    "SARJ770": 1
   },
   "backend/app/document_transform/native_paragraph_layout.py": {
     "SARJ447": 12,
