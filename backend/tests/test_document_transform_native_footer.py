@@ -3,6 +3,7 @@ from __future__ import annotations
 from pydantic import JsonValue, RootModel, ValidationError
 import pytest
 
+from app.document_transform.brand import DocsRequest
 from app.document_transform.native_footer import (
     FooterAction,
     FooterCheckpoint,
@@ -201,6 +202,7 @@ def test_nonwriting_action_cannot_construct_a_write_plan(action: str) -> None:
         )
 
 
-def test_writing_plan_requires_a_nonempty_first_command() -> None:
+@pytest.mark.parametrize("requests", [(), ({},)], ids=["no-command", "empty-command"])
+def test_writing_plan_requires_a_nonempty_first_command(requests: tuple[DocsRequest, ...]) -> None:
     with pytest.raises(ValidationError):
-        WritingFooterPlan(FooterAction.CREATE, DocsRevisionId("rev"), ({},))
+        WritingFooterPlan(FooterAction.CREATE, DocsRevisionId("rev"), requests)

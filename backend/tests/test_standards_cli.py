@@ -135,6 +135,9 @@ class _FindingsRepository:
             capture_output=True,
         )
 
+    def record_linter(self, linter: str) -> None:
+        (self.root / "python-standards-baseline-linter.txt").write_text(f"{linter}\n")
+
     def check_against_previous_commit(self) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [str(self.root / "scripts/check-python-findings-growth.sh"), "HEAD^1"],
@@ -204,6 +207,46 @@ def test_pull_request_is_compared_with_its_base_under_one_linter(
 
     assert result.returncode == expected, result.stderr
     assert reported in result.stderr
+
+
+def test_refreshing_the_baseline_does_not_hide_a_new_finding(
+    findings_repository: _FindingsRepository,
+) -> None:
+    (findings_repository.root / "clean.py").write_text(_FINDING)
+    findings_repository.record_linter(version("sarj-python-lint"))
+    findings_repository.git("commit", "-qam", "refresh")
+
+    result = findings_repository.check_against_previous_commit()
+
+    assert result.returncode == 1
+    assert "clean.py/SARJ477: 0 -> 1" in result.stderr
+
+
+def test_one_linter_on_both_sides_leaves_the_exact_check_in_charge(
+    findings_repository: _FindingsRepository,
+) -> None:
+    findings_repository.record_linter(version("sarj-python-lint"))
+    findings_repository.git("commit", "-qam", "refresh")
+    (findings_repository.root / "clean.py").write_text(_FINDING)
+    findings_repository.git("commit", "-qam", "change")
+
+    result = findings_repository.check_against_previous_commit()
+
+    assert result.returncode == 0
+    assert not result.stdout
+
+
+def test_a_failing_base_scan_fails_the_check(findings_repository: _FindingsRepository) -> None:
+    (findings_repository.root / "link.py").symlink_to("clean.py")
+    findings_repository.git("add", ".")
+    findings_repository.git("commit", "-qm", "symlink")
+    (findings_repository.root / "link.py").unlink()
+    findings_repository.git("commit", "-qam", "remove")
+
+    result = findings_repository.check_against_previous_commit()
+
+    assert result.returncode != 0
+    assert "refusing symlink input" in result.stderr
 
 
 def test_renamed_file_keeps_its_findings(findings_repository: _FindingsRepository) -> None:
