@@ -515,7 +515,7 @@ class GoogleDocumentGateway(DocumentGateway):
             verify=verify_heading_ornaments,
         )
 
-    async def _apply_exact_edit[PlanT: LiteralListPlan | HeadingOrnamentPlan](
+    async def _apply_exact_edit[PlanT: (LiteralListPlan, HeadingOrnamentPlan)](
         self,
         document_id: FileId,
         plan: PlanT,
