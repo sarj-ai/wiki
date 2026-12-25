@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Hashable, Iterator, Mapping
+from collections.abc import Callable, Hashable, Iterator, Mapping
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field as dataclass_field, replace  # ruff: ignore[banned-api] - Existing use baselined at the 9.590.0 bump.
 from functools import cache
@@ -207,6 +207,12 @@ from app.document_transform.native_footnotes import (
     remove_footnote_requests,
     verify_moved_footnotes,
 )
+from app.document_transform.native_heading_ornaments import (
+    HeadingOrnamentPlan,
+    HeadingOrnamentProvider,
+    plan_heading_ornaments,
+    verify_heading_ornaments,
+)
 from app.document_transform.native_literal_lists import (
     LiteralListPlan,
     LiteralListProvider,
@@ -378,6 +384,10 @@ class _DocumentsProvider(Protocol):
     def documents(self) -> object: ...
 
 
+class _ExactEditVerifier[PlanT](Protocol):
+    def __call__(self, document: dict[str, JsonValue], plan: PlanT, *, marker: str) -> bool: ...
+
+
 @runtime_checkable
 class _BoundaryCallable(Protocol):
     def __call__(self, *args: object, **kwargs: object) -> object: ...
@@ -472,19 +482,60 @@ class GoogleDocumentGateway(DocumentGateway):
     async def _apply_literal_lists(
         self, document_id: FileId, plan: LiteralListPlan, operation_id: uuid.UUID
     ) -> LiteralListPlan:
-        marker = f"sarj_literal_lists_{operation_id.hex}"
+        return await self._apply_exact_edit(
+            document_id,
+            plan,
+            f"sarj_literal_lists_{operation_id.hex}",
+            replan=plan_literal_lists,
+            verify=verify_literal_lists,
+        )
+
+    async def _plan_heading_ornaments(
+        self, source: DriveFileSource, required_revision_id: DocsRevisionId
+    ) -> HeadingOrnamentPlan | None:
+        snapshot = await self.load_drive_source(source)
+        if (
+            not isinstance(snapshot, NativeDocumentSnapshot)
+            or snapshot.revision_id != required_revision_id
+        ):
+            raise SourceChangedError
+        plan = plan_heading_ornaments(snapshot.google_document)
+        if plan is not None and await asyncio.to_thread(self._comments_absent_sync, source.file_id):
+            return plan
+        return None
+
+    async def _apply_heading_ornaments(
+        self, document_id: FileId, plan: HeadingOrnamentPlan, operation_id: uuid.UUID
+    ) -> HeadingOrnamentPlan:
+        return await self._apply_exact_edit(
+            document_id,
+            plan,
+            f"sarj_heading_ornaments_{operation_id.hex}",
+            replan=plan_heading_ornaments,
+            verify=verify_heading_ornaments,
+        )
+
+    async def _apply_exact_edit[PlanT: LiteralListPlan | HeadingOrnamentPlan](
+        self,
+        document_id: FileId,
+        plan: PlanT,
+        marker: str,
+        *,
+        replan: Callable[[dict[str, JsonValue]], PlanT | None],
+        verify: _ExactEditVerifier[PlanT],
+    ) -> PlanT:
         marker_range = dict(plan.marker_range)
         requests = [dict(request) for request in plan.requests]
         expected_range = post_mutation_marker_range(marker_range, requests)
         document = await self._read_readability_document(document_id)
         if plan.declined is not None:
-            if plan_literal_lists(document) != plan.model_copy(update={"declined": None}):
+            if replan(document) != plan.model_copy(update={"declined": None}):
                 raise SourceChangedError
             return plan
         if not _has_exact_named_range(document, marker, expected_range):
             if (
                 plan.completed_revision_id is not None
-                or plan_literal_lists(document) != plan
+                or replan(document) != plan
                 or not await asyncio.to_thread(self._comments_absent_sync, document_id)
             ):
                 raise SourceChangedError
@@ -500,12 +551,12 @@ class GoogleDocumentGateway(DocumentGateway):
                 if exc.http_status != HTTPStatus.BAD_REQUEST:
                     raise
                 document = await self._read_readability_document(document_id)
-                if plan_literal_lists(document) != plan:
+                if replan(document) != plan:
                     raise SourceChangedError from exc
                 return plan.model_copy(update={"declined": "provider_rejected"})
             document = stage.document
         revision = DocsRevisionId(_required_string(document, "revisionId"))
-        if plan.completed_revision_id not in {None, revision} or not verify_literal_lists(
+        if plan.completed_revision_id not in {None, revision} or not verify(
             document, plan, marker=marker
         ):
             raise InPlacePostMutationVerificationError
@@ -685,6 +736,9 @@ class GoogleDocumentGateway(DocumentGateway):
             self._plan_literal_lists, self._apply_literal_lists
         )
         self.footnote_provider = FootnoteProvider(self._plan_footnotes, self._apply_footnotes)
+        self.heading_ornament_provider = HeadingOrnamentProvider(
+            self._plan_heading_ornaments, self._apply_heading_ornaments
+        )
         self.structure_provider = StructureProvider(
             self._get_document_sync, self._write_copy_structure_sync, self._comments_absent_sync
         )
