@@ -112,6 +112,15 @@ def test_rtl_and_astral_titles_are_bounded_and_control_characters_removed():
     assert plan.renames[2].title == "Safe Title Name"
 
 
+def test_long_title_fits_google_docs_and_stays_after_its_emoji_is_removed():
+    title = "Sarj for Clinics: Never Miss a Patient Call Again"
+    tabs = _tabs("Tab 1")
+    (rename,) = plan_tab_names(_document(f"🏥 {title}"), tabs).renames
+    assert rename.title == "🏥 Sarj for Clinics: Never Miss a Patient Call"
+    named = (replace(tabs[0], title=rename.title, icon_emoji=rename.icon_emoji),)
+    assert plan_tab_names(_document(title), named).renames == ()
+
+
 def test_exact_result_verification_rejects_concurrent_rename_or_topology_change():
     document = _document("Roadmap", "Risk register")
     tabs = _tabs("Tab 1", "Existing author title")

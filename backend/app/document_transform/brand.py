@@ -23,6 +23,7 @@ from app.document_transform.gateway import TabHeader
 from app.document_transform.ir import (
     ARABIC_FONT_FAMILY,
     LISTED_BLOCK_KINDS,
+    PROSE_BLOCK_KINDS,
     BlockKind,
     DocumentIR,
     ParagraphIndent,
@@ -39,6 +40,7 @@ from app.document_transform.native_code import plan_native_code_styles
 from app.document_transform.native_prose import NATIVE_TEXT_STYLE_FIELDS
 from app.document_transform.native_terminal import terminal_blank_requests
 from app.document_transform.ruled_headings import HeadingAnchor, RuledHeadingStyle
+from app.document_transform.table_contrast import table_text_has_readable_contrast
 from app.identifiers import DocsTabId
 
 
@@ -1057,12 +1059,24 @@ def authored_indent(block: TextBlock) -> ParagraphIndent | None:
 
 def authored_highlights(block: TextBlock) -> tuple[TextHighlight, ...]:
     if (
-        block.kind is not BlockKind.PARAGRAPH
+        block.kind not in PROSE_BLOCK_KINDS
         or block.requires_font_only_format
         or block.source_style_text_sha256 != block.sha256
+        or (block.kind is BlockKind.HEADING and not _heading_stays_readable(block))
     ):
         return ()
     return block.authored_highlights
+
+
+def _heading_stays_readable(block: TextBlock) -> bool:
+    text = _rgb_color(paragraph_color(block, SarjBrandProfile()))
+    return all(
+        table_text_has_readable_contrast(
+            {"foregroundColor": {"color": {"rgbColor": {**text}}}},
+            {"color": {"rgbColor": {**_rgb_color(span.color)}}},
+        )
+        for span in block.authored_highlights
+    )
 
 
 def authored_text_colors(block: TextBlock) -> tuple[TextHighlight, ...]:

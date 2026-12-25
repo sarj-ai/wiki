@@ -55,6 +55,7 @@ class BlockKind(StrEnum):
 
 
 LISTED_BLOCK_KINDS = frozenset({BlockKind.LIST_ITEM, BlockKind.CHECKLIST})
+PROSE_BLOCK_KINDS = frozenset({BlockKind.PARAGRAPH, BlockKind.HEADING})
 
 
 @dataclass(frozen=True, slots=True)
@@ -524,7 +525,7 @@ def rewrite_markdown(
         cursor = end
         replacement = transformed_by_id[block.id].text
         if replacement != block.text:
-            if not replacement and block.kind in {BlockKind.PARAGRAPH, BlockKind.HEADING}:
+            if not replacement and block.kind in PROSE_BLOCK_KINDS:
                 deleted = _deleted_markdown_line(source, start=start, end=end, block=block)
                 start, end = deleted.start, deleted.stop
             replacements.append((start, end, replacement))

@@ -25,6 +25,7 @@ from app.document_transform.gateway import (
 )
 from app.document_transform.google_gateway import GoogleDocumentGateway
 from app.document_transform.ir import (
+    BlockKind,
     DocumentIR,
     ParagraphIndent,
     TextHighlight,
@@ -1358,6 +1359,41 @@ async def test_whole_paragraph_highlight_must_read_back_as_planned(
 
     assert verification.content_preserved
     assert verification.brand is expected
+
+
+@pytest.mark.parametrize(
+    ("highlight", "written"),
+    [
+        pytest.param(_CALLOUT, True, id="readable-highlight-kept"),
+        pytest.param(
+            {"color": {"rgbColor": {"blue": 0.5}}}, False, id="dark-highlight-would-hide-the-text"
+        ),
+    ],
+)
+async def test_heading_highlight_is_written_back_only_when_the_heading_stays_readable(
+    *, highlight: JsonObject, written: bool
+) -> None:
+    source = _title_only(f"{_TITLE}\n")
+    paragraph = obj(obj(array(obj(_tab(source)["body"])["content"])[0])["paragraph"])
+    obj(paragraph.setdefault("paragraphStyle", {}))["namedStyleType"] = "HEADING_2"
+    run = obj(obj(array(paragraph["elements"])[0])["textRun"])
+    obj(run["textStyle"])["backgroundColor"] = deepcopy(highlight)
+    inspection = await _inspect(source)
+    parsed = parse_google_document(source, title=_TITLE)
+    fields = [
+        obj(obj(request)["updateTextStyle"])["fields"]
+        for request in build_copy_mutations(
+            parsed,
+            parsed,
+            profile=SarjBrandProfile(),
+            headers=inspection.headers,
+            logo_uri=CURRENT_BRAND_MANIFEST.assets.logo_uri,
+        )
+        if "updateTextStyle" in request and _segment_id(request) is None
+    ]
+
+    assert parsed.blocks[0].kind is BlockKind.HEADING
+    assert ("backgroundColor" in fields) is written
 
 
 def _with_indented_body(document: JsonObject, *, indent: float) -> JsonObject:

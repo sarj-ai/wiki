@@ -8,7 +8,13 @@ from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool
 
 from app.document_transform.errors import InPlaceNeedsReviewError, OutputConflictError
-from app.document_transform.ir import BlockKind, DocumentIR, TextBlock, utf16_length
+from app.document_transform.ir import (
+    PROSE_BLOCK_KINDS,
+    BlockKind,
+    DocumentIR,
+    TextBlock,
+    utf16_length,
+)
 from app.document_transform.native_fields import native_field_groups, native_paragraph_matches
 from app.document_transform.native_fonts.proof import NativeFontBlockId
 from app.document_transform.native_terminal import plan_terminal_blank
@@ -694,7 +700,7 @@ def _blank_spacer_style_known(style: JsonValue) -> bool:
 def _unchanged_spacer_neighbor(block: TextBlock | None) -> TypeGuard[TextBlock]:
     return (
         block is not None
-        and block.kind in {BlockKind.PARAGRAPH, BlockKind.HEADING}
+        and block.kind in PROSE_BLOCK_KINDS
         and block.native_bullet_json is None
         and block.source_style_text_sha256 == block.sha256
     )
