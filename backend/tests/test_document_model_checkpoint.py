@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import timedelta
 import json
 from typing import Never, override
@@ -48,6 +49,32 @@ SOURCE = (
     + "The prose drifts in a gentle breeze, with a warm glow and a soft voice. " * 8
 )
 DRAFT = "Nora will not charge for the three seats."
+STAGED_POLICY = GeminiModelPolicy(
+    project="offline-stage-budgets",
+    location="global",
+    unslop_model="gemini-3.1-pro-preview",
+    fallback_model="gemini-3.1-pro-preview",
+    restyle_model="gemini-3.1-pro-preview",
+    timeout=timedelta(seconds=180),
+    review_timeout=timedelta(seconds=120),
+    writer_review_reserve=timedelta(seconds=60),
+)
+
+
+@pytest.mark.parametrize(
+    ("review_timeout", "expected"),
+    [
+        (None, timedelta(seconds=180)),
+        (timedelta(0), timedelta(0)),
+        (timedelta(seconds=120), timedelta(seconds=120)),
+    ],
+)
+def test_only_an_unset_review_timeout_uses_the_general_timeout(
+    review_timeout: timedelta | None, expected: timedelta
+) -> None:
+    policy = replace(STAGED_POLICY, review_timeout=review_timeout)
+
+    assert policy.effective_review_timeout == expected
 
 
 def _request() -> DocumentTransformRequest:
@@ -418,16 +445,7 @@ async def test_staged_writer_and_reviewer_receive_separate_bounded_sdk_deadlines
             http_options=types.HttpOptions(base_url="http://127.0.0.1:9", httpx_async_client=http),
         )
         real = VertexGeminiPatchGenerator(
-            policy=GeminiModelPolicy(
-                project="offline-stage-budgets",
-                location="global",
-                unslop_model="gemini-3.1-pro-preview",
-                fallback_model="gemini-3.1-pro-preview",
-                restyle_model="gemini-3.1-pro-preview",
-                timeout=timedelta(seconds=180),
-                review_timeout=timedelta(seconds=120),
-                writer_review_reserve=timedelta(seconds=60),
-            ),
+            policy=STAGED_POLICY,
             client=client,
         )
         document = parse_markdown(SOURCE, title="Private staged fixture")
