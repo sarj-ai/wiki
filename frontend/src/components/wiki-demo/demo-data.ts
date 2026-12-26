@@ -121,19 +121,6 @@ export const DEMO_SIDEBAR_ROWS: readonly DemoRow[] = [
     name: "Incident report",
   },
   examplePair(
-    "parent-letter",
-    "Letter to parents",
-    "A school eye check and what to do",
-    {
-      documentId: "1GSxNwqkHsC5AQdAbQaQpyDdMnwkAHCK2U2XDar_eGU0",
-      words: "489",
-    },
-    {
-      documentId: "1lkMWJpzXLNe-nT-3IwJYTia7UCRiVeYiu2TOl4TldNo",
-      words: "304",
-    },
-  ),
-  examplePair(
     "app-update",
     "App update email",
     "What is new in a photo app",
@@ -157,84 +144,6 @@ export const DEMO_SIDEBAR_ROWS: readonly DemoRow[] = [
     {
       documentId: "1fr8CPGBlraOP6b4Oh7kzle1p9F2bhR4oE-p2WgWoBEI",
       words: "247",
-    },
-  ),
-  examplePair(
-    "membership-fees",
-    "Membership fee letter",
-    "New rowing club fees and options",
-    {
-      documentId: "1MjMhgpg49ehKzoX_e9gV2mzjuxI6PPtpcgHJgQWxL68",
-      words: "370",
-    },
-    {
-      documentId: "1QdgyzhCm4wRk9d-hP_qmJCWA1xY6O9v_46Uj7Su1bGk",
-      words: "268",
-    },
-  ),
-  examplePair(
-    "library-renovation",
-    "Library renovation",
-    "Closing dates and borrowing rules",
-    {
-      documentId: "1NRAo1NK_BxD5--q6WOzessvID8Yha42CpqlsVkoYlG8",
-      words: "431",
-    },
-    {
-      documentId: "15Lah4rk2b2DfyU94hMw0FRUYOpbNesjn_nYoxEYi6Rs",
-      words: "329",
-    },
-  ),
-  examplePair(
-    "delivery-rules",
-    "New delivery rules",
-    "Order times, minimums and charges",
-    {
-      documentId: "1jTaPcWGt0c9Dyl2_IHxQpx1SAHNnblIfl4fEPvNks3A",
-      words: "417",
-    },
-    {
-      documentId: "16YFwd1ezG1t6Ds2_tOZEgWK0gkP9qt9mgTeV5JN1XZE",
-      words: "314",
-    },
-  ),
-  examplePair(
-    "volunteer-guide",
-    "Volunteer guide",
-    "First shift at an animal shelter",
-    {
-      documentId: "101NrSrRwjzhopouIE4QyRxs0F8_vNy5E_xB7Yv7aFAM",
-      words: "494",
-    },
-    {
-      documentId: "1QSNzRkZMOD5dPNtfQECKv-YBKWy_DkducAducg5p4uM",
-      words: "381",
-    },
-  ),
-  examplePair(
-    "tenant-letter",
-    "Letter to tenants",
-    "New water pipes in an apartment block",
-    {
-      documentId: "1HCosX3axP5eWKiL3edZfpyuCjoHsOmcPPygqSzjbCck",
-      words: "396",
-    },
-    {
-      documentId: "1tmnD9qzyINJc3CetA7OEWUP08MltI94FGQBwabF921g",
-      words: "311",
-    },
-  ),
-  examplePair(
-    "customer-faq",
-    "Customer FAQ",
-    "Prices and rules of a bike rental",
-    {
-      documentId: "1cpaKuiqTE6S1YdCPERk4CvjeEUt3uTa-DIP5vNrfBnM",
-      words: "1,280",
-    },
-    {
-      documentId: "1qHro5GDiaBm1mWbOf1SmB0pt1cye__EdAB3SAXZmsXs",
-      words: "1,029",
     },
   ),
   {
