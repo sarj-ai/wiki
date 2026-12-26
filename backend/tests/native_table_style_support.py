@@ -655,28 +655,3 @@ def imported_spacer_document(build: Callable[[tuple[tuple[str, ...], ...]], Json
     )
     with_imported_spacer(document)
     return with_body_paragraph(document, (BodyRun("Then call support."),), rtl=False)
-
-
-def pasted_border(*, bordered: bool = True) -> Json:
-    return {
-        "color": {"color": {"rgbColor": {}}},
-        "dashStyle": "SOLID",
-        "width": {"magnitude": 0.75, "unit": "PT"} if bordered else {"unit": "PT"},
-    }
-
-
-def as_pasted(document: Json, widths: tuple[float, ...], *, bordered: bool = True) -> Json:
-    for row in table_rows(document):
-        for value in array(row["tableCells"]):
-            style = obj(obj(value)["tableCellStyle"])
-            style["contentAlignment"] = "MIDDLE"
-            for side in ("Top", "Bottom", "Left", "Right"):
-                style[f"border{side}"] = pasted_border(bordered=bordered)
-                style[f"padding{side}"] = {"magnitude": 1, "unit": "PT"}
-    obj(table(document)["table"])["tableStyle"] = {
-        "tableColumnProperties": [
-            {"widthType": "FIXED_WIDTH", "width": {"magnitude": width, "unit": "PT"}}
-            for width in widths
-        ]
-    }
-    return document

@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from app.document_transform.ir import utf16_length
 from app.document_transform.native_payload import canonical_style
-from app.document_transform.readability_geometry import pageless_tab
 from app.document_transform.readability_json import (
     array,
     bodies,
@@ -173,7 +172,7 @@ def _typed_footnotes(document: _Json) -> _TypedFootnotes | None:
     if len(tabs) != 1:
         return None
     ((tab_id, tab),) = tabs
-    if tab.get("footnotes") or pageless_tab(tab):
+    if tab.get("footnotes") or _pageless(tab):
         return None
     elements = [obj(item) for item in content(tab)]
     if (block := _note_block(elements)) is None:
@@ -205,6 +204,14 @@ def _text(value: JsonValue) -> str:
     if not isinstance(value, str) or not value:
         raise TypeError
     return value
+
+
+def _pageless(tab: Mapping[str, JsonValue]) -> bool:
+    match tab.get("documentStyle"):
+        case {"documentFormat": {"documentMode": mode}}:
+            return mode != "PAGES"
+        case _:
+            return False
 
 
 def _note_block(elements: Sequence[_Json]) -> _SourceBlock | None:
