@@ -65,11 +65,11 @@ describe("public read-only Wiki demo", () => {
     });
   }
 
-  it("opens the incident report before Unslop without authentication, private requests or a context banner", async () => {
+  it("opens the formatted roadmap without authentication, private requests or a context banner", async () => {
     await mount();
     expect(screen.getByText("Read-only workspace")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Incident Report (Before Unslop)",
+      "Product roadmap (after)",
     );
     expect(screen.getByTitle(/read-only preview/)).toHaveAttribute(
       "src",
@@ -143,7 +143,7 @@ describe("public read-only Wiki demo", () => {
     "../d/private",
     "<script>alert(1)</script>",
   ])(
-    "uses only the trusted incident report before Unslop for an unknown selector: %s",
+    "uses only the trusted formatted roadmap for an unknown selector: %s",
     async (selector) => {
       ROUTING.search = new URLSearchParams({ file: selector }).toString();
       await mount();
@@ -259,16 +259,16 @@ describe("public read-only Wiki demo", () => {
 
   it("keeps keyboard focus on the version link when the document changes", async () => {
     await mount();
-    const after = screen.getByRole("link", { name: "After" });
-    after.focus();
-    ROUTING.search = "file=unslop-ai";
+    const before = screen.getByRole("link", { name: "Before" });
+    before.focus();
+    ROUTING.search = "file=product-roadmap-before";
     view?.rerender(<DemoWorkspace />);
     expect(screen.getByTitle(/read-only preview/)).toHaveAttribute(
       "src",
-      demoFileFor("unslop-ai").previewUrl,
+      demoFileFor("product-roadmap-before").previewUrl,
     );
-    expect(after).toHaveFocus();
-    expect(after).toHaveAttribute("aria-current", "page");
+    expect(before).toHaveFocus();
+    expect(before).toHaveAttribute("aria-current", "page");
   });
 
   it("starts each newly selected sample in preview mode", async () => {

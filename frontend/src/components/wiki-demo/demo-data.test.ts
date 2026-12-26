@@ -11,14 +11,14 @@ import {
 } from "./demo-data";
 
 describe("public demo file selection", () => {
-  it("opens the incident report and keeps the ids and names of the first examples", () => {
-    expect(demoFileFor(null).id).toBe("unslop-ai-before");
-    expect(demoFileFor("unslop-ai-before").name).toBe(
-      "Incident Report (Before Unslop)",
-    );
-    expect(demoFileFor("unslop-ai").name).toBe(
-      "Incident Report (after unslop)",
-    );
+  it("opens the formatted roadmap and lists the spreadsheet last", () => {
+    expect(demoFileFor(null).id).toBe("product-roadmap-after");
+    expect(DEMO_SIDEBAR_ROWS.map(({ files }) => files[0].id)).toEqual([
+      "product-roadmap-before",
+      "marketing-plan-before",
+      "api-launch-before",
+      "latency-workbook",
+    ]);
     expect(demoFileFor("latency-workbook").mimeType).toBe(MIME_SHEET);
   });
 
@@ -47,6 +47,9 @@ describe("public demo file selection", () => {
 
   it.each([
     "unknown",
+    "unslop-ai-before",
+    "unslop-ai",
+    "app-update-after",
     "parent-letter-after",
     "wiki-overview",
     "wiki-statistics",
@@ -57,7 +60,7 @@ describe("public demo file selection", () => {
     "../api/wiki/files/private-id",
     "<script>alert(1)</script>",
   ])(
-    "resolves an unknown selector to the incident report before Unslop: %s",
+    "resolves an unknown selector to the formatted roadmap: %s",
     (selector) => {
       const selected = demoFileFor(selector);
       expect(selected).toBe(demoFileFor(null));

@@ -94,9 +94,20 @@ describe("public sample document links", () => {
   it.each([
     [
       "1PIYA6mIuDLh1vwPb-yM9DzdX9vv8t3xmGtvbdOu4zHs",
-      "/demo?file=unslop-ai-before",
+      "/demo?file=product-roadmap-after",
     ],
-    ["1-qCwZc5ja9JsVxFfG1zb2vs-DvRPaun9HzmBy6lmNJU", "/demo?file=unslop-ai"],
+    [
+      "1-qCwZc5ja9JsVxFfG1zb2vs-DvRPaun9HzmBy6lmNJU",
+      "/demo?file=product-roadmap-after",
+    ],
+    [
+      "1sOpAx9F5lZsZhzxK7ciM5CKog45UQ0M-Pne8zE0DGBo",
+      "/demo?file=product-roadmap-after",
+    ],
+    [
+      "1NQ3WcuEHQ8IvzbK7A8ZSV5e5eKL4n25aW83oBEvUR1c",
+      "/demo?file=product-roadmap-after",
+    ],
     ["12M9C0VB90yj2zoaowlshi7papBMfoFhJlroYr4lTDKQ", "/demo?file=ai-draft"],
     [
       "1BDbrvpKtmGG57TzGNnCxIChxztmfssUwJNxA44SwSVI",
