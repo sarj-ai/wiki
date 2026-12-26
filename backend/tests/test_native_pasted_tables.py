@@ -13,13 +13,16 @@ from app.document_transform.native_table_font import (
 from app.document_transform.nunito_widths import nunito_bold_width_em
 from app.document_transform.readability_json import array, integer, obj
 from tests.native_table_style_support import (
+    CellRun,
     Json,
     apply_table_requests,
     as_pasted,
     bold_cell_text,
     bold_cells,
     cell_paragraph,
+    cell_split_into_paragraphs,
     cell_style,
+    cell_with_runs,
     merge_cells,
     paragraph_parts,
     pasted_border,
@@ -59,6 +62,9 @@ _STATUSES = (
 _STATUS_WIDTHS = (100.5, 42.0, 49.5, 253.5)
 _ROOMS = (("Room", "Task"), ("Kitchen", "Remove tiles"), ("", "Move the socket"), ("Clean", ""))
 _PAGE_POINTS = 468
+_BOLD: Json = {"bold": True}
+_CODE: Json = {"weightedFontFamily": {"fontFamily": "Roboto Mono", "weight": 400}}
+_LINK: Json = {"link": {"url": "https://example.test"}, "underline": True}
 
 
 def _pasted(
@@ -358,3 +364,108 @@ def test_bold_lost_from_the_text_of_a_bold_cell_is_rejected() -> None:
     _split_mark(actual, 3, 0)
     run_style(paragraph_parts(cell_paragraph(actual, 3, 0))[0]).pop("bold")
     assert not table_font_proof_matches(actual, plan, applied=True)
+
+
+def _with_cell(*runs: CellRun) -> Json:
+    text = "".join(run.text for run in runs)
+    source = _pasted((("Task", "State"), ("Proof the rye", text)), (90.0, 120.0))
+    return cell_with_runs(source, 1, 1, *runs)
+
+
+def _formatted(source: Json) -> Json:
+    plan = plan_table_fonts(source)
+    assert plan.tables
+    actual = apply_table_requests(source, table_font_requests(plan))
+    expected = project_table_fonts(source, plan)
+    assert expected is not None
+    assert project_table_fonts(actual, plan, applied=True) == expected
+    return actual
+
+
+def test_cell_whose_text_ends_bold_passes_with_the_bold_mark_docs_writes(
+    subtests: pytest.Subtests,
+) -> None:
+    for case, runs in [
+        ("ends-bold", (CellRun("Due "), CellRun("Friday", _BOLD))),
+        ("arabic-then-english", (CellRun("المشرف على API", _BOLD),)),
+        ("english-then-arabic", (CellRun("API المشرف", _BOLD),)),
+        ("arabic-only", (CellRun("الإجمالي النهائي", _BOLD),)),
+        ("code-then-bold", (CellRun("sync", {**_CODE, **_BOLD}), CellRun(" nightly", _BOLD))),
+        ("ends-bold-link", (CellRun("Pay "), CellRun("net", {**_LINK, **_BOLD}))),
+        ("link-then-bold", (CellRun("net", _LINK), CellRun(" total", _BOLD))),
+        ("ends-bold-emoji", (CellRun("State "), CellRun("Amber 🟡", _BOLD))),
+        ("ends-bold-italic", (CellRun("Pay "), CellRun("now", {**_BOLD, "italic": True}))),
+        ("ends-struck", (CellRun("Pay "), CellRun("now", {**_BOLD, "strikethrough": True}))),
+        ("bold-at-both-ends", (CellRun("Pay", _BOLD), CellRun(" by "), CellRun("noon", _BOLD))),
+    ]:
+        with subtests.test(case):
+            assert _mark_style(_formatted(_with_cell(*runs)), 1, 1)["bold"] is True
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        pytest.param((CellRun("Pay", _BOLD), CellRun(" now")), id="starts-bold"),
+        pytest.param(
+            (CellRun("Pay "), CellRun("it", _BOLD), CellRun(" now")), id="bold-in-the-middle"
+        ),
+        pytest.param(
+            (CellRun("Run ", _BOLD), CellRun("sync", {**_CODE, **_BOLD})), id="ends-in-bold-code"
+        ),
+        pytest.param((CellRun("Due "), CellRun("Friday", {"italic": True})), id="ends-italic"),
+        pytest.param(
+            (CellRun("Due "), CellRun("Friday", {"strikethrough": True})), id="ends-struck"
+        ),
+        pytest.param((CellRun("Friday", _BOLD), CellRun(" ")), id="bold-then-space"),
+    ],
+)
+def test_bold_mark_is_rejected_when_no_bold_write_reaches_the_end_of_the_text(
+    runs: tuple[CellRun, ...],
+) -> None:
+    source = _with_cell(*runs)
+    actual = _formatted(source)
+    mark = _split_mark(actual, 1, 1)
+    assert "bold" not in mark
+    mark["bold"] = True
+    assert not table_font_proof_matches(actual, plan_table_fonts(source), applied=True)
+
+
+def test_each_paragraph_of_a_cell_is_checked_by_its_own_last_write() -> None:
+    source = _with_cell(
+        CellRun("Rest", _BOLD), CellRun(" "), CellRun("Due "), CellRun("Friday", _BOLD)
+    )
+    cell_split_into_paragraphs(source, 1, 1, at=4)
+    _formatted(source)
+
+
+def test_merged_cell_that_ends_bold_passes_the_applied_check() -> None:
+    source = _pasted((*_COUNTERS, ("Due Friday", "")), (90.0, 60.0))
+    cell_with_runs(source, 3, 0, CellRun("Due "), CellRun("Friday", _BOLD))
+    _merge_pasted(source, 3, 0, columns=2)
+    assert _mark_style(_formatted(source), 3, 0)["bold"] is True
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param({"italic": True}, id="italic"),
+        pytest.param({"underline": True}, id="underline"),
+        pytest.param({"bold": False}, id="not-bold"),
+    ],
+)
+def test_other_changes_to_the_mark_of_a_cell_that_ends_bold_are_rejected(change: Json) -> None:
+    source = _with_cell(CellRun("Due "), CellRun("Friday", _BOLD))
+    actual = _formatted(source)
+    _split_mark(actual, 1, 1).update(change)
+    assert not table_font_proof_matches(actual, plan_table_fonts(source), applied=True)
+
+
+@pytest.mark.parametrize(("part", "bold"), [(0, True), (1, False)])
+def test_bold_moved_in_the_text_of_a_cell_that_ends_bold_is_rejected(
+    part: int, *, bold: bool
+) -> None:
+    source = _with_cell(CellRun("Due "), CellRun("Friday", _BOLD))
+    actual = _formatted(source)
+    _split_mark(actual, 1, 1)
+    run_style(paragraph_parts(cell_paragraph(actual, 1, 1))[part])["bold"] = bold
+    assert not table_font_proof_matches(actual, plan_table_fonts(source), applied=True)

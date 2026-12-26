@@ -42,6 +42,7 @@ from tests.native_table_style_support import (
     SMALL_PRINT,
     SMALL_PRINT_STYLE,
     TABLE_START,
+    CellRun,
     Json,
     apply_table_requests,
     arabic_document,
@@ -51,6 +52,7 @@ from tests.native_table_style_support import (
     body_content,
     bold_cell_text,
     bold_cells,
+    cell_with_runs,
     code_block_closer_document,
     imported_spacer_document,
     inline_code_document,
@@ -528,6 +530,19 @@ class _TableStyleGateway(_Gateway):
                 (45.75, 34.5),
             ),
             id="web-paste-bold-label",
+        ),
+        pytest.param(
+            as_pasted(
+                cell_with_runs(
+                    bold_cells(imported_document(header_rows=0), (0,), (0, 1)),
+                    1,
+                    0,
+                    CellRun("Al"),
+                    CellRun("pha", {"bold": True}),
+                ),
+                (45.75, 34.5),
+            ),
+            id="web-paste-bold-cell-end",
         ),
     ],
 )

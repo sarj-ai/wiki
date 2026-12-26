@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclass_field
 from itertools import pairwise
 
 from pydantic import JsonValue
@@ -186,6 +186,43 @@ def bold_cell_text(
     return document
 
 
+@dataclass(frozen=True, slots=True)
+class CellRun:
+    text: str
+    style: Json = dataclass_field(default_factory=dict[str, JsonValue])
+
+
+def cell_with_runs(document: Json, row: int, column: int, *runs: CellRun) -> Json:
+    element = cell_paragraph(document, row, column)
+    (part,) = paragraph_parts(element)
+    assert text_run(part)["content"] == "".join(run.text for run in runs) + "\n"
+    start = integer(part["startIndex"])
+    elements: list[JsonValue] = []
+    for run in (*runs, CellRun("\n")):
+        end = start + utf16(run.text)
+        payload: Json = {"textRun": {"content": run.text, "textStyle": deepcopy(run.style)}}
+        elements.append(_indexed(start, end, payload))
+        start = end
+    obj(element["paragraph"])["elements"] = elements
+    return document
+
+
+def cell_split_into_paragraphs(document: Json, row: int, column: int, *, at: int) -> Json:
+    element = cell_paragraph(document, row, column)
+    parts = paragraph_parts(element)
+    cut = integer(element["startIndex"]) + at
+    (space,) = [part for part in parts if integer(part["startIndex"]) == cut]
+    assert text_run(space)["content"] == " "
+    text_run(space)["content"] = "\n"
+    index = parts.index(space) + 1
+    second = deepcopy(element)
+    second["startIndex"], element["endIndex"] = cut + 1, cut + 1
+    obj(element["paragraph"])["elements"] = [*parts[:index]]
+    obj(second["paragraph"])["elements"] = [*deepcopy(parts[index:])]
+    array(table_cell(document, row, column)["content"]).append(second)
+    return document
+
+
 def with_cell_line_spacing(document: Json, percent: int) -> Json:
     for row in table_rows(document):
         for cell in array(row["tableCells"]):
@@ -335,14 +372,14 @@ def _apply_text_style(elements: list[Json], update: Json) -> None:
         _style_paragraph(element, low, high, update)
 
 
-def _docs_extends_write_to_paragraph_mark(element: Json, low: int, high: int) -> bool:
-    return low <= integer(element["startIndex"]) and high == integer(element["endIndex"]) - 1
+def _docs_extends_write_to_paragraph_mark(element: Json, high: int) -> bool:
+    return high == integer(element["endIndex"]) - 1
 
 
 def _style_paragraph(element: Json, low: int, high: int, update: Json) -> None:
     if integer(element["endIndex"]) <= low or integer(element["startIndex"]) >= high:
         return
-    if _docs_extends_write_to_paragraph_mark(element, low, high):
+    if _docs_extends_write_to_paragraph_mark(element, high):
         high += 1
     parts: list[JsonValue] = []
     for part in paragraph_parts(element):
