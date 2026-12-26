@@ -132,7 +132,7 @@ def test_lost_monospace_is_restored_with_an_exact_projection() -> None:
     requests = table_font_requests(plan)
     applied = apply_table_requests(source, requests)
     assert paragraph_text(_yaml(applied)) == PLAIN_YAML + "\n"
-    visible, _terminator = paragraph_parts(_yaml(applied))
+    (visible,) = paragraph_parts(_yaml(applied))
     assert run_style(visible) == {"weightedFontFamily": _COURIER}
     assert _style(applied)["alignment"] == "START"
     assert _style(applied)["keepLinesTogether"] is True

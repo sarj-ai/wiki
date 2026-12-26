@@ -47,7 +47,9 @@ from tests.native_table_style_support import (
     arabic_document,
     arabic_list_document,
     arabic_then_prose_document,
+    as_pasted,
     body_content,
+    bold_cell_text,
     bold_cells,
     code_block_closer_document,
     imported_spacer_document,
@@ -484,6 +486,7 @@ class _TableStyleGateway(_Gateway):
                 "updateDocumentStyle",
                 "updateTableCellStyle",
                 "updateTableRowStyle",
+                "updateTableColumnProperties",
                 "updateTextStyle",
                 "updateParagraphStyle",
             }
@@ -515,6 +518,17 @@ class _TableStyleGateway(_Gateway):
         pytest.param(arabic_then_prose_document(imported_document), id="arabic-then-prose"),
         pytest.param(arabic_list_document(imported_document), id="arabic-list"),
         pytest.param(with_body_shading(imported_document(padding_pt=5)), id="status-shading"),
+        pytest.param(
+            as_pasted(bold_cells(imported_document(header_rows=0), (0,), (0, 1)), (45.75, 34.5)),
+            id="web-paste",
+        ),
+        pytest.param(
+            as_pasted(
+                bold_cell_text(bold_cells(imported_document(header_rows=0), (0,), (0, 1)), 1, 0),
+                (45.75, 34.5),
+            ),
+            id="web-paste-bold-label",
+        ),
     ],
 )
 async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
@@ -717,7 +731,7 @@ async def test_small_print_gets_only_the_sarj_family_and_is_not_rewritten() -> N
     assert not any("could not be proved" in finding.detail for finding in result.findings)
     family = {"fontFamily": "Nunito", "weight": 400}
     assert _small_print_runs(document)[0] == {
-        "content": SMALL_PRINT,
+        "content": f"{SMALL_PRINT}\n",
         "textStyle": {**SMALL_PRINT_STYLE, "weightedFontFamily": family},
     }
     small_print = obj(obj(body_content(document)[-1])["paragraph"])
@@ -765,7 +779,7 @@ async def test_manual_title_takes_the_sarj_heading_colour_and_keeps_its_size() -
     purple = {"color": {"rgbColor": {"red": 0x39 / 255, "green": 0x28 / 255, "blue": 0x68 / 255}}}
     runs = _small_print_runs(document)
     assert runs[0] == {
-        "content": MANUAL_TITLE,
+        "content": f"{MANUAL_TITLE}\n",
         "textStyle": {
             **MANUAL_TITLE_STYLE,
             "weightedFontFamily": {"fontFamily": "Nunito", "weight": 400},

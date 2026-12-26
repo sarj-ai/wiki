@@ -156,6 +156,36 @@ def bold_cells(document: Json, rows: tuple[int, ...], columns: tuple[int, ...]) 
     return document
 
 
+def bold_cell_text(
+    document: Json,
+    row: int,
+    column: int,
+    *,
+    characters: int | None = None,
+    mark: bool | None = None,
+) -> Json:
+    element = cell_paragraph(document, row, column)
+    (part,) = paragraph_parts(element)
+    text, start = str(text_run(part)["content"]), integer(part["startIndex"])
+    cut = len(text) - 1 if characters is None else characters
+    obj(element["paragraph"])["elements"] = [
+        {
+            "startIndex": start,
+            "endIndex": start + cut,
+            "textRun": {"content": text[:cut], "textStyle": {"bold": True}},
+        },
+        {
+            "startIndex": start + cut,
+            "endIndex": part["endIndex"],
+            "textRun": {
+                "content": text[cut:],
+                "textStyle": {} if mark is None else {"bold": mark},
+            },
+        },
+    ]
+    return document
+
+
 def with_cell_line_spacing(document: Json, percent: int) -> Json:
     for row in table_rows(document):
         for cell in array(row["tableCells"]):
@@ -305,9 +335,15 @@ def _apply_text_style(elements: list[Json], update: Json) -> None:
         _style_paragraph(element, low, high, update)
 
 
+def _docs_extends_write_to_paragraph_mark(element: Json, low: int, high: int) -> bool:
+    return low <= integer(element["startIndex"]) and high == integer(element["endIndex"]) - 1
+
+
 def _style_paragraph(element: Json, low: int, high: int, update: Json) -> None:
     if integer(element["endIndex"]) <= low or integer(element["startIndex"]) >= high:
         return
+    if _docs_extends_write_to_paragraph_mark(element, low, high):
+        high += 1
     parts: list[JsonValue] = []
     for part in paragraph_parts(element):
         start, end = integer(part["startIndex"]), integer(part["endIndex"])
@@ -655,3 +691,28 @@ def imported_spacer_document(build: Callable[[tuple[tuple[str, ...], ...]], Json
     )
     with_imported_spacer(document)
     return with_body_paragraph(document, (BodyRun("Then call support."),), rtl=False)
+
+
+def pasted_border(*, bordered: bool = True) -> Json:
+    return {
+        "color": {"color": {"rgbColor": {}}},
+        "dashStyle": "SOLID",
+        "width": {"magnitude": 0.75, "unit": "PT"} if bordered else {"unit": "PT"},
+    }
+
+
+def as_pasted(document: Json, widths: tuple[float, ...], *, bordered: bool = True) -> Json:
+    for row in table_rows(document):
+        for value in array(row["tableCells"]):
+            style = obj(obj(value)["tableCellStyle"])
+            style["contentAlignment"] = "MIDDLE"
+            for side in ("Top", "Bottom", "Left", "Right"):
+                style[f"border{side}"] = pasted_border(bordered=bordered)
+                style[f"padding{side}"] = {"magnitude": 1, "unit": "PT"}
+    obj(table(document)["table"])["tableStyle"] = {
+        "tableColumnProperties": [
+            {"widthType": "FIXED_WIDTH", "width": {"magnitude": width, "unit": "PT"}}
+            for width in widths
+        ]
+    }
+    return document

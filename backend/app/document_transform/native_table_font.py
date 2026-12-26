@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
 import hashlib
@@ -31,7 +31,14 @@ from app.document_transform.ir import (
 )
 from app.document_transform.native_code_source import RESTORED_CODE_FONT, is_unstyled_yaml
 from app.document_transform.native_fonts.context import resolve_native_font_values
-from app.document_transform.readability_geometry import readable_table_width
+from app.document_transform.native_pasted_tables import (
+    CellPosition,
+    PastedText,
+    is_border_docs_keeps_inside_pasted_merge,
+    widths_fitted_to_text,
+    without_pasted_styles,
+)
+from app.document_transform.readability_geometry import pageless_tab, readable_table_width
 from app.document_transform.readability_json import array, integer, obj, plain_text
 from app.document_transform.ruled_headings import (
     HeadingAnchor,
@@ -212,6 +219,7 @@ class TableStyleTarget(BaseModel):
     columns: PositiveInt = Field(le=_MAX_COLUMNS, strict=True)
     header_rows: NonNegativeInt = Field(strict=True)
     widths: tuple[PositiveInt, ...] = Field(default=(), max_length=_MAX_COLUMNS)
+    pasted_widths: tuple[PositiveInt, ...] = Field(default=(), max_length=_MAX_COLUMNS)
     whole_rows: tuple[NonNegativeInt, ...] = Field(default=(), max_length=_MAX_TARGETS)
 
 
@@ -694,7 +702,12 @@ def _plan_table(
         return None
     if table is None or targets is None:
         return None
-    fitted = _with_fitted_widths(document, table, obj(content[ordinal]))
+    if table.pasted_widths:
+        fitted = _with_pasted_widths(document, table, obj(content[ordinal]), targets)
+        if fitted is None:
+            return None
+    else:
+        fitted = _with_fitted_widths(document, table, obj(content[ordinal]))
     return _PlannedTable(_with_whole_rows(fitted, obj(content[ordinal])), tuple(targets))
 
 
@@ -753,6 +766,78 @@ def _with_fitted_widths(
     return table.model_copy(update={"widths": widths})
 
 
+def _with_pasted_widths(
+    document: _Json, table: TableStyleTarget, element: _Json, targets: Sequence[TableFontTarget]
+) -> TableStyleTarget | None:
+    try:
+        widths = widths_fitted_to_text(
+            table.pasted_widths,
+            _pasted_texts(element, table, targets),
+            padding_pt=_PADDING_HORIZONTAL_PT,
+            total=_page_width(document, table),
+        )
+    except _PLAN_ERRORS:
+        return None
+    return None if widths is None else table.model_copy(update={"widths": widths})
+
+
+def _page_width(document: _Json, table: TableStyleTarget) -> int | None:
+    tab = _tabs(document)[table.tab_id]
+    if pageless_tab(tab):
+        return None
+    return min(
+        readable_table_width(document, version, start=table.start)
+        for version in (tab, _with_brand_margins(tab))
+    )
+
+
+def _pasted_texts(
+    element: _Json, table: TableStyleTarget, targets: Sequence[TableFontTarget]
+) -> list[PastedText]:
+    restyled = {
+        (target.row, target.cell, target.paragraph)
+        for target in targets
+        if all(run.font for run in target.runs)
+        and sum(run.end - run.start for run in target.runs) == target.end - target.start
+    }
+    spans = {
+        CellPosition(merge.row, merge.column): merge.columns
+        for merge in _table_merges(element, table)
+    }
+    return [
+        PastedText(
+            column=cell,
+            columns=spans.get(CellPosition(row, cell), 1),
+            text=text,
+            restyled=(row, cell, paragraph) in restyled,
+        )
+        for row, cell, paragraph, item in _paragraphs(element)
+        if (text := _visible_text(item)).strip()
+    ]
+
+
+def _visible_text(element: _Json) -> str:
+    runs = [
+        obj(obj(part).get("textRun", {})) for part in array(obj(element["paragraph"])["elements"])
+    ]
+    return "".join(str(run.get("content", " ")) for run in runs)
+
+
+def _with_brand_margins(tab: _Json) -> _Json:
+    margin: JsonValue = {
+        "magnitude": CURRENT_BRAND_MANIFEST.document.horizontal_margin_pt,
+        "unit": "PT",
+    }
+    return {
+        **tab,
+        "documentStyle": {
+            **obj(tab.get("documentStyle", {})),
+            "marginLeft": margin,
+            "marginRight": margin,
+        },
+    }
+
+
 def _default_width_total(
     document: _Json, table: TableStyleTarget, columns: tuple[_ColumnProperties, ...]
 ) -> int | None:
@@ -777,6 +862,13 @@ def _equal_fixed_twips(columns: tuple[_ColumnProperties, ...], count: int) -> in
     if len(columns) != count or len(widths) != 1:
         return None
     return next(iter(widths))
+
+
+def _fixed_widths_twips(columns: tuple[_ColumnProperties, ...], count: int) -> tuple[int, ...]:
+    widths = [width for column in columns if (width := _fixed_width_twips(column)) is not None]
+    if not len(widths) == len(columns) == count:
+        raise ValueError
+    return tuple(widths)
 
 
 def _fixed_width_twips(column: _ColumnProperties) -> int | None:
@@ -805,10 +897,18 @@ def _table_target(
     table_rows = [obj(row) for row in array(table["tableRows"])]
     if not 0 < columns <= _MAX_COLUMNS or len(table_rows) != rows:
         return None
+    pasted_widths: tuple[int, ...] = ()
+    pasted = without_pasted_styles(table_rows, _covered_cells(table_rows, columns))
+    if pasted is not None:
+        table_rows = list(pasted.rows)
+        pasted_widths = _fixed_widths_twips(_table_columns(element), columns)
     if (header_rows := _leading_header_rows(table_rows)) is None:
         return None
     if header_rows == 0 and _bold_label_row(table_rows):
         header_rows = 1
+    may_only_arrange_text = pasted is not None and not pasted.bordered and header_rows == 0
+    if may_only_arrange_text:
+        return None
     if not all(
         _plain_row(row, columns, shaded=index >= header_rows)
         for index, row in enumerate(table_rows)
@@ -824,6 +924,15 @@ def _table_target(
         rows=rows,
         columns=columns,
         header_rows=header_rows,
+        pasted_widths=pasted_widths,
+    )
+
+
+def _covered_cells(rows: list[_Json], columns: int) -> frozenset[CellPosition]:
+    return frozenset(
+        position
+        for merge in _merged_cells(rows, columns) or ()
+        for position in merge.positions() - {CellPosition(merge.row, merge.column)}
     )
 
 
@@ -918,27 +1027,21 @@ def _cell_span(style: _Json) -> _CellSpan | None:
 
 
 @dataclass(frozen=True, slots=True)
-class _CellPosition:
-    row: int
-    column: int
-
-
-@dataclass(frozen=True, slots=True)
 class _MergedCell:
     row: int
     column: int
     rows: int
     columns: int
 
-    def covers(self, cell: _CellPosition) -> bool:
+    def covers(self, cell: CellPosition) -> bool:
         return (
             self.row <= cell.row < self.row + self.rows
             and self.column <= cell.column < self.column + self.columns
         )
 
-    def positions(self) -> frozenset[_CellPosition]:
+    def positions(self) -> frozenset[CellPosition]:
         return frozenset(
-            _CellPosition(row, column)
+            CellPosition(row, column)
             for row in range(self.row, self.row + self.rows)
             for column in range(self.column, self.column + self.columns)
         )
@@ -946,7 +1049,7 @@ class _MergedCell:
     def crosses_row(self, boundary: int) -> bool:
         return self.row < boundary < self.row + self.rows
 
-    def interior_borders(self, cell: _CellPosition) -> frozenset[str]:
+    def interior_borders(self, cell: CellPosition) -> frozenset[str]:
         if not self.covers(cell):
             return frozenset()
         inside = {
@@ -972,7 +1075,7 @@ def _merged_cells(rows: list[_Json], columns: int) -> tuple[_MergedCell, ...] | 
 
 
 def _merges_fit(merges: list[_MergedCell], cells: list[list[_Json]], columns: int) -> bool:
-    covered: set[_CellPosition] = set()
+    covered: set[CellPosition] = set()
     for merge in merges:
         if merge.row + merge.rows > len(cells) or merge.column + merge.columns > columns:
             return False
@@ -980,7 +1083,7 @@ def _merges_fit(merges: list[_MergedCell], cells: list[list[_Json]], columns: in
         if region & covered:
             return False
         covered |= region
-        hidden = region - {_CellPosition(merge.row, merge.column)}
+        hidden = region - {CellPosition(merge.row, merge.column)}
         if not all(_blank_cell(cells[cell.row][cell.column]) for cell in hidden):
             return False
     return True
@@ -992,7 +1095,7 @@ def _blank_cell(cell: _Json) -> bool:
     )
 
 
-def _interior_borders(merges: tuple[_MergedCell, ...], cell: _CellPosition) -> frozenset[str]:
+def _interior_borders(merges: tuple[_MergedCell, ...], cell: CellPosition) -> frozenset[str]:
     return frozenset(key for merge in merges for key in merge.interior_borders(cell))
 
 
@@ -1349,7 +1452,7 @@ def _project(
         if (
             element.get("startIndex") != target.start
             or element.get("endIndex") != target.end + 1
-            or _residual_sha256(element, target, applied=applied) != target.residual_sha256
+            or not _residual_matches(element, target, applied=applied)
         ):
             raise ValueError
         element.clear()
@@ -1385,15 +1488,28 @@ def _project_cells(tabs: dict[DocsTabId, _Json], table: TableStyleTarget, *, app
         if len(cells) != table.columns:
             raise ValueError
         for column, cell_value in enumerate(cells):
-            interior = _interior_borders(merges, _CellPosition(index, column))
-            _project_cell(obj(cell_value), expected, interior, applied=applied)
+            interior = _interior_borders(merges, CellPosition(index, column))
+            _project_cell(
+                obj(cell_value),
+                expected,
+                interior,
+                applied=applied,
+                pasted=bool(table.pasted_widths),
+            )
 
 
-def _project_cell(cell: _Json, expected: _Json, interior: frozenset[str], *, applied: bool) -> None:
+def _project_cell(
+    cell: _Json, expected: _Json, interior: frozenset[str], *, applied: bool, pasted: bool
+) -> None:
     style = obj(cell.get("tableCellStyle", {}))
     for key, wanted in expected.items():
         written = style.pop(key, None)
-        matched = written is None if key in interior else _matches(written, wanted)
+        if key in interior:
+            matched = written is None or (
+                pasted and is_border_docs_keeps_inside_pasted_merge(written)
+            )
+        else:
+            matched = _matches(written, wanted)
         if applied and not matched:
             raise ValueError
     if "tableCellStyle" in cell and not style:
@@ -1423,6 +1539,9 @@ def _project_widths(value: _Json, table: TableStyleTarget, *, applied: bool) -> 
             for column, width in zip(columns, table.widths, strict=True)
         ):
             raise ValueError
+    elif table.pasted_widths:
+        if _fixed_widths_twips(columns, table.columns) != table.pasted_widths:
+            raise ValueError
     elif not (
         _evenly_distributed(columns, table.columns)
         or _equal_fixed_twips(columns, table.columns) is not None
@@ -1433,7 +1552,29 @@ def _project_widths(value: _Json, table: TableStyleTarget, *, applied: bool) -> 
     ]
 
 
-def _residual_sha256(element: _Json, target: TableFontTarget, *, applied: bool) -> str:
+def _residual_matches(element: _Json, target: TableFontTarget, *, applied: bool) -> bool:
+    if _residual_sha256(element, target, applied=applied) == target.residual_sha256:
+        return True
+    mark = _segments(element)[-1].style
+    if not applied or not _bolds_whole_paragraph(target) or mark.get("bold") is not True:
+        return False
+    before_docs_bolded_it: _Json = {key: value for key, value in mark.items() if key != "bold"}
+    return any(
+        _residual_sha256(element, target, applied=True, mark_style=style) == target.residual_sha256
+        for style in (before_docs_bolded_it, {**before_docs_bolded_it, "bold": False})
+    )
+
+
+def _bolds_whole_paragraph(target: TableFontTarget) -> bool:
+    if len(target.runs) != 1:
+        return False
+    (run,) = target.runs
+    return run.font and run.bold is True and (run.start, run.end) == (target.start, target.end)
+
+
+def _residual_sha256(
+    element: _Json, target: TableFontTarget, *, applied: bool, mark_style: _Json | None = None
+) -> str:
     segments = _segments(element)
     paragraph = deepcopy(obj(element["paragraph"]))
     paragraph.pop("elements")
@@ -1444,7 +1585,8 @@ def _residual_sha256(element: _Json, target: TableFontTarget, *, applied: bool) 
     canonical: list[JsonValue] = []
     previous: _Json | None = None
     for segment in segments:
-        style = deepcopy(segment.style)
+        replaced = mark_style if segment.terminator else None
+        style = deepcopy(segment.style if replaced is None else replaced)
         check = applied and not segment.terminator
         if target.font and not _code_style(style):
             _project_font(
