@@ -172,8 +172,12 @@ def test_imported_table_is_restyled_within_utf16_bounds(text: str) -> None:
     for style in (header_cell, body_cell):
         assert style["paddingLeft"] == {"magnitude": 6, "unit": "PT"}
         assert obj(style["borderTop"])["width"] == {"magnitude": 0.5, "unit": "PT"}
-    unwritten_terminator = text_run(paragraph_parts(cell_paragraph(actual, 1, 0))[-1])
-    assert unwritten_terminator == {"content": "\n", "textStyle": {}}
+    assert [text_run(part) for part in paragraph_parts(cell_paragraph(actual, 1, 0))] == [
+        {
+            "content": f"{text}\n",
+            "textStyle": {"weightedFontFamily": _NUNITO_400, "fontSize": _TABLE_SIZE},
+        }
+    ]
     projected_source = project_table_fonts(source, plan)
     assert projected_source is not None
     assert project_table_fonts(actual, plan, applied=True) == projected_source
