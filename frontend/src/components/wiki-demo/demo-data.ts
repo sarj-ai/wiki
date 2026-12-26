@@ -14,7 +14,42 @@ export interface DemoFile {
 }
 
 export const DEMO_WORKSPACE_NAME = "Sarj Wiki";
-export const DEMO_SEARCH_SUGGESTION = "Try “incident”, “unslop”, or “numbers”.";
+export const DEMO_SEARCH_SUGGESTION = "Try “roadmap”, “marketing”, or “API”.";
+
+interface DemoRow {
+  description: string;
+  files: readonly [DemoFile, DemoFile?];
+  name: string;
+}
+
+function examplePair(
+  id: string,
+  name: string,
+  description: string,
+  before: { documentId: string },
+  after: { documentId: string },
+): DemoRow {
+  return {
+    description,
+    files: [
+      documentFile(before.documentId, {
+        description: "Raw AI output, pasted into a Google Doc.",
+        downloadFilename: `${id}-before.docx`,
+        id: `${id}-before`,
+        keywords: `before raw markdown ${description}`,
+        name: `${name} (before)`,
+      }),
+      documentFile(after.documentId, {
+        description: "The same words after Sarj Wiki's Format.",
+        downloadFilename: `${id}-after.docx`,
+        id: `${id}-after`,
+        keywords: `after format ${description}`,
+        name: `${name} (after)`,
+      }),
+    ],
+    name,
+  };
+}
 
 function documentFile(
   documentId: string,
@@ -35,70 +70,9 @@ function documentFile(
   };
 }
 
-const AI_BEFORE_FILE = documentFile(
-  "1sOpAx9F5lZsZhzxK7ciM5CKog45UQ0M-Pne8zE0DGBo",
-  {
-    description:
-      "The original checkout incident report, before Unslop and Format.",
-    downloadFilename: "ai-example-before.docx",
-    id: "unslop-ai-before",
-    keywords:
-      "unslop format before checkout incident review payment gateway timeline table rollback commands",
-    name: "Incident Report (Before Unslop)",
-  },
-);
-
-interface DemoRow {
-  description: string;
-  files: readonly [DemoFile, DemoFile?];
-  name: string;
-}
-
-function examplePair(
-  id: string,
-  name: string,
-  description: string,
-  before: { documentId: string; words: string },
-  after: { documentId: string; words: string },
-): DemoRow {
-  return {
-    description,
-    files: [
-      documentFile(before.documentId, {
-        description: `The AI draft, unchanged: ${before.words} words.`,
-        downloadFilename: `${id}-before.docx`,
-        id: `${id}-before`,
-        keywords: `before draft ${description}`,
-        name: `${name} (before)`,
-      }),
-      documentFile(after.documentId, {
-        description: `After Unslop and Format: ${after.words} words.`,
-        downloadFilename: `${id}-after.docx`,
-        id: `${id}-after`,
-        keywords: `after unslop format ${description}`,
-        name: `${name} (after)`,
-      }),
-    ],
-    name,
-  };
-}
-
 const WORKBOOK_BASE =
   "https://docs.google.com/spreadsheets/d/1YdtEf6kXaO5t9-hg9BD4o7QExJsikqfmhoiTSDP0oP0";
 const WORKBOOK_PREVIEW = `${WORKBOOK_BASE}/preview#gid=1206284419`;
-
-const AI_AFTER_FILE = documentFile(
-  "1NQ3WcuEHQ8IvzbK7A8ZSV5e5eKL4n25aW83oBEvUR1c",
-  {
-    description:
-      "After Unslop and Format, with the timeline, commands and owners preserved.",
-    downloadFilename: "ai-example-after.docx",
-    id: "unslop-ai",
-    keywords:
-      "unslop format after checkout incident review payment gateway timeline table rollback commands",
-    name: "Incident Report (after unslop)",
-  },
-);
 
 const WORKBOOK_FILE: DemoFile = {
   description: "Google SRE latency and bandwidth reference numbers.",
@@ -115,36 +89,26 @@ const WORKBOOK_FILE: DemoFile = {
 };
 
 export const DEMO_SIDEBAR_ROWS: readonly DemoRow[] = [
-  {
-    description: "Why checkout failed, and the fixes",
-    files: [AI_BEFORE_FILE, AI_AFTER_FILE],
-    name: "Incident report",
-  },
   examplePair(
-    "app-update",
-    "App update email",
-    "What is new in a photo app",
-    {
-      documentId: "1kyNGSf8uHt4-G67Wu3ZJ_Fsu8CrlLlv2t0xKQ83IMtw",
-      words: "411",
-    },
-    {
-      documentId: "1bUJOHIvEceDk_Ev8_DWa3AjYS5nHkwN9UdDgZxV489Y",
-      words: "223",
-    },
+    "product-roadmap",
+    "Product roadmap",
+    "Status, key results and risks",
+    { documentId: "1IPUelkfApw14OeYZS-f0iVOI2zc9yMB7CHToIHGZnSk" },
+    { documentId: "1VtO3HyEoJEi7w6T-vgdfCphcF7m68I3oHGHdw-C3yB8" },
   ),
   examplePair(
-    "outage-message",
-    "Outage message",
-    "What failed, and what happens next",
-    {
-      documentId: "1dFTgEarIRMV8_W28R-ZlUla8L6qHqaOyDuxOZTtuelI",
-      words: "389",
-    },
-    {
-      documentId: "1fr8CPGBlraOP6b4Oh7kzle1p9F2bhR4oE-p2WgWoBEI",
-      words: "247",
-    },
+    "marketing-plan",
+    "Marketing plan",
+    "Targets, budget and campaigns",
+    { documentId: "1LM-DuR-qgyRG2giGq_0b8B5ZoiEyJ7-FwrE8fQK_Z9U" },
+    { documentId: "1M9QjS5lvd1kVy02MALgSdyUQhUhmzdb_0ogbFdW0xbs" },
+  ),
+  examplePair(
+    "api-launch",
+    "API launch guide",
+    "Code, events and error fixes",
+    { documentId: "1Td0Q34jIMlEBxZc9jmy-Z47DIsbwcqoFSyxpVdaTMeM" },
+    { documentId: "17dJW5T2whk9p2aqhUiNl2j3PGG-aMizOPNmossqYvxc" },
   ),
   {
     description: "Latency and bandwidth reference sheet",
@@ -176,8 +140,13 @@ export const PUBLIC_DEMO_FILES: readonly DemoFile[] = [
   },
 ];
 
+export const DEFAULT_DEMO_ID = "product-roadmap-after";
+
 export function demoFileFor(id: null | string): DemoFile {
-  return PUBLIC_DEMO_FILES.find((file) => file.id === id) ?? AI_BEFORE_FILE;
+  return (
+    PUBLIC_DEMO_FILES.find((file) => file.id === id) ??
+    demoFileFor(DEFAULT_DEMO_ID)
+  );
 }
 
 export function demoHref(file: DemoFile): `/demo?file=${string}` {

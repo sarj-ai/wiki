@@ -4,21 +4,28 @@ import {
   supportsDocumentMode,
 } from "@/lib/file-urls";
 
-import { type DemoFile, PUBLIC_DEMO_FILES, demoHref } from "./demo-data";
+import {
+  DEFAULT_DEMO_ID,
+  type DemoFile,
+  PUBLIC_DEMO_FILES,
+  demoHref,
+} from "./demo-data";
 
 const GOOGLE_PREVIEW =
-  /^https:\/\/(?:docs\.google\.com\/(?:document|spreadsheets|presentation)|drive\.google\.com\/file)\/d\/[A-Za-z0-9_-]{1,128}\/preview$/u;
+  /^https:\/\/(?:docs\.google\.com\/(?:document|spreadsheets|presentation)|drive\.google\.com\/file)\/d\/[\w-]{1,128}\/preview$/u;
 const SHEET_TAB_PREVIEW =
-  /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{1,128}\/preview#gid=[0-9]{1,10}$/u;
+  /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[\w-]{1,128}\/preview#gid=\d{1,10}$/u;
 const GOOGLE_EXPORT =
-  /^https:\/\/docs\.google\.com\/(?:document\/d\/[A-Za-z0-9_-]{1,128}\/export\?format=docx(?:&tab=t\.0)?|spreadsheets\/d\/[A-Za-z0-9_-]{1,128}\/export\?format=xlsx|presentation\/d\/[A-Za-z0-9_-]{1,128}\/export\/pptx)$/u;
+  /^https:\/\/docs\.google\.com\/(?:document\/d\/[\w-]{1,128}\/export\?format=docx(?:&tab=t\.0)?|spreadsheets\/d\/[\w-]{1,128}\/export\?format=xlsx|presentation\/d\/[\w-]{1,128}\/export\/pptx)$/u;
 const DRIVE_DOWNLOAD =
-  /^https:\/\/drive\.google\.com\/uc\?(?:export=download&id=[A-Za-z0-9_-]{1,128}|id=[A-Za-z0-9_-]{1,128}&export=download)$/u;
+  /^https:\/\/drive\.google\.com\/uc\?(?:export=download&id=[\w-]{1,128}|id=[\w-]{1,128}&export=download)$/u;
 const DRIVE_VIEW =
-  /^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{1,128}\/view$/u;
+  /^https:\/\/drive\.google\.com\/file\/d\/[\w-]{1,128}\/view$/u;
 const PUBLIC_FILE_ALIASES: ReadonlyMap<string, string> = new Map([
-  ["1PIYA6mIuDLh1vwPb-yM9DzdX9vv8t3xmGtvbdOu4zHs", "unslop-ai-before"],
-  ["1-qCwZc5ja9JsVxFfG1zb2vs-DvRPaun9HzmBy6lmNJU", "unslop-ai"],
+  ["1PIYA6mIuDLh1vwPb-yM9DzdX9vv8t3xmGtvbdOu4zHs", DEFAULT_DEMO_ID],
+  ["1-qCwZc5ja9JsVxFfG1zb2vs-DvRPaun9HzmBy6lmNJU", DEFAULT_DEMO_ID],
+  ["1sOpAx9F5lZsZhzxK7ciM5CKog45UQ0M-Pne8zE0DGBo", DEFAULT_DEMO_ID],
+  ["1NQ3WcuEHQ8IvzbK7A8ZSV5e5eKL4n25aW83oBEvUR1c", DEFAULT_DEMO_ID],
   ["12M9C0VB90yj2zoaowlshi7papBMfoFhJlroYr4lTDKQ", "ai-draft"],
   ["1BDbrvpKtmGG57TzGNnCxIChxztmfssUwJNxA44SwSVI", "latency-workbook"],
   ["1OABiTptZ9hM6NOoa5FCLR8OoTEVg7VU6EdE0JTZIt4I", "ai-draft"],
@@ -48,7 +55,7 @@ export function demoEmbedUrl(
 }
 
 export function demoHrefForDocumentPath(path: string): null | string {
-  const id = /^\/d\/([A-Za-z0-9_-]{1,128})$/u.exec(path)?.[1];
+  const id = /^\/d\/([\w-]{1,128})$/u.exec(path)?.[1];
   if (id === undefined) return null;
   const aliasedDemoId = PUBLIC_FILE_ALIASES.get(id);
   const file = PUBLIC_DEMO_FILES.find((candidate) => {
