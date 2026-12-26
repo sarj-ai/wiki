@@ -47,6 +47,7 @@ describe("public demo file selection", () => {
 
   it.each([
     "unknown",
+    "parent-letter-after",
     "wiki-overview",
     "wiki-statistics",
     "wiki-walkthrough",
