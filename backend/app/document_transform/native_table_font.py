@@ -783,7 +783,10 @@ def _pasted_table_widths(
     tab = _tabs(document)[table.tab_id]
     if pageless_tab(tab):
         return widened
-    total = readable_table_width(document, tab, start=table.start)
+    total = min(
+        readable_table_width(document, version, start=table.start)
+        for version in (tab, _with_brand_margins(tab))
+    )
     if sum(widened) <= total:
         return widened
     scaled = scaled_to_page(table.pasted_widths, padding_pt=_PADDING_HORIZONTAL_PT, total=total)
@@ -792,6 +795,21 @@ def _pasted_table_widths(
     return fitted_table_column_widths(
         _cell_texts(element, table), total=total, header_rows=table.header_rows
     )
+
+
+def _with_brand_margins(tab: _Json) -> _Json:
+    margin: JsonValue = {
+        "magnitude": CURRENT_BRAND_MANIFEST.document.horizontal_margin_pt,
+        "unit": "PT",
+    }
+    return {
+        **tab,
+        "documentStyle": {
+            **obj(tab.get("documentStyle", {})),
+            "marginLeft": margin,
+            "marginRight": margin,
+        },
+    }
 
 
 def _default_width_total(

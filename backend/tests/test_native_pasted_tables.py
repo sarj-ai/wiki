@@ -108,6 +108,15 @@ def test_pasted_table_that_would_leave_the_page_is_scaled_to_it() -> None:
         assert (new - 12) / 10 >= (old - 2) / 11
 
 
+@pytest.mark.parametrize(("margin", "expected"), [(36, _PAGE_POINTS), (90, 432)])
+def test_pasted_table_fits_the_page_before_and_after_margins_are_reset(
+    margin: int, expected: int
+) -> None:
+    side: Json = {"magnitude": margin, "unit": "PT"}
+    document = _set_page(_pasted(_ORDERS, _ORDER_WIDTHS), {"marginLeft": side, "marginRight": side})
+    assert sum(_points(_planned(document))) == expected
+
+
 def test_columns_too_tight_to_scale_are_fitted_to_their_content() -> None:
     rows = (("Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Notes"), *((("1",) * 7 + ("Fine",)),) * 2)
     target = _planned(_pasted(rows, (30.0,) * 7 + (231.0,)))
