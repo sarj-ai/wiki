@@ -1556,7 +1556,7 @@ def _residual_matches(element: _Json, target: TableFontTarget, *, applied: bool)
     if _residual_sha256(element, target, applied=applied) == target.residual_sha256:
         return True
     mark = _segments(element)[-1].style
-    if not applied or not _bolds_whole_paragraph(target) or mark.get("bold") is not True:
+    if not applied or not _bolds_text_end(target) or mark.get("bold") is not True:
         return False
     before_docs_bolded_it: _Json = {key: value for key, value in mark.items() if key != "bold"}
     return any(
@@ -1565,11 +1565,11 @@ def _residual_matches(element: _Json, target: TableFontTarget, *, applied: bool)
     )
 
 
-def _bolds_whole_paragraph(target: TableFontTarget) -> bool:
-    if len(target.runs) != 1:
+def _bolds_text_end(target: TableFontTarget) -> bool:
+    if not target.runs:
         return False
-    (run,) = target.runs
-    return run.font and run.bold is True and (run.start, run.end) == (target.start, target.end)
+    last = target.runs[-1]
+    return last.font and last.bold is True and last.end == target.end
 
 
 def _residual_sha256(
