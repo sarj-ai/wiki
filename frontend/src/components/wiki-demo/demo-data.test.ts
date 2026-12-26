@@ -2,21 +2,42 @@ import { describe, expect, it } from "vitest";
 
 import { MIME_DOC, MIME_SHEET } from "@/types/wiki";
 
-import { DEMO_FILES, demoFileFor, demoHref } from "./demo-data";
+import {
+  DEMO_FILES,
+  DEMO_SIDEBAR_ROWS,
+  demoFileFor,
+  demoHref,
+  demoVersionsOf,
+} from "./demo-data";
 
 describe("public demo file selection", () => {
-  it("opens the incident report before Unslop and offers native files and before-and-after examples", () => {
-    expect(DEMO_FILES.map((file) => [file.id, file.name])).toEqual([
-      ["unslop-ai-before", "Incident Report (Before Unslop)"],
-      ["unslop-ai", "Incident Report (after unslop)"],
-      ["latency-workbook", "Numbers All Programmers Should Know"],
-    ]);
+  it("opens the incident report and keeps the ids and names of the first examples", () => {
     expect(demoFileFor(null).id).toBe("unslop-ai-before");
-    expect(DEMO_FILES.map((file) => file.mimeType)).toEqual([
-      MIME_DOC,
-      MIME_DOC,
-      MIME_SHEET,
-    ]);
+    expect(demoFileFor("unslop-ai-before").name).toBe(
+      "Incident Report (Before Unslop)",
+    );
+    expect(demoFileFor("unslop-ai").name).toBe(
+      "Incident Report (after unslop)",
+    );
+    expect(demoFileFor("latency-workbook").mimeType).toBe(MIME_SHEET);
+  });
+
+  it("uses every id and Google document once", () => {
+    const ids = DEMO_FILES.map(({ id }) => id);
+    const documents = DEMO_FILES.map(({ viewUrl }) => viewUrl);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(documents).size).toBe(documents.length);
+  });
+
+  it("lists the draft before the finished document in every example", () => {
+    const examples = DEMO_SIDEBAR_ROWS.filter(({ files }) => files.length > 1);
+    expect(examples.length).toBeGreaterThan(1);
+    for (const { files } of examples) {
+      const [before, after] = files;
+      expect(before.id).toMatch(/-before$/);
+      expect(demoVersionsOf(before)).toEqual({ after, before });
+      expect(before.mimeType).toBe(MIME_DOC);
+    }
   });
 
   it.each(DEMO_FILES)("selects the configured $id row", (file) => {

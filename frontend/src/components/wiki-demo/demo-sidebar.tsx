@@ -23,7 +23,7 @@ import { useSearchShortcut } from "@/hooks/use-search-shortcut";
 import { renderMimeIcon } from "@/lib/file-icons";
 
 import {
-  DEMO_FILES,
+  DEMO_SIDEBAR_ROWS,
   DEMO_WORKSPACE_NAME,
   type DemoFile,
   demoHref,
@@ -86,26 +86,31 @@ export function DemoSidebar({
             </div>
             <SidebarGroupContent>
               <SidebarMenu>
-                {DEMO_FILES.map((entry) => (
-                  <SidebarMenuItem key={entry.id}>
+                {DEMO_SIDEBAR_ROWS.map(({ description, files, name }) => (
+                  <SidebarMenuItem key={files[0].id}>
                     <SidebarMenuButton
                       asChild
-                      className="min-h-9"
-                      isActive={entry.id === file.id}
+                      className="h-auto min-h-9 py-1.5"
+                      isActive={files.includes(file)}
                       size="sm"
                     >
                       <Link
-                        aria-current={entry.id === file.id ? "page" : undefined}
-                        href={demoHref(entry)}
+                        aria-current={files.includes(file) ? "page" : undefined}
+                        href={demoHref(files[0])}
                         onClick={onNavigate}
                         prefetch={false}
-                        title={entry.name}
+                        title={name}
                       >
                         <span className="flex min-w-0 flex-1 items-center gap-2">
                           <span aria-hidden className="shrink-0">
-                            {renderMimeIcon(entry.mimeType, "size-4")}
+                            {renderMimeIcon(files[0].mimeType, "size-4")}
                           </span>
-                          <span className="truncate">{entry.name}</span>
+                          <span className="min-w-0">
+                            <span className="block truncate">{name}</span>
+                            <span className="block truncate text-xs opacity-75">
+                              {description}
+                            </span>
+                          </span>
                         </span>
                       </Link>
                     </SidebarMenuButton>

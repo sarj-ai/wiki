@@ -8,6 +8,7 @@ import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { WorkspaceFrame } from "@/components/workspace-frame";
 import type { DocumentMode } from "@/lib/file-urls";
 
+import { DemoCompare } from "./demo-compare";
 import { type DemoFile, demoFileFor, demoHref } from "./demo-data";
 import { DemoPreview } from "./demo-preview";
 import { DemoSearch } from "./demo-search";
@@ -71,7 +72,10 @@ function DemoWorkspaceContent() {
         onSearch={() => setSearchOpen(true)}
       />
       <WorkspaceFrame>
-        <DemoDocument file={file} key={file.id} />
+        <div className="flex h-full flex-col">
+          <DemoCompare file={file} />
+          <DemoDocument file={file} key={file.id} />
+        </div>
       </WorkspaceFrame>
       <DemoSearch
         onOpenChange={setSearchOpen}
@@ -92,7 +96,7 @@ function DemoDocument({ file }: { file: DemoFile }) {
   };
   return (
     <div
-      className="focus-visible:outline-ring flex size-full min-h-0 flex-col focus-visible:outline-2 focus-visible:-outline-offset-2"
+      className="focus-visible:outline-ring flex min-h-0 w-full flex-1 flex-col focus-visible:outline-2 focus-visible:-outline-offset-2"
       id="demo-document"
       tabIndex={-1}
     >
