@@ -47,6 +47,7 @@ from tests.native_table_style_support import (
     arabic_document,
     arabic_list_document,
     arabic_then_prose_document,
+    as_pasted,
     body_content,
     bold_cells,
     code_block_closer_document,
@@ -484,6 +485,7 @@ class _TableStyleGateway(_Gateway):
                 "updateDocumentStyle",
                 "updateTableCellStyle",
                 "updateTableRowStyle",
+                "updateTableColumnProperties",
                 "updateTextStyle",
                 "updateParagraphStyle",
             }
@@ -515,6 +517,10 @@ class _TableStyleGateway(_Gateway):
         pytest.param(arabic_then_prose_document(imported_document), id="arabic-then-prose"),
         pytest.param(arabic_list_document(imported_document), id="arabic-list"),
         pytest.param(with_body_shading(imported_document(padding_pt=5)), id="status-shading"),
+        pytest.param(
+            as_pasted(bold_cells(imported_document(header_rows=0), (0,), (0, 1)), (45.75, 34.5)),
+            id="web-paste",
+        ),
     ],
 )
 async def test_imported_table_is_restyled_in_place_verified_and_repeat_noop(
