@@ -11,8 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEMO_FILES,
   DEMO_SEARCH_SUGGESTION,
+  DEMO_SIDEBAR_ROWS,
   demoFileFor,
   demoHref,
+  demoVersionsOf,
 } from "./demo-data";
 import { DemoWorkspace } from "./demo-workspace";
 
@@ -74,10 +76,9 @@ describe("public read-only Wiki demo", () => {
       demoFileFor(null).previewUrl,
     );
     expect(screen.getByText("Public demo · Read only")).toBeInTheDocument();
-    expect(screen.queryByText(demoFileFor(null).description)).toBeNull();
     expect(
-      screen.queryByRole("group", { name: "Compare versions" }),
-    ).toBeNull();
+      screen.getByRole("navigation", { name: "Compare versions" }),
+    ).toBeInTheDocument();
     expect(
       within(screen.getByRole("main")).queryByText(
         /Processing record|Review note|fewer words/u,
@@ -102,17 +103,17 @@ describe("public read-only Wiki demo", () => {
     }
   });
 
-  it("shows one Drive with three direct file rows and no folder controls", async () => {
+  it("shows one described row per example and no folder controls", async () => {
     await mount();
     const drive = screen.getByRole("navigation", { name: "Demo Drive" });
     const files = within(drive)
       .getAllByRole("link")
       .filter((link) => link.getAttribute("href")?.startsWith("/demo?file="));
-    expect(files.map((link) => link.textContent)).toEqual([
-      "Incident Report (Before Unslop)",
-      "Incident Report (after unslop)",
-      "Numbers All Programmers Should Know",
-    ]);
+    expect(files.map((link) => link.getAttribute("href"))).toEqual(
+      DEMO_SIDEBAR_ROWS.map((row) => demoHref(row.files[0])),
+    );
+    for (const [index, row] of DEMO_SIDEBAR_ROWS.entries())
+      expect(files[index]).toHaveTextContent(`${row.name}${row.description}`);
     expect(files[0]).toHaveAttribute("aria-current", "page");
     expect(within(drive).getByText("Sarj Wiki")).toBeInTheDocument();
     expect(within(drive).getAllByRole("list")).toHaveLength(1);
@@ -217,6 +218,58 @@ describe("public read-only Wiki demo", () => {
       expect(COOKIE_WRITE).not.toHaveBeenCalled();
     },
   );
+
+  it.each(DEMO_FILES.filter((file) => demoVersionsOf(file) !== null))(
+    "offers both versions of $name and keeps its row current",
+    async (file) => {
+      ROUTING.search = new URLSearchParams({ file: file.id }).toString();
+      await mount();
+      const row = DEMO_SIDEBAR_ROWS.find(({ files }) => files.includes(file));
+      const versions = demoVersionsOf(file);
+      const drive = screen.getByRole("navigation", { name: "Demo Drive" });
+      expect(
+        within(drive).getByRole("link", { current: "page" }),
+      ).toHaveTextContent(row?.name ?? "missing row");
+      const compare = within(
+        screen.getByRole("navigation", { name: "Compare versions" }),
+      );
+      expect(
+        compare
+          .getAllByRole("link")
+          .map((link) => [link.textContent, link.getAttribute("href")]),
+      ).toEqual([
+        ["Before", versions && demoHref(versions.before)],
+        ["After", versions && demoHref(versions.after)],
+      ]);
+      expect(compare.getByRole("link", { current: "page" })).toHaveAttribute(
+        "href",
+        demoHref(file),
+      );
+      expect(screen.getByText(file.description)).toBeInTheDocument();
+    },
+  );
+
+  it("offers no version switch for a single file", async () => {
+    ROUTING.search = "file=latency-workbook";
+    await mount();
+    expect(
+      screen.queryByRole("navigation", { name: "Compare versions" }),
+    ).toBeNull();
+  });
+
+  it("keeps keyboard focus on the version link when the document changes", async () => {
+    await mount();
+    const after = screen.getByRole("link", { name: "After" });
+    after.focus();
+    ROUTING.search = "file=unslop-ai";
+    view?.rerender(<DemoWorkspace />);
+    expect(screen.getByTitle(/read-only preview/)).toHaveAttribute(
+      "src",
+      demoFileFor("unslop-ai").previewUrl,
+    );
+    expect(after).toHaveFocus();
+    expect(after).toHaveAttribute("aria-current", "page");
+  });
 
   it("starts each newly selected sample in preview mode", async () => {
     await mount();
