@@ -8,11 +8,18 @@ import { API_URL } from "@/lib/env";
 
 const IntentSchema = z.string().regex(/^wm_intent_[A-Za-z0-9_-]{43}$/);
 const StatusSchema = z.enum(["pending", "approved", "denied", "expired"]);
-const CapabilitySchema = z.enum(["wiki:read", "wiki:transform"]);
+const CapabilitySchema = z.enum([
+  "wiki:read",
+  "wiki:transform",
+  "wiki:publish",
+]);
+const MAX_CAPABILITIES = CapabilitySchema.options.length;
 const ConsentCommandSchema = z.enum([
   "deny",
   "approve_read",
   "approve_transform",
+  "approve_publish",
+  "approve_transform_and_publish",
 ]);
 export type McpConsentCommand = z.output<typeof ConsentCommandSchema>;
 const ViewSchema = z.object({
@@ -20,7 +27,7 @@ const ViewSchema = z.object({
   "client_id": z.string().min(1).max(255),
   "client_name": z.string().max(256),
   csrf: IntentSchema,
-  scopes: z.array(CapabilitySchema).max(2),
+  scopes: z.array(CapabilitySchema).max(MAX_CAPABILITIES),
   status: StatusSchema,
 });
 const RecoverySchema = z.discriminatedUnion("status", [
@@ -49,7 +56,7 @@ const ConnectionsSchema = z.object({
   connections: z
     .array(
       z.object({
-        capabilities: z.array(CapabilitySchema).max(2),
+        capabilities: z.array(CapabilitySchema).max(MAX_CAPABILITIES),
         "client_id": z.string().min(1).max(255),
         "expires_at": z.iso.datetime({ offset: true }),
         "grant_id": GrantIdSchema,

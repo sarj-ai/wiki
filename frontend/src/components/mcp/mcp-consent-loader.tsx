@@ -70,6 +70,7 @@ export function McpConsentLoader({ intent }: { intent: string }) {
           const recovered = await recoverMcpConsent(intent, signal);
           return recovered.status;
         }}
+        requestsPublish={view.scopes.includes("wiki:publish")}
         requestsTransform={view.scopes.includes("wiki:transform")}
       />
     );
