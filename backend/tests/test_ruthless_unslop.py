@@ -161,8 +161,8 @@ def test_native_deletion_has_no_empty_insert_or_zero_width_style_request() -> No
     assert paragraph["paragraphStyle"]["alignment"] == "JUSTIFIED"
 
 
-def test_branded_docx_removes_body_bold_and_keeps_its_import_proof_consistent() -> None:
-    source = "# Reference\n\n**Scattered emphasis** inside prose.\n\n- **Loud** item\n\n| Name | Value |\n| --- | --- |\n| **Cache** | 10 ms |\n\n`keep_code()`\n"
+def test_branded_docx_keeps_body_bold_and_its_import_proof_consistent() -> None:
+    source = "# **Reference**\n\nDo **not** skip this.\n\n- **Loud** item\n\n| **Name** | Value |\n| --- | --- |\n| **Cache** | 10 ms |\n\n`keep_code()`\n"
     document = WordDocument(BytesIO(render_markdown_docx(source, title="Reference")))
     normal, heading = document.styles["Normal"], document.styles["Heading 1"]
     assert isinstance(normal, ParagraphStyle)
@@ -170,12 +170,18 @@ def test_branded_docx_removes_body_bold_and_keeps_its_import_proof_consistent() 
     assert normal.paragraph_format.alignment == WD_ALIGN_PARAGRAPH.JUSTIFY
     assert normal.font.bold is False
     assert heading.font.bold is True
-    assert not any(run.bold for paragraph in document.paragraphs for run in paragraph.runs)
-    assert document.tables[0].cell(1, 0).paragraphs[0].runs[0].bold is not True
+    assert [
+        run.text for paragraph in document.paragraphs for run in paragraph.runs if run.bold
+    ] == ["not", "Loud"]
+    assert document.tables[0].cell(1, 0).paragraphs[0].runs[0].bold is True
+    assert document.tables[0].cell(1, 1).paragraphs[0].runs[0].bold is not True
     assert document.tables[0].cell(0, 0).paragraphs[0].runs[0].bold is True
     manifest = markdown_import_manifest(source, title="Reference", branded=True)
-    assert all(not block.bold for block in manifest.blocks)
-    assert all(not inline.bold for block in manifest.blocks for inline in block.inline_signature)
+    assert [block.bold for block in manifest.blocks if block.bold] == [
+        ("not",),
+        ("Loud",),
+        ("Cache",),
+    ]
     unbranded = WordDocument(
         BytesIO(render_markdown_docx(source, title="Reference", branded=False))
     )

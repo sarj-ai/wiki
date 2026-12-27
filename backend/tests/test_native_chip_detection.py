@@ -4,6 +4,7 @@ import pytest
 
 from app.document_transform.ir import utf16_length
 from app.document_transform.native_chips.detection import (
+    SHARED_DATE_RANGE,
     NativeChipContext,
     detect_address_spans,
     detect_date_spans,
@@ -189,9 +190,10 @@ def test_explicit_single_date_in_title_anchors_inline_times_without_using_today(
     assert all(span.date_value and span.date_value.has_time for span in spans)
 
 
-@pytest.mark.parametrize(
-    "title",
-    [
+def test_missing_or_multiple_title_dates_leave_bare_times_unanchored(
+    subtests: pytest.Subtests,
+) -> None:
+    for title in [
         "NYC weekend 2026",
         "NYC November 14, 2026 and November 15, 2026",
         "NYC capability canary 2026-11-12",
@@ -210,11 +212,10 @@ def test_explicit_single_date_in_title_anchors_inline_times_without_using_today(
         "NYC October 30–Nov 2, 2026",
         "NYC 13 November–2 Dec 2026",
         "NYC 13 Nov.–15 November 2026",
-    ],
-)
-def test_missing_or_multiple_title_dates_leave_bare_times_unanchored(title: str) -> None:
-    context = native_chip_context(title, "Dinner at 7 pm.")
-    assert detect_date_spans("Dinner at 7 pm.", context=context) == ()
+    ]:
+        with subtests.test(title=title):
+            context = native_chip_context(title, "Dinner at 7 pm.")
+            assert detect_date_spans("Dinner at 7 pm.", context=context) == ()
 
 
 def test_recurring_hours_do_not_inherit_an_explicit_title_date() -> None:
@@ -247,3 +248,70 @@ def test_unresolved_paragraph_date_does_not_borrow_a_day_from_the_title() -> Non
     spans = detect_date_spans(text, context=context)
     assert any(span.skip_reason == "year_not_stated" for span in spans)
     assert not any(span.date_value and span.date_value.has_time for span in spans)
+
+
+@pytest.mark.parametrize(
+    ("text", "span", "day"),
+    [
+        ("Due Dec 22, 2026.", "Dec 22, 2026", "2026-12-22"),
+        ("Tue, Dec. 22, 2026", "Dec. 22, 2026", "2026-12-22"),
+        ("Tues. 22 Dec 2026", "22 Dec 2026", "2026-12-22"),
+        ("Sept 5, 2026", "Sept 5, 2026", "2026-09-05"),
+        ("DEC 22 2026", "DEC 22 2026", "2026-12-22"),
+        ("They sat Dec 23, 2026", "Dec 23, 2026", "2026-12-23"),
+        ("موعد التسليم Dec 22, 2026", "Dec 22, 2026", "2026-12-22"),
+    ],
+)
+def test_short_month_with_a_year_is_a_date(text: str, span: str, day: str) -> None:
+    (found,) = detect_date_spans(text, context=NativeChipContext())
+    assert found.text == span
+    assert found.date_value
+    assert found.date_value.properties()["timestamp"] == f"{day}T00:00:00Z"
+
+
+@pytest.mark.parametrize("text", ["Dec 22", "APR 10", "22 Dec", "12-Dec-2026", "Decade 5, 2026"])
+def test_short_month_without_a_year_is_ignored(text: str) -> None:
+    assert detect_date_spans(text, context=NativeChipContext(year=2026)) == ()
+
+
+def test_conflicting_invalid_and_shared_range_dates_stay_as_written(
+    subtests: pytest.Subtests,
+) -> None:
+    for text, reason in [
+        ("Wed, Dec 22, 2026", "weekday_date_conflict"),
+        ("Tue, December 23, 2026", "weekday_date_conflict"),
+        ("Feb 30, 2026", "ambiguous_or_invalid_date"),
+        ("13–15 Nov 2026", SHARED_DATE_RANGE),
+        ("13 to 15 November 2026", SHARED_DATE_RANGE),
+        ("1/2 Dec 2026", SHARED_DATE_RANGE),
+        ("Nov 30 – Dec 2, 2026", SHARED_DATE_RANGE),
+        ("Mon, Nov 30 – Fri, Dec 4, 2026", SHARED_DATE_RANGE),
+    ]:
+        with subtests.test(text=text, reason=reason):
+            (span,) = detect_date_spans(text, context=NativeChipContext())
+            assert span.date_value is None
+            assert span.skip_reason == reason
+
+
+@pytest.mark.parametrize(
+    "text", ["Mon, Nov 30, 2026 – Fri, Dec 4, 2026", "Nov 30, 2026 to 4 Dec 2026"]
+)
+def test_range_with_two_complete_dates_converts_both(text: str) -> None:
+    spans = detect_date_spans(text, context=NativeChipContext())
+    assert [span.date_value.timestamp[:10] for span in spans if span.date_value] == [
+        "2026-11-30",
+        "2026-12-04",
+    ]
+
+
+def test_numbered_label_before_a_date_is_not_a_range() -> None:
+    (span,) = detect_date_spans("Milestone 3 – December 2, 2026", context=NativeChipContext())
+    assert span.date_value
+
+
+def test_short_title_date_anchors_times_unless_its_weekday_disagrees() -> None:
+    matching = native_chip_context("NYC • Sat, Nov 14, 2026", "Dinner at 7 pm.")
+    assert detect_date_spans("Dinner at 7 pm.", context=matching)[0].date_value
+    for title in ("NYC • Sun, Nov 14, 2026", "NYC • Fri 13 – Sat 14 Nov 2026"):
+        context = native_chip_context(title, "Dinner at 7 pm.")
+        assert detect_date_spans("Dinner at 7 pm.", context=context) == ()

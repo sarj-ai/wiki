@@ -50,8 +50,10 @@ from app.document_transform.readability_json import (
 from app.identifiers import DocsNamedRangeId, DocsRevisionId, DocsTabId, FileId
 
 
+type _PlannerVersion = Literal[1, 2, 3, 4]
 _INLINE_CODE_PLANNER_VERSION: Literal[3] = 3
-_CURRENT_CHIP_PLANNER_VERSION = _INLINE_CODE_PLANNER_VERSION
+_SHORT_NAME_PLANNER_VERSION: Literal[4] = 4
+_CURRENT_CHIP_PLANNER_VERSION = _SHORT_NAME_PLANNER_VERSION
 _MAX_CHIPS = 100
 _MAX_MARKER_NAME = 128
 _CHIP_STYLE_FIELDS = frozenset(
@@ -95,7 +97,7 @@ class NativeChipSkip(BaseModel):
 
 class NativeChipPlan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    planner_version: Literal[1, 2, 3] = 1
+    planner_version: _PlannerVersion = 1
     document_id: FileId
     source_revision_id: DocsRevisionId
     source_sha256: str
@@ -151,7 +153,7 @@ def plan_native_chips(
     document: dict[str, JsonValue],
     *,
     operation_id: uuid.UUID,
-    planner_version: Literal[1, 2, 3] = _CURRENT_CHIP_PLANNER_VERSION,
+    planner_version: _PlannerVersion = _CURRENT_CHIP_PLANNER_VERSION,
 ) -> NativeChipCheckpoint | None:
     protected = protected_native_chip_ranges(
         parse_google_document(document, title=native_chip_node(document).title)
@@ -159,7 +161,11 @@ def plan_native_chips(
     tabs = dict(bodies(document))
     paragraphs = tuple(_chip_paragraphs(document, planner_version=planner_version))
     context_text = "\n".join(item.detection_text for item in paragraphs)
-    context = native_chip_context(str(native_chip_node(document).title), context_text)
+    context = native_chip_context(
+        str(native_chip_node(document).title),
+        context_text,
+        full_names_only=planner_version < _SHORT_NAME_PLANNER_VERSION,
+    )
     spans: list[NativeChipSpan] = []
     skipped: list[NativeChipSkip] = []
     for item in paragraphs:
@@ -202,13 +208,13 @@ def plan_native_chips(
 
 
 def _chip_paragraphs(
-    document: dict[str, JsonValue], *, planner_version: Literal[1, 2, 3]
+    document: Mapping[str, JsonValue], *, planner_version: _PlannerVersion
 ) -> Iterator[_ChipParagraph]:
     for tab_id, tab in bodies(document):
         for node in _paragraphs(native_chip_node(tab).body):
             text = _paragraph_text(node)
             ranges = (
-                native_code_chip_ranges(document, tab_id=tab_id, node=node, text=text)
+                native_code_chip_ranges(dict(document), tab_id=tab_id, node=node, text=text)
                 if planner_version >= _INLINE_CODE_PLANNER_VERSION
                 else ()
             )
@@ -220,7 +226,7 @@ def _paragraph_candidates(
     *,
     context: NativeChipContext,
     protected: tuple[ProtectedNativeChipRange, ...],
-    planner_version: Literal[1, 2, 3],
+    planner_version: _PlannerVersion,
 ) -> tuple[DetectedNativeSpan, ...]:
     date_context = _paragraph_date_context(context, paragraph.node)
     original = (
@@ -815,11 +821,15 @@ def _verify_declined_checkpoint(checkpoint: NativeChipCheckpoint) -> None:
 
 
 def legacy_protected_conversion_count(checkpoint: NativeChipCheckpoint) -> int:
-    if checkpoint.planner_version == _CURRENT_CHIP_PLANNER_VERSION:
+    if checkpoint.planner_version >= _INLINE_CODE_PLANNER_VERSION:
         return 0
-    current = plan_native_chips(checkpoint.before, operation_id=uuid.UUID(int=0))
-    current_spans = current.spans if current is not None else ()
-    return sum(span not in current_spans for span in checkpoint.spans)
+    protected = plan_native_chips(
+        checkpoint.before,
+        operation_id=uuid.UUID(int=0),
+        planner_version=_INLINE_CODE_PLANNER_VERSION,
+    )
+    protected_spans = protected.spans if protected is not None else ()
+    return sum(span not in protected_spans for span in checkpoint.spans)
 
 
 def _paragraph_text(element: dict[str, JsonValue]) -> str:

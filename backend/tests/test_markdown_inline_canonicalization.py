@@ -12,7 +12,7 @@ from app.document_transform.verification import BrandVerification
 
 MARKDOWN = (
     "# Native preservation canary\n\n"
-    "**Bold label:** plain text with *italic emphasis* and "
+    "Bold label: plain text with *italic emphasis* and "
     "[an exact link](https://www.davidzwirner.com/exhibitions/2018/david-zwirner-25-years).\n\n"
     "Plain text must not become bold."
 )

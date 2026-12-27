@@ -314,22 +314,28 @@ def _presentation_blocks(markdown: str, *, title: str, branded: bool) -> tuple[_
     flat_outline = blocks[0].kind == "heading" and all(
         block.level == 1 for block in blocks if block.kind == "heading"
     )
-    # Keep the render and its import proof identical. Headings and table
-    # headers receive weight from their semantic roles, not scattered **spans**.
     return tuple(
-        replace(
-            block,
-            level=2 if flat_outline and index > 0 and block.kind == "heading" else block.level,
-            inlines=_body_weight_inlines(block.inlines),
-            cell_inlines=tuple(
-                tuple(_body_weight_inlines(cell) for cell in row) for row in block.cell_inlines
-            ),
+        _role_weight_block(
+            replace(block, level=2)
+            if flat_outline and index > 0 and block.kind == "heading"
+            else block
         )
         for index, block in enumerate(blocks)
     )
 
 
-def _body_weight_inlines(
+def _role_weight_block(block: _Block) -> _Block:
+    if block.kind == "heading":
+        return replace(block, inlines=_role_weight_inlines(block.inlines))
+    if block.has_header and block.cell_inlines:
+        header, *body = block.cell_inlines
+        return replace(
+            block, cell_inlines=(tuple(_role_weight_inlines(cell) for cell in header), *body)
+        )
+    return block
+
+
+def _role_weight_inlines(
     inlines: tuple[MarkdownImportInline, ...],
 ) -> tuple[MarkdownImportInline, ...]:
     result: list[MarkdownImportInline] = []

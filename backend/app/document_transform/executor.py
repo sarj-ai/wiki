@@ -86,7 +86,7 @@ from app.document_transform.naming import (
     suggested_document_title,
     title_case_document_name,
 )
-from app.document_transform.native_chips.detection import YEAR_NOT_STATED
+from app.document_transform.native_chips.detection import SHARED_DATE_RANGE, YEAR_NOT_STATED
 from app.document_transform.native_chips.flow import (
     CompletedNativeChipCheckpoint,
     legacy_protected_conversion_count,
@@ -3099,7 +3099,7 @@ def _native_chip_result(
                 f"UTF-16 range {item.start}:{item.end}: {item.reason.replace('_', ' ')}."
             ),
             severity=FindingSeverity.INFORMATIONAL
-            if item.reason == YEAR_NOT_STATED
+            if item.reason in {YEAR_NOT_STATED, SHARED_DATE_RANGE}
             else FindingSeverity.REVIEW,
         )
         for item in chips.skipped

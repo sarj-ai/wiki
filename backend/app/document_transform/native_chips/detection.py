@@ -18,9 +18,14 @@ _RANGE_MONTH = (
     + "|".join((*_MONTHS.split(), *(month[:3] for month in _MONTHS.split()), "Sept"))
     + r")\.?"
 )
+_SHORT_MONTH = r"(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?"
+_WRITTEN_DATE = rf"\d{{4}}-\d{{2}}-\d{{2}}|{_MONTH}\s+\d{{1,2}}(?:,?\s+\d{{4}})?|\d{{1,2}}\s+{_MONTH}(?:\s+\d{{4}})?|\d{{1,2}}/\d{{1,2}}/\d{{4}}"
+_FULL_NAME_DATE = re.compile(rf"(?<!\w)(?:{_WRITTEN_DATE})(?!\w)", re.IGNORECASE)
+_SHORT_MONTH_DATE_WITH_YEAR = (
+    rf"{_SHORT_MONTH}\s+\d{{1,2}},?\s+\d{{4}}|\d{{1,2}}\s+{_SHORT_MONTH},?\s+\d{{4}}"
+)
 _DATE = re.compile(
-    rf"(?<!\w)(?:\d{{4}}-\d{{2}}-\d{{2}}|{_MONTH}\s+\d{{1,2}}(?:,?\s+\d{{4}})?|\d{{1,2}}\s+{_MONTH}(?:\s+\d{{4}})?|\d{{1,2}}/\d{{1,2}}/\d{{4}})(?!\w)",
-    re.IGNORECASE,
+    rf"(?<!\w)(?:{_WRITTEN_DATE}|{_SHORT_MONTH_DATE_WITH_YEAR})(?!\w)", re.IGNORECASE
 )
 _CLOCK = r"(?P<{p}hour>\d{{1,2}})(?::(?P<{p}minute>\d{{2}}))?\s*(?P<{p}period>[ap]\.?m)?"
 _TIME_RANGE = re.compile(
@@ -40,14 +45,35 @@ _RECURRING = re.compile(
     re.IGNORECASE,
 )
 YEAR_NOT_STATED = "year_not_stated"
+SHARED_DATE_RANGE = "date_range_shares_month_or_year"
 _ANY_LEAP_YEAR = 2028
 _WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-_WEEKDAY_PREFIX = re.compile(r"\b(" + "|".join(_WEEKDAYS) + r"),?\s*$", re.IGNORECASE)
+_SHORT_NAME_LENGTH = 3
+_SHORT_WEEKDAYS = tuple(name[:_SHORT_NAME_LENGTH] for name in _WEEKDAYS)
+_FULL_WEEKDAY = "(?i:" + "|".join(_WEEKDAYS) + ")"
+_CAPITALIZED_SHORT_WEEKDAY = r"(?:Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)\.?"
+_WEEKDAY = rf"(?:{_FULL_WEEKDAY}|{_CAPITALIZED_SHORT_WEEKDAY})"
+_FULL_WEEKDAY_PREFIX = re.compile(rf"\b({_FULL_WEEKDAY}),?\s*$")
+_WEEKDAY_PREFIX = re.compile(rf"\b({_WEEKDAY}),?\s*$")
+_RANGE_START = re.compile(
+    rf"(?<![\w-])((?:{_RANGE_MONTH}\s*)?\d{{1,2}}(?:\s*{_RANGE_MONTH})?)\s*(?:[–—/-]|to|through|until|and|or|&)\s*(?:{_WEEKDAY},?\s*)?$",
+    re.IGNORECASE,
+)
 _NYC = re.compile(
     r"\b(?:NYC|New York(?: City)?|Manhattan|Brooklyn|Queens|Bronx|Staten Island)\b", re.IGNORECASE
 )
 _OTHER_CITY = re.compile(
     r"\b(?:London|Paris|Los Angeles|San Francisco|Chicago|Boston|Riyadh|Dubai)\b", re.IGNORECASE
+)
+_DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%B %d, %Y",
+    "%B %d %Y",
+    "%d %B %Y",
+    "%b %d, %Y",
+    "%b %d %Y",
+    "%d %b %Y",
+    "%d %b, %Y",
 )
 _HALF_DAY_HOURS = 12
 _MONTH_COUNT = 12
@@ -63,6 +89,7 @@ class NativeChipContext:
     conflicting_city: bool = False
     conflicting_time_zone: bool = False
     anchored_date: date | None = None
+    full_names_only: bool = False
 
 
 class NativeDateProperties(TypedDict):
@@ -133,7 +160,9 @@ class BlockedNativeSpan(_NativeSpan):
 DetectedNativeSpan = ResolvedNativeDateSpan | LocatedNativePlaceSpan | BlockedNativeSpan
 
 
-def native_chip_context(title: str, context_text: str) -> NativeChipContext:
+def native_chip_context(
+    title: str, context_text: str, *, full_names_only: bool = False
+) -> NativeChipContext:
     context = title + "\n" + context_text
     nyc = bool(_NYC.search(context))
     zones = set(
@@ -151,12 +180,13 @@ def native_chip_context(title: str, context_text: str) -> NativeChipContext:
         year=int(next(iter(years))) if len(years) == 1 else None,
         conflicting_city=conflict,
         conflicting_time_zone=len(zones) > 1,
+        full_names_only=full_names_only,
     )
     return replace(result, anchored_date=_title_date(title, context=result))
 
 
 def _title_date(title: str, *, context: NativeChipContext) -> date | None:
-    matches = list(_DATE.finditer(title))
+    matches = list(_date_pattern(context).finditer(title))
     if len(matches) != 1:
         return None
     match = matches[0]
@@ -171,12 +201,18 @@ def _title_date(title: str, *, context: NativeChipContext) -> date | None:
     ):
         return None
     value = _parse_date(match[0], context=context)
-    weekday = _WEEKDAY_PREFIX.search(title[: match.start()])
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", match[0]) and not (
-        weekday or re.search(r"\bDate:\s*$", title[: match.start()], re.IGNORECASE)
+    weekday = _weekday_before(title[: match.start()], context)
+    iso_without_label = (
+        re.fullmatch(r"\d{4}-\d{2}-\d{2}", match[0]) is not None
+        and weekday is None
+        and re.search(r"\bDate:\s*$", title[: match.start()], re.IGNORECASE) is None
+    )
+    if (
+        value is None
+        or iso_without_label
+        or weekday not in {None, value.weekday()}
+        or _ends_shared_range(title[: match.start()], match[0], context)
     ):
-        return None
-    if value is None or (weekday and weekday[1].lower() != _WEEKDAYS[value.weekday()].lower()):
         return None
     return value
 
@@ -212,7 +248,7 @@ def detect_address_spans(
 def detect_date_spans(text: str, *, context: NativeChipContext) -> tuple[DetectedNativeSpan, ...]:
     spans = tuple(
         span
-        for match in _DATE.finditer(text)
+        for match in _date_pattern(context).finditer(text)
         for span in _detected_date_spans(text, match, context=context)
     )
     # An explicit paragraph date owns its local scope. A title date must never
@@ -238,8 +274,9 @@ def _detected_date_spans(
                 text, match.start(), match.end(), reason=_unresolved_date_reason(match[0], context)
             ),
         )
-    weekday = _WEEKDAY_PREFIX.search(text[: match.start()])
-    if weekday and weekday[1].lower() != _WEEKDAYS[value.weekday()].lower():
+    if _ends_shared_range(text[: match.start()], match[0], context):
+        return (_blocked_date_span(text, match.start(), match.end(), reason=SHARED_DATE_RANGE),)
+    if _weekday_before(text[: match.start()], context) not in {None, value.weekday()}:
         return (
             _blocked_date_span(text, match.start(), match.end(), reason="weekday_date_conflict"),
         )
@@ -247,6 +284,28 @@ def _detected_date_spans(
     if times is None or _RECURRING.search(text):
         return (_date_span(text, match.start(), match.end(), value, context=context),)
     return _timed_date_spans(text, match, times, value, context=context)
+
+
+def _date_pattern(context: NativeChipContext) -> re.Pattern[str]:
+    return _FULL_NAME_DATE if context.full_names_only else _DATE
+
+
+def _weekday_before(prefix: str, context: NativeChipContext) -> int | None:
+    pattern = _FULL_WEEKDAY_PREFIX if context.full_names_only else _WEEKDAY_PREFIX
+    match = pattern.search(prefix)
+    if match is None:
+        return None
+    return _SHORT_WEEKDAYS.index(match[1][:_SHORT_NAME_LENGTH].capitalize())
+
+
+def _ends_shared_range(prefix: str, text: str, context: NativeChipContext) -> bool:
+    match = _RANGE_START.search(prefix)
+    if context.full_names_only or match is None:
+        return False
+    start = match[1]
+    if start.isdigit():
+        return re.match(r"\d{1,2}\s", text) is not None
+    return _DATE.fullmatch(start) is None or _parse_date(start, context=context) is None
 
 
 def _timed_date_spans(
@@ -394,7 +453,13 @@ def _parse_date(text: str, *, context: NativeChipContext) -> date | None:
         if context.year is None:
             return None
         text = f"{text} {context.year}"
-    for format_value in ("%Y-%m-%d", "%B %d, %Y", "%B %d %Y", "%d %B %Y"):
+    text = re.sub(
+        rf"\b{_SHORT_MONTH}(?=\W)",
+        lambda month: month[0][:_SHORT_NAME_LENGTH],
+        text,
+        flags=re.IGNORECASE,
+    )
+    for format_value in _DATE_FORMATS:
         try:
             return datetime.strptime(text, format_value).replace(tzinfo=UTC).date()
         except ValueError:
