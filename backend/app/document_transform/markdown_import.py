@@ -1628,21 +1628,22 @@ def _runs_match_brand(
     runs: tuple[tuple[str, dict[str, Any]], ...],
     expected: MarkdownImportBlock,
     inherited: dict[str, Any],
-    role: _RoleBrand,
+    block_role: _RoleBrand,
 ) -> bool:
     tokens = CURRENT_BRAND_MANIFEST.document
     character_offset = 0
     for content, style in runs:
         family = _effective_font_family(style, inherited)
         is_code = family.casefold() in _CODE_FONTS
-        expected_code = _expected_code_for_range(
+        marks = _expected_marks_for_range(
             expected,
             start=character_offset,
             end=character_offset + len(content),
         )
         character_offset += len(content)
-        if expected_code is None or is_code != expected_code:
+        if marks is None or is_code != marks.code:
             return False
+        role = replace(block_role, bold=block_role.bold or marks.bold)
         if (
             not is_code
             and family != tokens.font_family
@@ -1658,7 +1659,7 @@ def _runs_match_brand(
             return False
         if role.italic and _effective_bool(style, inherited, "italic") is not True:
             return False
-    return _runs_match_colors(runs, expected, inherited, role)
+    return _runs_match_colors(runs, expected, inherited, block_role)
 
 
 def _runs_match_colors(
@@ -1703,22 +1704,27 @@ def _code_color_for_range(
     return next(iter(colors)) if len(colors) == 1 else None
 
 
-def _expected_code_for_range(
+class _ExpectedMarks(NamedTuple):
+    code: bool
+    bold: bool
+
+
+def _expected_marks_for_range(
     expected: MarkdownImportBlock,
     *,
     start: int,
     end: int,
-) -> bool | None:
+) -> _ExpectedMarks | None:
     if start < 0 or end <= start:
         return None
     offset = 0
-    states: set[bool] = set()
+    states: set[_ExpectedMarks] = set()
     covered = 0
     for inline in expected.inline_signature:
         inline_end = offset + len(inline.text)
         overlap = max(0, min(end, inline_end) - max(start, offset))
         if overlap:
-            states.add(inline.code)
+            states.add(_ExpectedMarks(inline.code, inline.bold))
             covered += overlap
         offset = inline_end
     return next(iter(states)) if covered == end - start and len(states) == 1 else None
