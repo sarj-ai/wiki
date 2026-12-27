@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import NewType
 import uuid
 
-from sqlalchemy import DateTime, ForeignKey, Index, Text, text
+from sqlalchemy import DateTime, ForeignKey, Index, Text, false, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -32,6 +32,7 @@ class McpGrant(Base):
     client_id: Mapped[McpClientId] = mapped_column(Text)
     user_session_revision: Mapped[int]
     transform_allowed: Mapped[bool]
+    publish_allowed: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

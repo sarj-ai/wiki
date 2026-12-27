@@ -66,7 +66,8 @@ class _OfflineFiles(GoogleFilesService):
         )
 
     @override
-    def _get_access_location_sync(self, file_id: FileId) -> GoogleFileAccessLocation:
+    def _get_access_location_sync(self, file_id: FileId, fields: str) -> GoogleFileAccessLocation:
+        assert fields
         return GoogleFileAccessLocation.model_validate(
             {"id": file_id, "driveId": self._offline_drive_id}
         )

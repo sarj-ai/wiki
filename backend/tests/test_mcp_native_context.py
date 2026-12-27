@@ -100,7 +100,7 @@ async def test_each_open_revalidates_opaque_token_and_ignores_forged_cached_iden
         provider.result = verified(revision=8, transform=True)
         async with open_context() as opened:
             assert opened.principal == ValidatedMcpPrincipal(
-                UserId(_USER), 8, frozenset(McpCapability)
+                UserId(_USER), 8, frozenset({McpCapability.READ, McpCapability.TRANSFORM})
             )
         provider.result = None
         with pytest.raises(McpAuthorizationError):

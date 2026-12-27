@@ -302,16 +302,21 @@ async def runtime(
     [
         (ConsentCommand.APPROVE_READ, ["wiki:read"]),
         (ConsentCommand.APPROVE_TRANSFORM, ["wiki:read", "wiki:transform"]),
+        (ConsentCommand.APPROVE_PUBLISH, ["wiki:read", "wiki:publish"]),
+        (
+            ConsentCommand.APPROVE_TRANSFORM_AND_PUBLISH,
+            ["wiki:read", "wiki:transform", "wiki:publish"],
+        ),
     ],
 )
-async def test_standard_signin_offers_polishing_but_grants_only_explicit_consent(
+async def test_standard_signin_offers_every_scope_but_grants_only_explicit_consent(
     runtime: RuntimeLab, decision: ConsentCommand, granted: list[str]
 ) -> None:
     challenged = await runtime.client.post(
         "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
     )
     assert challenged.status_code == 401
-    assert 'scope="wiki:read wiki:transform"' in challenged.headers["WWW-Authenticate"]
+    assert 'scope="wiki:read wiki:transform wiki:publish"' in challenged.headers["WWW-Authenticate"]
     registered = await runtime.client.post(
         "/register",
         json={
@@ -323,7 +328,7 @@ async def test_standard_signin_offers_polishing_but_grants_only_explicit_consent
         },
     )
     assert registered.status_code == 201, registered.text
-    assert registered.json()["scope"] == "wiki:read wiki:transform"
+    assert registered.json()["scope"] == "wiki:read wiki:transform wiki:publish"
     client_id = str(registered.json()["client_id"])
     authorized = await runtime.browser.get(
         "/authorize",
@@ -344,7 +349,7 @@ async def test_standard_signin_offers_polishing_but_grants_only_explicit_consent
     headers = {"Origin": _FRONTEND}
     view = await runtime.browser.get(path, headers=headers)
     assert view.status_code == 200
-    assert view.json()["scopes"] == ["wiki:read", "wiki:transform"]
+    assert view.json()["scopes"] == ["wiki:read", "wiki:transform", "wiki:publish"]
     consent = await runtime.browser.post(
         path, headers=headers, json={"command": decision, "csrf": view.json()["csrf"]}
     )
@@ -357,14 +362,52 @@ async def test_standard_signin_offers_polishing_but_grants_only_explicit_consent
     connected = await runtime.rpc(
         token, "tools/call", {"name": "wiki_connection_status", "arguments": {"request": {}}}
     )
-    assert connected.json()["result"]["structuredContent"]["capabilities"] == granted
-    if decision is ConsentCommand.APPROVE_READ:
+    assert connected.json()["result"]["structuredContent"]["capabilities"] == sorted(granted)
+    if "wiki:publish" not in granted:
+        refused = await runtime.rpc(
+            token, "tools/call", {"name": "wiki_list_my_pages", "arguments": {"request": {}}}
+        )
+        assert refused.json()["result"]["isError"] is True
+        assert "authorization required" in refused.text
+    if "wiki:transform" not in granted:
         denied = await runtime.client.post(
             "/mcp/v1/polish",
             json={"file_id": "source"},
             headers={"Authorization": f"Bearer {token}"},
         )
         assert denied.status_code == 403
+
+
+async def test_registration_older_than_publishing_can_still_ask_for_it(
+    runtime: RuntimeLab,
+) -> None:
+    registered = await runtime.registration_response()
+    assert registered.json()["scope"] == "wiki:read wiki:transform"
+    challenged = await runtime.client.post(
+        "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    )
+    offered = challenged.headers["WWW-Authenticate"].split('scope="')[1].split('"')[0]
+
+    authorized = await runtime.browser.get(
+        "/authorize",
+        params={
+            "client_id": registered.json()["client_id"],
+            "redirect_uri": _CALLBACK,
+            "response_type": "code",
+            "code_challenge": _CHALLENGE,
+            "code_challenge_method": "S256",
+            "resource": _RESOURCE,
+            "scope": offered,
+            "state": "synthetic-client-state",
+        },
+    )
+
+    target = parse_qs(urlsplit(authorized.headers["location"]).query)
+    assert "error" not in target
+    view = await runtime.browser.get(
+        f"/integrations/mcp/consent/{target['intent'][0]}", headers={"Origin": _FRONTEND}
+    )
+    assert view.json()["scopes"] == offered.split()
 
 
 async def test_hosted_registration_completes_pkce_without_remote_metadata_fetch(
@@ -468,6 +511,12 @@ async def test_real_http_pg_oauth_to_mcp_and_revocation(
         "wiki_get_polish_admission",
         "wiki_get_task",
         "wiki_get_short_link",
+        "wiki_create_page_upload",
+        "wiki_publish_page",
+        "wiki_update_page",
+        "wiki_set_page_audience",
+        "wiki_list_my_pages",
+        "wiki_delete_page",
     }
     for _ in range(2):
         connected = await runtime.rpc(

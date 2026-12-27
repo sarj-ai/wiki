@@ -91,6 +91,9 @@ class _Files:
     async def require_access(self, file_id: FileId) -> None:
         await self.get(file_id)
 
+    async def require_viewing_access(self, file_id: FileId) -> None:
+        await self.get(file_id)
+
     async def get_accessible_many(self, file_ids: list[FileId]) -> dict[FileId, FileResponse]:
         self.bulk_calls.append(file_ids)
         accessible: dict[FileId, FileResponse] = {}

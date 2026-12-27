@@ -51,6 +51,7 @@ from app.identifiers import (
     IdempotencyKey,
     ModelId,
     ModelReviewInputHash,
+    UploadId,
 )
 
 
@@ -116,7 +117,7 @@ class MarkdownSource(StrictTransformModel):
         max_length=MAX_MARKDOWN_BYTES,
         description="Inline UTF-8 Markdown, up to 512 KiB; omitted for uploads.",
     )
-    upload_id: uuid.UUID | None = Field(
+    upload_id: UploadId | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
         description="ID returned by POST /document-transforms/uploads.",
@@ -153,7 +154,7 @@ class MarkdownSource(StrictTransformModel):
 
 
 class MarkdownUpload(StrictTransformModel):
-    upload_id: uuid.UUID
+    upload_id: UploadId
     url: str
     method: Literal["PUT"] = "PUT"
     headers: dict[str, str]

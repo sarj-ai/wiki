@@ -11,7 +11,7 @@ from app.document_transform import gcs_uploads
 from app.document_transform.errors import SourceTooLargeError, UnsupportedSourceError
 from app.document_transform.limits import MAX_MARKDOWN_BYTES
 from app.document_transform.schemas import MarkdownSource
-from app.identifiers import FileId
+from app.identifiers import FileId, UploadId
 
 
 @dataclass
@@ -62,7 +62,7 @@ class FakeCredentials:
 def _source() -> MarkdownSource:
     return MarkdownSource(
         kind="uploaded_markdown",
-        upload_id=uuid.UUID("018fe109-a478-7ae8-9100-e80423cd0001"),
+        upload_id=UploadId(uuid.UUID("018fe109-a478-7ae8-9100-e80423cd0001")),
         name="Import",
         destination_folder_id=FileId("folder"),
     )
@@ -95,10 +95,10 @@ def test_signing_binds_upload_to_owner_and_limits_size(monkeypatch: pytest.Monke
         "default",
         lambda **_: pytest.fail("ADC discovery must be cached across uploads"),
     )
-    gcs_uploads._sign("bucket", "backend@example.com", owner, uuid.uuid7())
+    gcs_uploads._sign("bucket", "backend@example.com", owner, UploadId(uuid.uuid7()))
     assert credentials.refresh_count == 1
     credentials.token_state = TokenState.STALE
-    gcs_uploads._sign("bucket", "backend@example.com", owner, uuid.uuid7())
+    gcs_uploads._sign("bucket", "backend@example.com", owner, UploadId(uuid.uuid7()))
     assert credentials.refresh_count == 2
     gcs_uploads._signing_credentials.cache_clear()
 

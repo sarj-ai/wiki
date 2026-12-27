@@ -1990,11 +1990,13 @@
     {
       "id": "native-oauth-consent-command",
       "oldRepresentation": "approve and transform_approved booleans in API, core and frontend callbacks",
-      "authoritativeReplacement": "ConsentCommand.DENY | APPROVE_READ | APPROVE_TRANSFORM; matching validated frontend string union",
+      "authoritativeReplacement": "ConsentCommand.DENY | APPROVE_READ | APPROVE_TRANSFORM | APPROVE_PUBLISH | APPROVE_TRANSFORM_AND_PUBLISH; matching validated frontend string union",
       "states": [
         "deny",
         "approve_read",
-        "approve_transform"
+        "approve_transform",
+        "approve_publish",
+        "approve_transform_and_publish"
       ],
       "events": [
         "deny click",
@@ -2007,7 +2009,7 @@
       "guards": [
         "strict closed API enum and frontend Zod parser",
         "legacy flag payloads rejected",
-        "transform must be requested",
+        "every approved capability must be requested",
         "existing CSRF/origin/session/browser/redirect guards",
         "Native state writer validates the exact collection and requires row expiry to equal payload expiry."
       ],
@@ -2191,7 +2193,7 @@
     {
       "id": "native-mcp-consent-ui",
       "oldRepresentation": "DisplayStatus with separate decisionLocked/recoveryLocked refs and transform-approved form value",
-      "authoritativeReplacement": "closed DisplayStatus union and ConsentCommand DENY | APPROVE_READ | APPROVE_TRANSFORM",
+      "authoritativeReplacement": "closed DisplayStatus union and ConsentCommand DENY | APPROVE_READ | APPROVE_TRANSFORM | APPROVE_PUBLISH | APPROVE_TRANSFORM_AND_PUBLISH",
       "decision": "convert",
       "events": [
         "decide from pending",

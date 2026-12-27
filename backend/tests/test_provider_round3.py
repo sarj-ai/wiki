@@ -123,7 +123,10 @@ async def test_access_only_route_and_alias_reads_project_fresh_scope() -> None:
 
     assert (await aliases.get_for_file(FileId("document"))).alias is None
     assert await require_accessible_doc(FileId("document"), files) == "document"
-    assert provider.fields == ["id,parents,driveId,trashed"] * 2
+    assert provider.fields == [
+        "id,parents,driveId,trashed,mimeType,appProperties",
+        "id,parents,driveId,trashed",
+    ]
     assert drive.provider.reads[FileId("common-parent")] == 2
     provider.response = _http_error(403)
     with pytest.raises(DriveUpstreamError) as rejected:

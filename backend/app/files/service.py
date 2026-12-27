@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 import asyncio
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -49,10 +49,14 @@ _FIELDS = (
     "id,name,mimeType,parents,driveId,modifiedTime,description,trashed,"
     "capabilities(canEdit,canAddChildren)"
 )
+_VIEW_FIELDS = f"{_FIELDS},appProperties"
 _ACCESS_FIELDS = "id,parents,driveId,trashed"
+_VIEWING_ACCESS_FIELDS = f"{_ACCESS_FIELDS},mimeType,appProperties"
 _SEARCH_FIELDS = "id,name,mimeType,parents,driveId,modifiedTime,trashed"
 _SMART_TASK_PROPERTY = "sarjWikiTaskId"
-_MAX_HTML_BYTES = 5 * 1024 * 1024
+PUBLISHED_PAGE_PROPERTY = "sarjWikiPage"
+PUBLISHED_PAGE_VALUE = "1"
+MAX_HTML_BYTES = 5 * 1024 * 1024
 _FILE_GET_BATCH_SIZE = 100
 _FILE_GET_BATCH_CONCURRENCY = 4
 
@@ -73,6 +77,12 @@ class _DriveErrorPayload(BaseModel):
 class _AccessibleFile:
     id: FileId
     response: FileResponse
+
+
+@dataclass(frozen=True, slots=True)
+class _ViewableFile:
+    response: FileResponse
+    is_published_page: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,8 +138,14 @@ class FilesService(ABC):
     async def get_direct(self, file_id: FileId) -> FileResponse:
         return await self.get(file_id)
 
+    async def get_for_viewing(self, file_id: FileId) -> FileResponse:
+        return await self.get(file_id)
+
     async def require_access(self, file_id: FileId) -> None:
         await self.get(file_id)
+
+    async def require_viewing_access(self, file_id: FileId) -> None:
+        await self.require_access(file_id)
 
     async def get_accessible_many(self, file_ids: Sequence[FileId]) -> dict[FileId, FileResponse]:
         async def load(file_id: FileId) -> _AccessibleFile | None:
@@ -275,8 +291,16 @@ class GoogleFilesService(FilesService):
         return await asyncio.to_thread(self._get_sync, file_id)
 
     @override
+    async def get_for_viewing(self, file_id: FileId) -> FileResponse:
+        return (await self._get_viewable(file_id)).response
+
+    @override
     async def require_access(self, file_id: FileId) -> None:
-        file = await asyncio.to_thread(self._get_access_location_sync, file_id)
+        await self._require_member_drive(
+            await asyncio.to_thread(self._get_access_location_sync, file_id, _ACCESS_FIELDS)
+        )
+
+    async def _require_member_drive(self, file: GoogleFileAccessLocation) -> None:
         resolved = await self._drive.resolve_member_drive(
             file.id,
             file.drive_id,
@@ -285,6 +309,14 @@ class GoogleFilesService(FilesService):
         if resolved is None:
             msg = "File not available in Sarj Wiki"
             raise FileNotInScopeError(msg)
+
+    @override
+    async def require_viewing_access(self, file_id: FileId) -> None:
+        file = await asyncio.to_thread(
+            self._get_access_location_sync, file_id, _VIEWING_ACCESS_FIELDS
+        )
+        if not is_published_page(file.mime_type, file.app_properties):
+            await self._require_member_drive(file)
 
     @override
     async def get_accessible_many(self, file_ids: Sequence[FileId]) -> dict[FileId, FileResponse]:
@@ -428,16 +460,15 @@ class GoogleFilesService(FilesService):
 
     @override
     async def get_html_content(self, file_id: FileId) -> bytes:
-        file = await self.get(file_id)
+        viewable = await self._get_viewable(file_id)
+        file = viewable.response
         if file.mime_type != MIME_HTML:
             msg = "Only HTML files can use the isolated HTML viewer"
             raise UnsupportedMimeError(msg)
-        drives = await self._drive.list_drives()
-        is_personal = any(d.id == file.drive_id and d.is_personal for d in drives)
-        if not is_personal:
+        if not viewable.is_published_page and not await self._is_personal_drive(file.drive_id):
             await asyncio.to_thread(self._ensure_current_drive_membership_sync, file.drive_id)
         content = await asyncio.to_thread(self._download_sync, file_id)
-        if len(content) > _MAX_HTML_BYTES:
+        if len(content) > MAX_HTML_BYTES:
             msg = "HTML file exceeds the 5 MiB viewer limit"
             raise UnsupportedMimeError(msg)
         return content
@@ -495,6 +526,22 @@ class GoogleFilesService(FilesService):
         await asyncio.to_thread(self._trash_sync, file_id)
         return DeleteResult(source=source)
 
+    async def _is_personal_drive(self, drive_id: DriveId | None) -> bool:
+        drives = await self._drive.list_drives()
+        return any(drive.id == drive_id and drive.is_personal for drive in drives)
+
+    async def _get_viewable(self, file_id: FileId) -> _ViewableFile:
+        google_file = await asyncio.to_thread(self._get_google_file_sync, file_id, _VIEW_FIELDS)
+        file = _file_response(google_file)
+        is_page = is_published_page(google_file.mime_type, google_file.app_properties)
+        try:
+            file = await self._normalize_member_drive(file)
+        except FileNotInScopeError:
+            if not is_page:
+                raise
+            file = _without_location(file)
+        return _ViewableFile(response=file, is_published_page=is_page)
+
     async def _normalize_member_drive(self, file: FileResponse) -> FileResponse:
         resolved_drive_id = await self._drive.resolve_member_drive(
             file.id,
@@ -526,18 +573,21 @@ class GoogleFilesService(FilesService):
         return _to_response(raw)
 
     def _get_sync(self, file_id: FileId) -> FileResponse:
-        client = self._client()
-        with _translated_drive_errors():
-            raw = execute_with_retry(
-                client.files().get(fileId=file_id, fields=_FIELDS, supportsAllDrives=True)
-            )
-        return _to_accessible_response(raw, requested_id=file_id)
+        return _file_response(self._get_google_file_sync(file_id, _FIELDS))
 
-    def _get_access_location_sync(self, file_id: FileId) -> GoogleFileAccessLocation:
+    def _get_google_file_sync(self, file_id: FileId, fields: str) -> GoogleFile:
         client = self._client()
         with _translated_drive_errors():
             raw = execute_with_retry(
-                client.files().get(fileId=file_id, fields=_ACCESS_FIELDS, supportsAllDrives=True)
+                client.files().get(fileId=file_id, fields=fields, supportsAllDrives=True)
+            )
+        return _accessible_google_file(raw, requested_id=file_id)
+
+    def _get_access_location_sync(self, file_id: FileId, fields: str) -> GoogleFileAccessLocation:
+        client = self._client()
+        with _translated_drive_errors():
+            raw = execute_with_retry(
+                client.files().get(fileId=file_id, fields=fields, supportsAllDrives=True)
             )
         file = GoogleFileAccessLocation.model_validate(raw)
         if file.id != file_id or file.trashed:
@@ -595,7 +645,7 @@ class GoogleFilesService(FilesService):
         if failures:
             failure = failures[0]
             if isinstance(failure, HttpError):
-                raise _drive_upstream(failure) from None
+                raise drive_upstream_error(failure) from None
             raise DriveUpstreamError(502) from None
         return responses
 
@@ -760,16 +810,27 @@ class GoogleFilesService(FilesService):
         )
 
 
+def _without_location(file: FileResponse) -> FileResponse:
+    return file.model_copy(update={"drive_id": None, "parent_folder_id": None})
+
+
+def is_published_page(mime_type: str | None, app_properties: Mapping[str, str]) -> bool:
+    return (
+        mime_type == MIME_HTML
+        and app_properties.get(PUBLISHED_PAGE_PROPERTY) == PUBLISHED_PAGE_VALUE
+    )
+
+
 def _to_response(raw: File) -> FileResponse:
     return _file_response(GoogleFile.model_validate(raw))
 
 
-def _to_accessible_response(raw: File, *, requested_id: FileId) -> FileResponse:
+def _accessible_google_file(raw: File, *, requested_id: FileId) -> GoogleFile:
     file = GoogleFile.model_validate(raw)
     if file.id != requested_id or file.trashed:
         msg = "File not available in Sarj Wiki"
         raise FileNotInScopeError(msg)
-    return _file_response(file)
+    return file
 
 
 def _file_response(file: GoogleFile) -> FileResponse:
@@ -792,10 +853,10 @@ def _translated_drive_errors() -> Generator[None]:
     try:
         yield
     except HttpError as e:
-        raise _drive_upstream(e) from None
+        raise drive_upstream_error(e) from None
 
 
-def _drive_upstream(exc: HttpError) -> DriveUpstreamError:
+def drive_upstream_error(exc: HttpError) -> DriveUpstreamError:
     code = exc.resp.status if exc.resp else 502
     try:
         payload = _DriveErrorPayload.model_validate_json(exc.content)

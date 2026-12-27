@@ -115,8 +115,6 @@ class NativeWikiOAuthProvider(OAuthProvider):
     @property
     @override
     def challenge_scopes(self) -> list[str]:
-        # Offer both choices during sign-in. The consent decision still grants
-        # only READ unless the user separately approves document changes.
         return list(McpCapability)
 
     @override
@@ -150,9 +148,12 @@ class NativeWikiOAuthProvider(OAuthProvider):
         if re.fullmatch(r"[A-Za-z0-9_-]{1,255}", client_id) is None:
             return None
         async with self.core.operations.operation(f"native-client:{client_id}") as db:
-            return await self.core.state.get(
+            registered = await self.core.state.get(
                 db, NativePurpose.CLIENT, client_id, OAuthClientInformationFull
             )
+        if registered is None:
+            return None
+        return _with_every_offered_scope(registered)
 
     @override
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
@@ -243,8 +244,6 @@ class NativeWikiOAuthProvider(OAuthProvider):
                     )
                 except ValueError as error:
                     raise NativeOAuthError from error
-                if not set(scopes).issubset((registered.scope or "").split()):
-                    raise NativeOAuthError
                 key = new_native_secret(NativePurpose.INTENT)
                 intent = UnboundIntent(
                     issuer=self.core.issuer,
@@ -467,3 +466,9 @@ class NativeWikiOAuthProvider(OAuthProvider):
                     )
                     .values(revoked_at=await native_database_time(db))
                 )
+
+
+def _with_every_offered_scope(
+    registered: OAuthClientInformationFull,
+) -> OAuthClientInformationFull:
+    return registered.model_copy(update={"scope": " ".join(McpCapability)})

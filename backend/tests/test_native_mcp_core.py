@@ -282,7 +282,7 @@ async def test_read_cannot_elevate_and_old_generation_replay_does_not_revoke_new
     with pytest.raises(TokenError):
         await lab.providers[0].exchange_refresh_token(lab.client, refresh, list(McpCapability))
     new = await lab.tokens(transform=True)
-    assert new.scope == " ".join(McpCapability)
+    assert new.scope == "wiki:read wiki:transform"
     with pytest.raises(TokenError):
         await lab.providers[1].exchange_refresh_token(lab.client, refresh, [McpCapability.READ])
     assert await lab.providers[0].load_access_token(old.access_token) is None

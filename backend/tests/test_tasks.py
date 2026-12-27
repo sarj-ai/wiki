@@ -26,7 +26,7 @@ from app.document_transform.schemas import (
 from app.document_transform.unslop import UNSLOP_CATALOG_SHA256
 from app.document_transform.versions import DOCUMENT_PIPELINE_VERSION
 from app.files.schemas import FileResponse
-from app.identifiers import DocsRevisionId, FileId, IdempotencyKey, TaskId, UserId
+from app.identifiers import DocsRevisionId, FileId, IdempotencyKey, TaskId, UploadId, UserId
 from app.models.task import Task
 from app.smart_create.schemas import SmartCreateResult
 from app.tasks import service as task_service_module
@@ -823,7 +823,7 @@ def test_uploaded_markdown_task_stores_reference_without_inline_encryption() -> 
     payload = DocumentTransformRequest(
         source=MarkdownSource(
             kind="uploaded_markdown",
-            upload_id=upload_id,
+            upload_id=UploadId(upload_id),
             name="Review",
             destination_folder_id=FileId("folder"),
         ),

@@ -4,16 +4,16 @@
             {
                 "code": "reportAny",
                 "range": {
-                    "startColumn": 45,
-                    "endColumn": 56,
+                    "startColumn": 53,
+                    "endColumn": 64,
                     "lineCount": 1
                 }
             },
             {
                 "code": "reportAny",
                 "range": {
-                    "startColumn": 45,
-                    "endColumn": 56,
+                    "startColumn": 53,
+                    "endColumn": 64,
                     "lineCount": 1
                 }
             },
@@ -39482,6 +39482,14 @@
             {
                 "code": "reportAny",
                 "range": {
+                    "startColumn": 14,
+                    "endColumn": 33,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAny",
+                "range": {
                     "startColumn": 21,
                     "endColumn": 41,
                     "lineCount": 1
@@ -50632,6 +50640,22 @@
                 }
             },
             {
+                "code": "reportAny",
+                "range": {
+                    "startColumn": 36,
+                    "endColumn": 61,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAny",
+                "range": {
+                    "startColumn": 36,
+                    "endColumn": 61,
+                    "lineCount": 1
+                }
+            },
+            {
                 "code": "reportExplicitAny",
                 "range": {
                     "startColumn": 27,
@@ -54862,6 +54886,56 @@
                 }
             }
         ],
+        "./tests/test_mcp_pages.py": [
+            {
+                "code": "reportExplicitAny",
+                "range": {
+                    "startColumn": 67,
+                    "endColumn": 70,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportExplicitAny",
+                "range": {
+                    "startColumn": 43,
+                    "endColumn": 46,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAny",
+                "range": {
+                    "startColumn": 68,
+                    "endColumn": 88,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAny",
+                "range": {
+                    "startColumn": 4,
+                    "endColumn": 8,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAny",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 36,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAny",
+                "range": {
+                    "startColumn": 43,
+                    "endColumn": 47,
+                    "lineCount": 1
+                }
+            }
+        ],
         "./tests/test_mcp_rest.py": [
             {
                 "code": "reportAny",
@@ -54892,6 +54966,14 @@
                 "range": {
                     "startColumn": 20,
                     "endColumn": 39,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAny",
+                "range": {
+                    "startColumn": 18,
+                    "endColumn": 37,
                     "lineCount": 1
                 }
             },
@@ -60676,6 +60758,42 @@
                 "range": {
                     "startColumn": 30,
                     "endColumn": 32,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./tests/test_pages_drive.py": [
+            {
+                "code": "reportArgumentType",
+                "range": {
+                    "startColumn": 21,
+                    "endColumn": 49,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAny",
+                "range": {
+                    "startColumn": 14,
+                    "endColumn": 38,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAny",
+                "range": {
+                    "startColumn": 47,
+                    "endColumn": 65,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./tests/test_pages_service.py": [
+            {
+                "code": "reportPrivateUsage",
+                "range": {
+                    "startColumn": 51,
+                    "endColumn": 61,
                     "lineCount": 1
                 }
             }

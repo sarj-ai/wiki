@@ -143,7 +143,7 @@ async def read_file(
     drive: Annotated[DriveService, Depends(drive_service_dep)],
     cache: Annotated[SidebarCacheService, Depends(sidebar_cache_service_dep)],
 ) -> FileDetail:
-    file, drives = await asyncio.gather(files.get(file_id), drive.list_drives())
+    file, drives = await asyncio.gather(files.get_for_viewing(file_id), drive.list_drives())
     drive_name = next((d.name for d in drives if d.id == file.drive_id), None)
     cached = None
     if (

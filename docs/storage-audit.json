@@ -208,9 +208,9 @@
       "constraints": [
         "Grant primary key and owner FK",
         "Unique active owner/client partial index",
-        "Required expiry/session revision and capability bit"
+        "Required expiry/session revision and capability bits"
       ],
-      "lifecycle": "Approval creates a grant once; revocation/expiry and session revision are checked before access. Revoked grants remain audit and replay evidence; transform permission is an independent capability, not an alternate lifecycle flag."
+      "lifecycle": "Approval creates a grant once; revocation/expiry and session revision are checked before access. Revoked grants remain audit and replay evidence; transform and publish permissions are independent capabilities, not alternate lifecycle flags."
     },
     {
       "table": "mcp_native_state",
@@ -470,6 +470,26 @@
         "encrypted request/outcome"
       ],
       "lifecycle": "Rows persist for the task's retention and are deleted with the task; GCS batch objects expire after 8 days."
+    },
+    {
+      "table": "published_pages",
+      "decision": "create",
+      "runtime": "backend/app/pages/registry.py",
+      "reason": "Records which Drive files the Wiki published and for whom. Google Drive stays authoritative for content and access.",
+      "lifecycleEvidence": "backend/app/pages/service.py",
+      "readers": [
+        "PostgresPageRegistry.find_by_upload/is_owner/list_owned"
+      ],
+      "writers": [
+        "PostgresPageRegistry.reserve"
+      ],
+      "constraints": [
+        "File ID primary key",
+        "Owner FK with cascade delete",
+        "uq_published_pages_upload_id (one page per upload)",
+        "ix_published_pages_owner_created (owner listing, newest first)"
+      ],
+      "lifecycle": "A row reserves the Drive file ID before the file is created, so retries reuse it. Rows outlive trashed files, which stay hidden until restored."
     }
   ],
   "retainedInputContracts": {
@@ -520,8 +540,8 @@
     "Unused alias attribution columns, foreign keys, indexes and service injection.",
     "Legacy disposable provider-cache cleanup branch and index."
   ],
-  "currentMigration": "0031_model_batches",
-  "currentApplicationTableCount": 13,
+  "currentMigration": "0032_published_pages",
+  "currentApplicationTableCount": 14,
   "productionPreflight": {
     "credentialInvariants": {
       "access_without_expiry": 16,
@@ -1771,5 +1791,16 @@
     ],
     "dataPolicy": "No task rows are rewritten. Downgrade refuses while any task awaits a model batch.",
     "runtimePayloads": "model_calls request/outcome are Fernet ciphertext of strict ModelRequest/ModelOutcome JSON."
+  },
+  "publishedPagesMigration": {
+    "revision": "0032_published_pages",
+    "applicationTablesBefore": 13,
+    "applicationTablesAfter": 14,
+    "physicalTablesAfter": 15,
+    "changes": [
+      "mcp_grants.publish_allowed, false for every existing grant",
+      "new published_pages table"
+    ],
+    "dataPolicy": "No existing rows are rewritten. Downgrade drops the page registry; the Drive files are untouched."
   }
 }
