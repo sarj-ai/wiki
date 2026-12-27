@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -50,10 +50,11 @@ from app.document_transform.readability_json import (
 from app.identifiers import DocsNamedRangeId, DocsRevisionId, DocsTabId, FileId
 
 
-type _PlannerVersion = Literal[1, 2, 3, 4]
+type _PlannerVersion = Literal[1, 2, 3, 4, 5]
 _INLINE_CODE_PLANNER_VERSION: Literal[3] = 3
 _SHORT_NAME_PLANNER_VERSION: Literal[4] = 4
-_CURRENT_CHIP_PLANNER_VERSION = _INLINE_CODE_PLANNER_VERSION
+_CHIP_YEAR_PLANNER_VERSION: Literal[5] = 5
+_CURRENT_CHIP_PLANNER_VERSION = _CHIP_YEAR_PLANNER_VERSION
 _MAX_CHIPS = 100
 _MAX_MARKER_NAME = 128
 _CHIP_STYLE_FIELDS = frozenset(
@@ -160,11 +161,16 @@ def plan_native_chips(
     )
     tabs = dict(bodies(document))
     paragraphs = tuple(_chip_paragraphs(document, planner_version=planner_version))
-    context_text = "\n".join(item.detection_text for item in paragraphs)
+    context_text = "\n".join(
+        (
+            *(item.detection_text for item in paragraphs),
+            *(_date_chip_days(paragraphs) if planner_version >= _CHIP_YEAR_PLANNER_VERSION else ()),
+        )
+    )
     context = native_chip_context(
         str(native_chip_node(document).title),
         context_text,
-        full_names_only=planner_version < _SHORT_NAME_PLANNER_VERSION,
+        full_names_only=planner_version != _SHORT_NAME_PLANNER_VERSION,
     )
     spans: list[NativeChipSpan] = []
     skipped: list[NativeChipSkip] = []
@@ -205,6 +211,15 @@ def plan_native_chips(
         skipped=tuple(skipped),
         requests=chip_requests(ordered),
     )
+
+
+def _date_chip_days(paragraphs: Iterable[_ChipParagraph]) -> Iterator[str]:
+    for item in paragraphs:
+        for part in array(obj(item.node["paragraph"])["elements"]):
+            if (chip := obj(part).get("dateElement")) is not None:
+                timestamp = native_chip_node(obj(chip)).date_properties.get("timestamp")
+                if isinstance(timestamp, str):
+                    yield timestamp.partition("T")[0]
 
 
 def _chip_paragraphs(
