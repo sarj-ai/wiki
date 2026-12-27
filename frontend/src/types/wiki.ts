@@ -16,6 +16,7 @@ import type {
   searchResult,
   snippetResult,
   sortOrder,
+  visiblePages,
 } from "@/lib/wiki-schemas";
 
 export const MIME_FOLDER = "application/vnd.google-apps.folder";
@@ -52,3 +53,6 @@ export type SortOrder = z.output<typeof sortOrder>;
 export type Preferences = z.output<typeof preferences>;
 export type DocumentAlias = z.output<typeof documentAlias>;
 export type DocumentAliasForFile = z.output<typeof documentAliasForFile>;
+export type VisiblePages = z.output<typeof visiblePages>;
+export type VisiblePage = VisiblePages["pages"][number];
+export type PageOwner = VisiblePage["owner"];

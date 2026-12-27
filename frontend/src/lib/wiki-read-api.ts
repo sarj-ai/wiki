@@ -18,6 +18,7 @@ import {
   snippetResult,
   sortOrder,
   userProfile,
+  visiblePages,
 } from "@/lib/wiki-schemas";
 
 const DriveSummariesSchema = z.array(driveSummary);
@@ -124,4 +125,6 @@ export const WIKI_READ_API = Object.freeze({
     await wikiReadHttp("/extras/folder-icons", FolderIconsSchema, {}, signal),
   listSortOrders: async (signal?: AbortSignal) =>
     await wikiReadHttp("/extras/sort-order", SortOrdersSchema, {}, signal),
+  listVisiblePages: async (signal?: AbortSignal) =>
+    await wikiReadHttp("/pages", visiblePages, {}, signal),
 });

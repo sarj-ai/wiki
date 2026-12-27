@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
 import { demoFileFor, demoHref } from "./components/wiki-demo/demo-data";
-import middleware from "./middleware";
+import middleware, { config } from "./middleware";
 
 const PRIVATE_TITLE = "Confidential Acquisition Plan";
 const PUBLIC_DOCUMENT_PATH = publicDocumentPath();
@@ -134,5 +134,14 @@ describe("private Wiki link previews", () => {
     expect(response.headers.get("location")).toBe(
       "https://wiki.sarj.ai/login?redirect=%2Fgo",
     );
+  });
+
+  it("sends a signed-out reader back to Pages after login", () => {
+    const response = preview("/pages", "Mozilla/5.0");
+
+    expect(response.headers.get("location")).toBe(
+      "https://wiki.sarj.ai/login?redirect=%2Fpages",
+    );
+    expect(config.matcher).toContain("/pages");
   });
 });

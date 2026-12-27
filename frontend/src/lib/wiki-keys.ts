@@ -16,6 +16,7 @@ export const wikiKeys = {
     [...FOLDER_FILES_PREFIX, folderId] as const,
   folderFilesPrefix: FOLDER_FILES_PREFIX,
   folderIcons: ["wiki", "folder-icons"] as const,
+  pages: ["wiki", "pages"] as const,
   preferences: ["wiki", "preferences"] as const,
   sortOrders: ["wiki", "sort-orders"] as const,
 } as const;

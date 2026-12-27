@@ -75,5 +75,5 @@ function redirect(url: URL): NextResponse {
 }
 
 export const config = {
-  matcher: ["/", "/d/:path*", "/go/:path*"],
+  matcher: ["/", "/d/:path*", "/go/:path*", "/pages"],
 } as const;
