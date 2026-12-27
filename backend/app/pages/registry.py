@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Protocol, override
 
 from sqlalchemy import select, tuple_
@@ -6,6 +7,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.identifiers import FileId, UploadId, UserId
 from app.models.published_page import PublishedPage
+from app.models.user import User
+
+
+@dataclass(frozen=True, slots=True)
+class RegisteredPage:
+    file_id: FileId
+    owner_user_id: UserId
+    owner_email: str
+    owner_name: str | None
 
 
 class PageRegistry(Protocol):
@@ -18,6 +28,8 @@ class PageRegistry(Protocol):
     async def list_owned(
         self, owner: UserId, *, after: FileId | None, limit: int
     ) -> list[FileId]: ...
+
+    async def list_newest(self, *, limit: int) -> list[RegisteredPage]: ...
 
 
 class PostgresPageRegistry(PageRegistry):
@@ -76,6 +88,25 @@ class PostgresPageRegistry(PageRegistry):
         file_ids = list(rows)
         await self._release_connection()
         return file_ids
+
+    @override
+    async def list_newest(self, *, limit: int) -> list[RegisteredPage]:
+        rows = await self._db.execute(
+            select(
+                PublishedPage.file_id, PublishedPage.owner_user_id, User.email, User.display_name
+            )
+            .join(User, User.id == PublishedPage.owner_user_id)
+            .order_by(PublishedPage.created_at.desc(), PublishedPage.file_id.desc())
+            .limit(limit)
+        )
+        registered = [
+            RegisteredPage(
+                file_id=file_id, owner_user_id=owner, owner_email=email, owner_name=display_name
+            )
+            for file_id, owner, email, display_name in rows.tuples()
+        ]
+        await self._release_connection()
+        return registered
 
     async def _release_connection(self) -> None:
         await self._db.commit()

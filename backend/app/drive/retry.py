@@ -12,6 +12,7 @@ from tenacity import (
     RetryCallState,
     retry,
     retry_if_exception,
+    retry_if_exception_type,
     stop_after_attempt,
     wait_exponential_jitter,
 )
@@ -33,6 +34,12 @@ _MIN_ATTEMPT_BUDGET = timedelta(seconds=1)
 
 class ProviderDeadlineError(TimeoutError):
     pass
+
+
+class ThrottledBatchError(Exception):
+    def __init__(self, provider_error: HttpError) -> None:
+        super().__init__("Google throttled part of a batch")
+        self.provider_error = provider_error
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +105,8 @@ def _is_rate_limit_error(exc: BaseException) -> bool:
 
 
 def retry_after_seconds(exc: BaseException | None) -> float | None:
+    if isinstance(exc, ThrottledBatchError):
+        exc = exc.provider_error
     if not isinstance(exc, HttpError):
         return None
     try:
@@ -137,6 +146,13 @@ drive_retry = retry(
     stop=stop_after_attempt(3),
     wait=_wait_policy,
     retry=retry_if_exception(_is_retryable_drive_error),
+    reraise=True,
+)
+
+drive_throttled_batch_retry = retry(
+    stop=stop_after_attempt(3),
+    wait=_wait_policy,
+    retry=retry_if_exception_type(ThrottledBatchError),
     reraise=True,
 )
 

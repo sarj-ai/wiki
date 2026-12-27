@@ -38,6 +38,7 @@ from tests.support import dependency
 
 
 _PAGE = FileId("reserved-1")
+_GOOGLE_BATCH_LIMIT = 100
 
 
 class _AppProperties(RootModel[dict[str, str]], frozen=True): ...
@@ -84,7 +85,9 @@ class _StoredFile:
 
 def _denied(status: HTTPStatus, reason: str = "other") -> HttpError:
     content = {"error": {"errors": [{"reason": reason}]}}
-    return HttpError(Response({"status": status}), json.dumps(content).encode())
+    return HttpError(
+        Response({"status": str(status.value), "retry-after": "0"}), json.dumps(content).encode()
+    )
 
 
 @dataclass(frozen=True)
@@ -102,6 +105,7 @@ class _FakeGoogle:
         self.sharing_failures: Mapping[str, Exception] = {}
         self.removal_failure: Exception | None = None
         self.read_failure: Exception | None = None
+        self.failing_reads: int | None = None
         self.opens_new_files_to_domain = False
 
     def files(self) -> _FakeFiles:
@@ -134,6 +138,7 @@ class _FakeBatch:
         self.calls[request_id] = call
 
     def execute(self) -> None:
+        assert len(self.calls) <= _GOOGLE_BATCH_LIMIT
         for request_id, call in self.calls.items():
             try:
                 reply = call.execute()
@@ -200,7 +205,9 @@ class _FakeFiles:
     def get(self, **options: str | bool) -> _Call:
         def run() -> object:
             file_id = FileId(str(options["fileId"]))
-            if self.google.read_failure is not None:
+            if self.google.read_failure is not None and self.google.failing_reads != 0:
+                if self.google.failing_reads is not None:
+                    self.google.failing_reads -= 1
                 raise self.google.read_failure
             if file_id not in self.google.stored:
                 raise _denied(HTTPStatus.NOT_FOUND)
@@ -462,6 +469,27 @@ async def test_page_whose_access_google_hides_is_never_called_private(
     assert listed[_PAGE].access.has_other_access
 
 
+@pytest.mark.parametrize(
+    "failure",
+    [
+        _denied(HTTPStatus.FORBIDDEN, "userRateLimitExceeded"),
+        _denied(HTTPStatus.TOO_MANY_REQUESTS),
+        _denied(HTTPStatus.SERVICE_UNAVAILABLE),
+    ],
+    ids=["quota", "rate-limit", "outage"],
+)
+async def test_one_throttled_read_does_not_fail_the_whole_list(
+    store: PageStore, google: _FakeGoogle, failure: Exception
+) -> None:
+    published = _StoredFile("Plan", app_properties={"sarjWikiPage": "1"})
+    google.stored = {FileId(f"page-{number}"): published for number in range(3)}
+    google.read_failure, google.failing_reads = failure, 1
+
+    live = await store.read_live(list(google.stored))
+
+    assert live.keys() == google.stored.keys()
+
+
 @pytest.mark.usefixtures("page")
 async def test_exhausted_quota_does_not_hide_a_page_from_the_list(
     store: PageStore, google: _FakeGoogle
@@ -502,3 +530,14 @@ async def test_files_the_wiki_did_not_publish_are_never_touched(
     with pytest.raises(PageNotFoundError):
         await store.move_to_trash(file_id)
     assert google.stored == {FileId("plain"): plain}
+
+
+async def test_reading_many_pages_stays_within_the_google_batch_limit(
+    google: _FakeGoogle, store: PageStore
+) -> None:
+    published = _StoredFile("Plan", app_properties={"sarjWikiPage": "1"})
+    google.stored = {FileId(f"page-{number}"): published for number in range(250)}
+
+    live = await store.read_live([*google.stored, FileId("unreadable")])
+
+    assert live.keys() == google.stored.keys()

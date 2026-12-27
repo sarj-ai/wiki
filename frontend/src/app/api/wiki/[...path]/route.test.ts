@@ -427,6 +427,7 @@ describe("authenticated parallel wiki reads", () => {
     "drive-search/snippet",
     "tasks/55555555-5555-4555-8555-555555555555",
     "templates",
+    "pages",
   ])("supports the authorized read family %s", async (path) => {
     fetchMock.mockResolvedValue(Response.json([]));
 

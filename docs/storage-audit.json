@@ -478,7 +478,7 @@
       "reason": "Records which Drive files the Wiki published and for whom. Google Drive stays authoritative for content and access.",
       "lifecycleEvidence": "backend/app/pages/service.py",
       "readers": [
-        "PostgresPageRegistry.find_by_upload/is_owner/list_owned"
+        "PostgresPageRegistry.find_by_upload/is_owner/list_owned/list_newest (list_newest reads across owners and joins users)"
       ],
       "writers": [
         "PostgresPageRegistry.reserve"

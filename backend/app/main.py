@@ -36,6 +36,7 @@ from app.mcp.native_composition import (
 from app.mcp.native_consent_router import NativeConsentSettings, create_native_consent_router
 from app.mcp.native_core import NativeOAuthCore
 from app.model_batches.router import ModelBatchesRouter
+from app.pages.router import PagesRouter
 from app.request_body import (
     MAX_MCP_REQUEST_BODY_BYTES,
     MAX_REQUEST_BODY_BYTES,
@@ -202,6 +203,7 @@ def create_app(
     application.include_router(extras_router)
     application.include_router(drive_search_router)
     application.include_router(aliases_router)
+    application.include_router(PagesRouter.build())
     application.include_router(templates_router)
     application.include_router(smart_create_router)
     application.include_router(document_transform_router)

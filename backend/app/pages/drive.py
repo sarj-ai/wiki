@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
 from io import BytesIO
+from itertools import batched
 from typing import TYPE_CHECKING, Final, Protocol, override
 
 from googleapiclient.errors import HttpError
@@ -14,8 +15,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.config import settings
 from app.drive.google_schemas import GoogleFile, GooglePermission
 from app.drive.retry import (
+    ThrottledBatchError,
+    drive_throttled_batch_retry,
     execute_batch_with_retry,
     execute_with_retry,
+    is_retryable_provider_status,
 )
 from app.drive.schemas import MIME_HTML
 from app.drive.service import DriveService, GoogleRefreshHandler, reuse_drive_client
@@ -56,6 +60,7 @@ _FIELDS = (
     "id,name,mimeType,driveId,modifiedTime,trashed,appProperties,"
     "permissions(id,type,role,emailAddress,domain,allowFileDiscovery,deleted)"
 )
+_MAX_BATCH_REQUESTS = 100
 _QUOTA_403_REASONS = frozenset(
     {"rateLimitExceeded", "userRateLimitExceeded", "sharingRateLimitExceeded"}
 )
@@ -140,7 +145,13 @@ class GooglePageStore(PageStore):
     async def read_live(self, file_ids: Sequence[FileId]) -> dict[FileId, PageDetails]:
         if not file_ids:
             return {}
-        return await asyncio.to_thread(self._read_live_sync, file_ids)
+        batches = await asyncio.gather(
+            *(
+                asyncio.to_thread(self._read_live_sync, batch)
+                for batch in batched(file_ids, _MAX_BATCH_REQUESTS, strict=False)
+            )
+        )
+        return {file_id: page for batch in batches for file_id, page in batch.items()}
 
     @override
     async def set_audience(self, file_id: FileId, audience: PageAudience) -> PageDetails:
@@ -213,21 +224,33 @@ class GooglePageStore(PageStore):
         return _require_live_page(page)
 
     def _read_live_sync(self, file_ids: Sequence[FileId]) -> dict[FileId, PageDetails]:
-        client = self._client()
         pages: dict[FileId, PageDetails] = {}
-        failures: list[BaseException] = []
+        try:
+            self._read_unanswered(set(file_ids), pages)
+        except ThrottledBatchError:
+            raise DriveUpstreamError(HTTPStatus.BAD_GATEWAY) from None
+        return pages
 
-        def collect(_request_id: str, response: object, exception: BaseException | None) -> None:
-            if exception is not None:
-                if not _is_unreadable(exception):
-                    failures.append(exception)
+    @drive_throttled_batch_retry
+    def _read_unanswered(self, unanswered: set[FileId], pages: dict[FileId, PageDetails]) -> None:
+        client = self._client()
+        failures: list[BaseException] = []
+        throttled: list[HttpError] = []
+
+        def collect(request_id: str, response: object, exception: BaseException | None) -> None:
+            if exception is None:
+                page = _GooglePage.model_validate(response)
+                if _is_live_page(page):
+                    pages[page.id] = _page_details(page)
+            elif isinstance(exception, HttpError) and _is_throttled(exception):
+                throttled.append(exception)
                 return
-            page = _GooglePage.model_validate(response)
-            if _is_live_page(page):
-                pages[page.id] = _page_details(page)
+            elif not _is_unreadable(exception):
+                failures.append(exception)
+            unanswered.discard(FileId(request_id))
 
         batch = _new_batch(client, collect)
-        for file_id in file_ids:
+        for file_id in unanswered:
             batch.add(
                 client.files().get(fileId=file_id, fields=_FIELDS, supportsAllDrives=True),
                 request_id=file_id,
@@ -236,7 +259,8 @@ class GooglePageStore(PageStore):
             execute_batch_with_retry(batch)
         if failures:
             raise DriveUpstreamError(HTTPStatus.BAD_GATEWAY)
-        return pages
+        if throttled:
+            raise ThrottledBatchError(throttled[-1])
 
     def _set_audience_sync(self, file_id: FileId, audience: PageAudience) -> PageDetails:
         page = self._get_sync(file_id)
@@ -343,6 +367,11 @@ class GooglePageStore(PageStore):
 
 def _is_refusal(error: DriveUpstreamError) -> bool:
     return error.http_status == HTTPStatus.FORBIDDEN and error.reason not in _QUOTA_403_REASONS
+
+
+def _is_throttled(exception: HttpError) -> bool:
+    error = drive_upstream_error(exception)
+    return error.reason in _QUOTA_403_REASONS or is_retryable_provider_status(error.http_status)
 
 
 def _is_unreadable(exception: BaseException) -> bool:
