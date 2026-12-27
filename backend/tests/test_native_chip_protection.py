@@ -4,7 +4,10 @@ from pydantic import JsonValue
 import pytest
 
 from app.document_transform.ir import utf16_length
-from app.document_transform.native_chips.flow import plan_native_chips
+from app.document_transform.native_chips.flow import (
+    legacy_protected_conversion_count,
+    plan_native_chips,
+)
 from app.document_transform.native_quote_spans import (
     InsideCode,
     OutsideCode,
@@ -165,3 +168,16 @@ def test_code_delimiters_require_an_exact_close_and_preserve_unfinished_text() -
 def test_invalid_code_events_are_refused(mark: str, start: int, end: int) -> None:
     with pytest.raises(ValueError, match="Invalid inline code token"):
         advance_code(OutsideCode(), mark, start, end)
+
+
+def test_saved_plan_from_before_short_names_keeps_its_dates() -> None:
+    document = _document(("Tue, December 23, 2026", "Due Dec 22, 2026"))
+    saved = plan_native_chips(document, operation_id=uuid.UUID(int=6), planner_version=3)
+    current = plan_native_chips(document, operation_id=uuid.UUID(int=6))
+    assert saved is not None
+    assert current is not None
+    assert (saved.planner_version, current.planner_version) == (3, 4)
+    assert [span.original_text for span in saved.spans] == ["December 23, 2026"]
+    assert legacy_protected_conversion_count(saved) == 0
+    assert [span.original_text for span in current.spans] == ["Dec 22, 2026"]
+    assert [item.reason for item in current.skipped] == ["weekday_date_conflict"]

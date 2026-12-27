@@ -466,6 +466,12 @@ def _one_paragraph_document(text: str) -> dict[str, JsonValue]:
             id="year-not-stated",
         ),
         pytest.param(
+            "Billing ships 13 to 15 May 2026.",
+            "native_date_skipped_date_range_shares_month_or_year",
+            False,
+            id="shared-range",
+        ),
+        pytest.param(
             "Billing ships February 30.",
             "native_date_skipped_ambiguous_or_invalid_date",
             True,
@@ -479,7 +485,7 @@ def _one_paragraph_document(text: str) -> dict[str, JsonValue]:
         ),
     ],
 )
-async def test_only_a_date_without_a_stated_year_is_kept_without_review(
+async def test_a_date_the_author_left_incomplete_is_kept_without_review(
     text: str, code: str, *, needs_review: bool
 ) -> None:
     gateway, store, request = _setup(OutputStrategy.IN_PLACE, TransformMode.FORMAT)
