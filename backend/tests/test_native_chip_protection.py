@@ -176,7 +176,7 @@ def test_saved_short_name_plan_stays_readable_but_is_not_created() -> None:
     current = plan_native_chips(document, operation_id=uuid.UUID(int=6))
     assert saved is not None
     assert current is not None
-    assert (saved.planner_version, current.planner_version) == (4, 3)
+    assert (saved.planner_version, current.planner_version) == (4, 5)
     assert [span.original_text for span in saved.spans] == ["Dec 22, 2026"]
     assert legacy_protected_conversion_count(saved) == 0
     assert [span.original_text for span in current.spans] == ["December 23, 2026"]
@@ -188,3 +188,47 @@ def test_short_month_date_keeps_its_year_in_the_text() -> None:
     )
     checkpoint = plan_native_chips(document, operation_id=uuid.UUID(int=7))
     assert checkpoint is None or not checkpoint.spans
+
+
+def _document_with_date_chip(day: str, text: str) -> dict[str, JsonValue]:
+    document = _document(("x", text))
+    document["title"] = "Office notes"
+    (_, tab), *_ = bodies(document)
+    paragraph = obj(obj(array(obj(tab["body"])["content"])[0])["paragraph"])
+    paragraph["elements"] = [
+        {
+            "startIndex": 1,
+            "endIndex": 2,
+            "dateElement": {
+                "dateId": "chip-1",
+                "dateElementProperties": {
+                    "timestamp": f"{day}T00:00:00Z",
+                    "displayText": day,
+                },
+            },
+        },
+        {"startIndex": 2, "endIndex": 3, "textRun": {"content": "\n", "textStyle": {}}},
+    ]
+    return document
+
+
+@pytest.mark.parametrize(
+    ("text", "days"),
+    [
+        ("The office closes on December 22. Budget 2027", []),
+        ("The office closes on December 22. Budget 2026", ["2026-12-22"]),
+        ("The office closes on December 22.", ["2026-12-22"]),
+    ],
+)
+def test_a_year_inside_a_date_chip_counts_for_the_next_run(text: str, days: list[str]) -> None:
+    document = _document_with_date_chip("2026-12-18", text)
+    checkpoint = plan_native_chips(document, operation_id=uuid.UUID(int=8))
+    spans = checkpoint.spans if checkpoint is not None else ()
+    assert [span.date_value.timestamp[:10] for span in spans] == days
+
+
+def test_a_plan_saved_before_chip_years_can_still_be_recomputed() -> None:
+    document = _document_with_date_chip("2026-12-18", "Closes on December 22. Budget 2027")
+    saved = plan_native_chips(document, operation_id=uuid.UUID(int=9), planner_version=3)
+    assert saved is not None
+    assert [span.date_value.timestamp[:10] for span in saved.spans] == ["2027-12-22"]
