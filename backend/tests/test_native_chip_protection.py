@@ -170,14 +170,21 @@ def test_invalid_code_events_are_refused(mark: str, start: int, end: int) -> Non
         advance_code(OutsideCode(), mark, start, end)
 
 
-def test_saved_plan_from_before_short_names_keeps_its_dates() -> None:
+def test_saved_short_name_plan_stays_readable_but_is_not_created() -> None:
     document = _document(("Tue, December 23, 2026", "Due Dec 22, 2026"))
-    saved = plan_native_chips(document, operation_id=uuid.UUID(int=6), planner_version=3)
+    saved = plan_native_chips(document, operation_id=uuid.UUID(int=6), planner_version=4)
     current = plan_native_chips(document, operation_id=uuid.UUID(int=6))
     assert saved is not None
     assert current is not None
-    assert (saved.planner_version, current.planner_version) == (3, 4)
-    assert [span.original_text for span in saved.spans] == ["December 23, 2026"]
+    assert (saved.planner_version, current.planner_version) == (4, 3)
+    assert [span.original_text for span in saved.spans] == ["Dec 22, 2026"]
     assert legacy_protected_conversion_count(saved) == 0
-    assert [span.original_text for span in current.spans] == ["Dec 22, 2026"]
-    assert [item.reason for item in current.skipped] == ["weekday_date_conflict"]
+    assert [span.original_text for span in current.spans] == ["December 23, 2026"]
+
+
+def test_short_month_date_keeps_its_year_in_the_text() -> None:
+    document = _document(
+        ("Last updated Dec 18, 2026", "The office closes on December 22", "Budget 2027")
+    )
+    checkpoint = plan_native_chips(document, operation_id=uuid.UUID(int=7))
+    assert checkpoint is None or not checkpoint.spans
