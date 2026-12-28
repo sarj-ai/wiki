@@ -3,33 +3,41 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from typing import Any
+from typing import override
 import uuid
 
 from fastmcp import Client
+from fastmcp.client.transports import FastMCPTransport
 from fastmcp.server.auth import AuthProvider
 from pydantic import JsonValue
 import pytest
 
-from app.identifiers import FileId, UploadId, UserId
-from app.mcp.context import ValidatedMcpPrincipal
-from app.mcp.schemas import McpCapability
+from app.identifiers import FileId, TaskId, UploadId, UserId
+from app.mcp.context import McpApplicationContext, ValidatedMcpPrincipal
+from app.mcp.schemas import ListArtifactsResponse, McpCapability, PublishedArtifactResponse
 from app.mcp.server import create_mcp_server
 from app.pages.errors import PageNotFoundError
-from app.pages.schemas import NamedAudience, PageAudience, PageDetails
+from app.pages.schemas import NamedAudience, PageAccess, PageAudience, PageDetails
 from app.pages.service import OwnedPages
+from app.tasks.queue import TaskEnqueuer
 from tests.support import dependency
 
 
 _UPLOAD = str(uuid.uuid7())
 _CALLS: list[tuple[str, dict[str, JsonValue]]] = [
-    ("wiki_create_page_upload", {}),
-    ("wiki_publish_page", {"upload_id": _UPLOAD, "title": "Plan"}),
-    ("wiki_update_page", {"page_id": "page-1", "upload_id": _UPLOAD}),
-    ("wiki_set_page_audience", {"page_id": "page-1", "audience": {"kind": "only_me"}}),
-    ("wiki_list_my_pages", {}),
-    ("wiki_delete_page", {"page_id": "page-1"}),
+    ("wiki_create_artifact_upload", {}),
+    ("wiki_publish_artifact", {"upload_id": _UPLOAD, "title": "Plan"}),
+    ("wiki_update_artifact", {"artifact_id": "artifact-1", "upload_id": _UPLOAD}),
+    ("wiki_set_artifact_audience", {"artifact_id": "artifact-1", "audience": {"kind": "only_me"}}),
+    ("wiki_list_my_artifacts", {}),
+    ("wiki_delete_artifact", {"artifact_id": "artifact-1"}),
 ]
+
+
+class _NoQueue(TaskEnqueuer):
+    @override
+    async def enqueue_smart_create(self, task_id: TaskId) -> None:
+        raise AssertionError(task_id)
 
 
 class _Pages:
@@ -38,7 +46,7 @@ class _Pages:
         self.owned: list[PageDetails] = []
 
     async def publish(self, _upload_id: UploadId, *, title: str) -> PageDetails:
-        return _details("page-1", title=title)
+        return _details("artifact-1", title=title)
 
     async def set_audience(self, page_id: FileId, audience: PageAudience) -> PageDetails:
         self.audiences.append(audience)
@@ -60,18 +68,18 @@ def _details(page_id: str, *, title: str = "Plan", readers: int = 0) -> PageDeta
     )
 
 
-def _client(pages: _Pages, *capabilities: McpCapability) -> Client[Any]:
+def _client(pages: _Pages, *capabilities: McpCapability) -> Client[FastMCPTransport]:
     @asynccontextmanager
-    async def contexts() -> AsyncGenerator[Any]:
-        yield SimpleNamespace(
-            principal=ValidatedMcpPrincipal(UserId(uuid.uuid7()), 1, frozenset(capabilities)),
-            pages=pages,
+    async def contexts() -> AsyncGenerator[McpApplicationContext]:
+        yield dependency(
+            SimpleNamespace(
+                principal=ValidatedMcpPrincipal(UserId(uuid.uuid7()), 1, frozenset(capabilities)),
+                pages=pages,
+            )
         )
 
     return Client(
-        create_mcp_server(
-            auth=AuthProvider(), context_factory=contexts, enqueuer=dependency(object())
-        )
+        create_mcp_server(auth=AuthProvider(), context_factory=contexts, enqueuer=_NoQueue())
     )
 
 
@@ -81,7 +89,7 @@ def _client(pages: _Pages, *capabilities: McpCapability) -> Client[Any]:
     [(McpCapability.READ, McpCapability.TRANSFORM), (McpCapability.PUBLISH,)],
     ids=["no-publish", "publish-without-read"],
 )
-async def test_page_tools_need_the_publish_approval(
+async def test_artifact_tools_need_the_publish_approval(
     tool: str, request_body: dict[str, JsonValue], capabilities: tuple[McpCapability, ...]
 ) -> None:
     pages = _Pages()
@@ -95,17 +103,11 @@ async def test_page_tools_need_the_publish_approval(
 async def test_publish_returns_the_wiki_link_and_who_has_access() -> None:
     async with _client(_Pages(), McpCapability.READ, McpCapability.PUBLISH) as client:
         result = await client.call_tool(
-            "wiki_publish_page", {"request": {"upload_id": _UPLOAD, "title": "Plan"}}
+            "wiki_publish_artifact", {"request": {"upload_id": _UPLOAD, "title": "Plan"}}
         )
-    assert result.structured_content is not None
-    page = result.structured_content["page"]
-    assert page["wiki_url"].endswith("/d/page-1")
-    assert page["access"] == {
-        "people": [],
-        "groups": [],
-        "organization": None,
-        "has_other_access": False,
-    }
+    artifact = PublishedArtifactResponse.model_validate(result.structured_content).artifact
+    assert artifact.wiki_url.endswith("/d/artifact-1")
+    assert artifact.access == PageAccess()
 
 
 async def test_audience_outside_the_organization_never_reaches_the_service() -> None:
@@ -113,8 +115,13 @@ async def test_audience_outside_the_organization_never_reaches_the_service() -> 
     async with _client(pages, McpCapability.READ, McpCapability.PUBLISH) as client:
         for people, accepted in ((["outsider@example.com"], False), (["reader@sarj.ai"], True)):
             result = await client.call_tool(
-                "wiki_set_page_audience",
-                {"request": {"page_id": "page-1", "audience": {"kind": "named", "people": people}}},
+                "wiki_set_artifact_audience",
+                {
+                    "request": {
+                        "artifact_id": "artifact-1",
+                        "audience": {"kind": "named", "people": people},
+                    }
+                },
                 raise_on_error=False,
             )
             assert result.is_error is not accepted
@@ -122,10 +129,10 @@ async def test_audience_outside_the_organization_never_reaches_the_service() -> 
     assert pages.audiences == [NamedAudience(kind="named", people=("reader@sarj.ai",))]
 
 
-async def test_page_errors_tell_the_agent_what_to_do() -> None:
+async def test_artifact_errors_tell_the_agent_what_to_do() -> None:
     async with _client(_Pages(), McpCapability.READ, McpCapability.PUBLISH) as client:
         result = await client.call_tool(
-            "wiki_delete_page", {"request": {"page_id": "page-1"}}, raise_on_error=False
+            "wiki_delete_artifact", {"request": {"artifact_id": "artifact-1"}}, raise_on_error=False
         )
     assert result.is_error
     assert PageNotFoundError.message in str(result.content)
@@ -133,18 +140,17 @@ async def test_page_errors_tell_the_agent_what_to_do() -> None:
 
 async def test_lists_over_the_response_budget_continue_without_gaps() -> None:
     pages = _Pages()
-    pages.owned = [_details(f"page-{number}", readers=100) for number in range(50)]
+    pages.owned = [_details(f"artifact-{number}", readers=100) for number in range(50)]
     listed: list[str] = []
     request: dict[str, str] = {}
     async with _client(pages, McpCapability.READ, McpCapability.PUBLISH) as client:
         for _ in range(len(pages.owned)):
-            result = await client.call_tool("wiki_list_my_pages", {"request": request})
-            batch = result.structured_content
-            assert batch is not None
-            assert batch["pages"]
-            listed += [page["page_id"] for page in batch["pages"]]
-            if batch["next_cursor"] is None:
+            result = await client.call_tool("wiki_list_my_artifacts", {"request": request})
+            batch = ListArtifactsResponse.model_validate(result.structured_content)
+            assert batch.artifacts
+            listed += [artifact.artifact_id for artifact in batch.artifacts]
+            if batch.next_cursor is None:
                 break
-            request = {"cursor": batch["next_cursor"]}
+            request = {"cursor": batch.next_cursor}
     assert request
     assert listed == [page.page_id for page in pages.owned]

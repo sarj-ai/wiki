@@ -56,7 +56,7 @@ import {
 import { useWikiReorder } from "./use-wiki-reorder";
 import { WikiFooter } from "./wiki-footer";
 
-const PAGES_PATH = "/pages";
+const ARTIFACTS_PATH = "/artifacts";
 
 const cursorFirstCollision: CollisionDetection = (args) => {
   const pointer = pointerWithin(args);
@@ -153,7 +153,7 @@ export function WikiSidebar() {
               sensors={reorder.sensors}
             >
               <SidebarContent>
-                <PagesSidebarLink active={pathname === PAGES_PATH} />
+                <ArtifactsSidebarLink active={pathname === ARTIFACTS_PATH} />
                 <ErrorBoundary>
                   {drivesQuery.isLoading ? (
                     <div className="space-y-2 px-3 py-2" role="status">
@@ -233,7 +233,7 @@ export function WikiSidebar() {
   );
 }
 
-function PagesSidebarLink({ active }: Readonly<{ active: boolean }>) {
+function ArtifactsSidebarLink({ active }: Readonly<{ active: boolean }>) {
   const navigateSidebar = useSidebarNavigation();
   return (
     <SidebarGroup className="pb-0">
@@ -242,12 +242,12 @@ function PagesSidebarLink({ active }: Readonly<{ active: boolean }>) {
           <SidebarMenuButton asChild isActive={active} size="sm">
             <Link
               aria-current={active ? "page" : undefined}
-              href={PAGES_PATH}
-              onNavigate={() => navigateSidebar(PAGES_PATH)}
+              href={ARTIFACTS_PATH}
+              onNavigate={() => navigateSidebar(ARTIFACTS_PATH)}
               prefetch={false}
             >
               <PanelsTopLeft aria-hidden />
-              <span>Pages</span>
+              <span>Artifacts</span>
             </Link>
           </SidebarMenuButton>
         </SidebarMenuItem>

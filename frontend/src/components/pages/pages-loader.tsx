@@ -15,7 +15,9 @@ export function PagesLoader() {
           onRetry: () => {
             void query
               .refetch()
-              .catch(() => console.warn("Page list retry could not finish"));
+              .catch(() =>
+                console.warn("Artifact list retry could not finish"),
+              );
           },
         }}
       />

@@ -1,12 +1,12 @@
 class PageError(Exception):
-    message: str = "Page operation failed"
+    message: str = "Artifact operation failed"
 
     def __init__(self) -> None:
         super().__init__(self.message)
 
 
 class PageNotFoundError(PageError):
-    message = "You have no published page with that ID"
+    message = "You have no published artifact with that ID"
 
 
 class PageUploadNotFoundError(PageError):
@@ -18,19 +18,19 @@ class PageContentInvalidError(PageError):
 
 
 class PageUploadUnavailableError(PageError):
-    message = "Page uploads are unavailable right now"
+    message = "Artifact uploads are unavailable right now"
 
 
 class PageSharingRejectedError(PageError):
     message = (
-        "Google refused to share the page with at least one address, so access may be partly "
+        "Google refused to share the artifact with at least one address, so access may be partly "
         "updated. Check the addresses and that your organization allows this sharing, then set "
-        "who can open the page again"
+        "who can open the artifact again"
     )
 
 
 class PageAudienceUnnamedError(PageError):
-    message = "Name at least one person or group, or choose only_me to close the page"
+    message = "Name at least one person or group, or choose only_me to close the artifact"
 
 
 class PageAudienceIncompleteError(PageError):
@@ -42,13 +42,13 @@ class PageAudienceIncompleteError(PageError):
 
 class PageSharingUnmanagedError(PageError):
     message = (
-        "This page is in a shared drive, or you can no longer share it, so the Wiki cannot "
-        "change who opens it. Review the page's sharing in Google Drive"
+        "This artifact is in a shared drive, or you can no longer share it, so the Wiki cannot "
+        "change who opens it. Review the artifact's sharing in Google Drive"
     )
 
 
 class PageAudienceNotAppliedError(PageError):
     message = (
         "Google Drive would not remove some existing access, so the change stopped there. "
-        "Review the page's sharing in Google Drive"
+        "Review the artifact's sharing in Google Drive"
     )

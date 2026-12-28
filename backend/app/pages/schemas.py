@@ -23,7 +23,7 @@ SignedUploadUrl = NewType("SignedUploadUrl", str)
 def _require_organization_address(value: str) -> str:
     local_part, separator, domain = value.partition("@")
     if not local_part or not separator or domain != settings.ALLOWED_DOMAIN:
-        msg = "Pages can only be shared with addresses in your organization"
+        msg = "Artifacts can only be shared with addresses in your organization"
         raise ValueError(msg)
     return value
 
@@ -93,8 +93,8 @@ class PageAccess(_PageModel):
     has_other_access: bool = Field(
         default=False,
         description=(
-            "Others may be able to open the page: access was granted directly in Google Drive, "
-            "or the page is in a shared drive whose access the Wiki cannot read."
+            "Others may be able to open the artifact: access was granted directly in Google Drive, "
+            "or the artifact is in a shared drive whose access the Wiki cannot read."
         ),
     )
 
@@ -118,14 +118,14 @@ class VisiblePage(_PageModel):
     owner: PageOwner
     is_mine: bool
     access: PageAccess | None = Field(
-        description="Who can open the page. Only its publisher is told; null for everyone else."
+        description="Who can open the artifact. Only its publisher is told; null for everyone else."
     )
 
 
 class VisiblePages(_PageModel):
     pages: tuple[VisiblePage, ...]
     leaves_out_older_pages: bool = Field(
-        description="The Wiki has more pages than it checks, so the oldest ones are not listed."
+        description="The Wiki has more artifacts than it checks, so the oldest ones are not listed."
     )
 
 
