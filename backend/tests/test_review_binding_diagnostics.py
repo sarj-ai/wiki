@@ -19,7 +19,7 @@ def test_invalid_review_still_fails_with_precise_content_free_binding_evidence(
     ],
 ) -> None:
     pair = transform_models._ReviewPair(
-        block_id="PRIVATE BLOCK",
+        block_id=transform_models.ReviewBlockId("PRIVATE BLOCK"),
         expected_sha256="a" * 64,
         replacement_sha256="b" * 64,
         source="PRIVATE SOURCE",

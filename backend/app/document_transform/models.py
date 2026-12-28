@@ -154,7 +154,7 @@ _SEMANTIC_REVIEW_RESPONSE_TOKEN_LIMIT = 32_768
 _DRAFT_WORD_NUMERATOR = 1
 _DRAFT_WORD_DENOMINATOR = 2
 _ReviewContextId = NewType("_ReviewContextId", str)
-_ReviewBlockId = NewType("_ReviewBlockId", str)
+ReviewBlockId = NewType("ReviewBlockId", str)
 
 
 @dataclass(frozen=True, slots=True)
@@ -210,7 +210,7 @@ def _validate_rewrite_coverage(document: DocumentIR, patches: list[TextPatch]) -
 
 @dataclass(frozen=True, slots=True)
 class _ReviewPair:
-    block_id: str
+    block_id: ReviewBlockId
     expected_sha256: str
     replacement_sha256: str
     source: str
@@ -293,7 +293,7 @@ class _ReviewContext:
 
 @dataclass(frozen=True, slots=True)
 class _SentenceAudit:
-    block_id: _ReviewBlockId
+    block_id: ReviewBlockId
     expected_sha256: str
     replacement_sha256: str
     source_sentence: str
@@ -1190,7 +1190,7 @@ def _review_units(block: TextBlock, proposed: str) -> tuple[_ReviewUnit, ...]:
             _ReviewUnit(
                 block.id,
                 _ReviewPair(
-                    block.id,
+                    _review_block_id(block),
                     block.sha256,
                     replacement_sha256,
                     block.text,
@@ -1203,7 +1203,7 @@ def _review_units(block: TextBlock, proposed: str) -> tuple[_ReviewUnit, ...]:
         _ReviewUnit(
             block.id,
             _ReviewPair(
-                block_id=f"{block.id}-sentence-{index}",
+                block_id=_review_block_id(block, f"-sentence-{index}"),
                 expected_sha256=hashlib.sha256(
                     json.dumps([block.sha256, index, sentence], separators=(",", ":")).encode()
                 ).hexdigest(),
@@ -1278,7 +1278,9 @@ def _clause_review_unit(
     return _ReviewUnit(
         block.id,
         _ReviewPair(
-            block_id=f"{block.id}-sentence-{sentence_index}-{focus.kind}-{span[0]}-{span[1]}",
+            block_id=_review_block_id(
+                block, f"-sentence-{sentence_index}-{focus.kind}-{span[0]}-{span[1]}"
+            ),
             expected_sha256=source_sha256,
             replacement_sha256=replacement_sha256,
             source=source,
@@ -1419,7 +1421,7 @@ def _review_prompt(pairs: list[_ReviewPair]) -> str:
             contexts[key] = context
         audits.append(
             _SentenceAudit(
-                _ReviewBlockId(pair.block_id),
+                pair.block_id,
                 pair.expected_sha256,
                 pair.replacement_sha256,
                 pair.source,
@@ -1436,8 +1438,12 @@ def _review_prompt(pairs: list[_ReviewPair]) -> str:
     )
 
 
+def _review_block_id(block: TextBlock, suffix: str = "") -> ReviewBlockId:
+    return ReviewBlockId(f"{block.id}{suffix}")
+
+
 def _validated_reviews(pairs: list[_ReviewPair], reviews: PatchReviewEnvelope) -> RewriteReview:
-    expected = {pair.block_id: pair for pair in pairs}
+    expected = {str(pair.block_id): pair for pair in pairs}
     seen: set[str] = set()
     for index, review in enumerate(reviews.reviews):
         pair = expected.get(review.block_id)

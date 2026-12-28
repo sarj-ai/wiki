@@ -6,7 +6,7 @@ from typing import Final
 from pydantic import BaseModel, Field
 
 from app.drive.pagination import PageToken
-from app.identifiers import DriveId, FileId
+from app.identifiers import DriveEmailAddress, DriveId, DrivePermissionId, FileId
 
 
 MIME_FOLDER = "application/vnd.google-apps.folder"
@@ -63,11 +63,11 @@ class DrivePermissionDetail(BaseModel):
 
 
 class DrivePermission(BaseModel):
-    id: str
+    id: DrivePermissionId
     principal_type: str
     role: str
     display_name: str | None = None
-    email_address: str | None = None
+    email_address: DriveEmailAddress | None = None
     domain: str | None = None
     allow_file_discovery: bool | None = None
     expiration_time: str | None = None

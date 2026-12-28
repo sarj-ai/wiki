@@ -868,12 +868,12 @@ def _same_list(first: TextBlock, second: TextBlock) -> bool:
 def apply_native_pagination(
     document: DocumentIR, rules: tuple[NativePaginationRule, ...]
 ) -> DocumentIR:
-    by_id = {rule.block_id: rule for rule in rules}
+    by_id = {str(rule.block_id): rule for rule in rules}
     if len(by_id) != len(rules) or set(by_id) - {block.id for block in document.blocks}:
         raise OutputConflictError
     blocks = []
     for block in document.blocks:
-        rule = by_id.get(NativeFontBlockId(block.id))
+        rule = by_id.get(block.id)
         if rule is not None:
             if block.sha256 != rule.text_sha256:
                 raise OutputConflictError
