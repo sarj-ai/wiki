@@ -20,8 +20,18 @@ interface McpConsentProps {
   initialStatus?: ConsentStatus;
   onDecision: (decision: McpConsentCommand) => Promise<"approved" | "denied">;
   onRecover: () => Promise<ConsentStatus>;
+  readonly requestsPublish: boolean;
   requestsTransform: boolean;
 }
+
+type ApprovalCommand = Exclude<McpConsentCommand, "deny">;
+
+const APPROVAL_LABELS: Readonly<Record<ApprovalCommand, string>> = {
+  "approve_publish": "Allow read and publish access",
+  "approve_read": "Allow read access",
+  "approve_transform": "Allow read and edit access",
+  "approve_transform_and_publish": "Allow read, edit and publish access",
+};
 
 const STATUS_COPY: Record<DisplayStatus, string> = {
   approved:
@@ -41,19 +51,23 @@ export function McpConsent({
   accountEmail,
   clientName,
   initialStatus = "pending",
+  requestsPublish,
   requestsTransform,
   onDecision,
   onRecover,
 }: McpConsentProps) {
   const headingId = useId();
-  const editingId = useId();
-  const editingDescriptionId = useId();
   const [transformApproved, setTransformApproved] = useState(false);
+  const [publishApproved, setPublishApproved] = useState(false);
   const [status, setStatus] = useState<DisplayStatus>(
     initialStatus === "approved" ? "approved-recovered" : initialStatus,
   );
   const phase = useRef<DisplayStatus>(status);
   const disabled = status !== "pending";
+  const approval = approvalCommand({
+    publish: requestsPublish && publishApproved,
+    transform: requestsTransform && transformApproved,
+  });
 
   function publish(next: DisplayStatus): void {
     phase.current = next;
@@ -114,31 +128,27 @@ export function McpConsent({
           This does not give the app access to documents you cannot open.
         </p>
         {requestsTransform ? (
-          <div className="mt-6 flex items-start gap-3">
-            <Checkbox
-              aria-describedby={editingDescriptionId}
-              checked={transformApproved}
-              className="mt-1"
-              disabled={disabled}
-              id={editingId}
-              onCheckedChange={(checked) =>
-                setTransformApproved(checked === true)
-              }
-            />
-            <div>
-              <label className="font-semibold" htmlFor={editingId}>
-                Also allow document changes
-              </label>
-              <p
-                className="text-muted-foreground mt-2 text-sm"
-                id={editingDescriptionId}
-              >
-                The app can request polishing and reorganization, including
-                editing original documents in place. Leave this unchecked for
-                read-only access.
-              </p>
-            </div>
-          </div>
+          <OptionalPermission
+            checked={transformApproved}
+            description="The app can request polishing and reorganization, including editing original documents in place."
+            disabled={disabled}
+            label="Also allow document changes"
+            onChange={setTransformApproved}
+          />
+        ) : null}
+        {requestsPublish ? (
+          <OptionalPermission
+            checked={publishApproved}
+            description="The app can publish web pages to your My Drive, choose who in your organization can open them, and update or delete the pages you published."
+            disabled={disabled}
+            label="Also allow publishing pages"
+            onChange={setPublishApproved}
+          />
+        ) : null}
+        {requestsTransform || requestsPublish ? (
+          <p className="text-muted-foreground mt-6 text-sm">
+            Leave everything unchecked for read-only access.
+          </p>
         ) : null}
       </div>
       <div className="flex flex-wrap justify-end gap-3">
@@ -151,17 +161,11 @@ export function McpConsent({
         </Button>
         <Button
           disabled={disabled}
-          onClick={() =>
-            void decide(
-              requestsTransform && transformApproved
-                ? "approve_transform"
-                : "approve_read",
-            )
-          }
+          onClick={async () => {
+            await decide(approval);
+          }}
         >
-          {transformApproved && requestsTransform
-            ? "Allow read and edit access"
-            : "Allow read access"}
+          {APPROVAL_LABELS[approval]}
         </Button>
       </div>
       <p
@@ -181,5 +185,52 @@ export function McpConsent({
         </Button>
       )}
     </section>
+  );
+}
+
+function approvalCommand({
+  publish,
+  transform,
+}: Readonly<{ publish: boolean; transform: boolean }>): ApprovalCommand {
+  if (transform && publish) return "approve_transform_and_publish";
+  if (transform) return "approve_transform";
+  if (publish) return "approve_publish";
+  return "approve_read";
+}
+
+function OptionalPermission({
+  checked,
+  description,
+  disabled,
+  label,
+  onChange,
+}: Readonly<{
+  checked: boolean;
+  description: string;
+  disabled: boolean;
+  label: string;
+  onChange: (checked: boolean) => void;
+}>) {
+  const id = useId();
+  const descriptionId = useId();
+  return (
+    <div className="mt-6 flex items-start gap-3">
+      <Checkbox
+        aria-describedby={descriptionId}
+        checked={checked}
+        className="mt-1"
+        disabled={disabled}
+        id={id}
+        onCheckedChange={(next) => onChange(next === true)}
+      />
+      <div>
+        <label className="font-semibold" htmlFor={id}>
+          {label}
+        </label>
+        <p className="text-muted-foreground mt-2 text-sm" id={descriptionId}>
+          {description}
+        </p>
+      </div>
+    </div>
   );
 }

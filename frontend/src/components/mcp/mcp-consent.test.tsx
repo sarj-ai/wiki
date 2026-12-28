@@ -58,7 +58,7 @@ describe("McpConsent", () => {
     container.remove();
   });
 
-  function render(requestsTransform = true) {
+  function render(requestsTransform = true, requestsPublish = false) {
     flushSync(() =>
       root.render(
         <McpConsent
@@ -66,6 +66,7 @@ describe("McpConsent", () => {
           clientName='<img src=x onerror="alert(1)">'
           onDecision={onDecision}
           onRecover={onRecover}
+          requestsPublish={requestsPublish}
           requestsTransform={requestsTransform}
         />,
       ),
@@ -100,6 +101,36 @@ describe("McpConsent", () => {
       expect(onDecision).toHaveBeenCalledExactlyOnceWith("approve_transform"),
     );
   });
+
+  it.each([
+    { checks: [0], command: "approve_transform", label: "read and edit" },
+    { checks: [1], command: "approve_publish", label: "read and publish" },
+    {
+      checks: [0, 1],
+      command: "approve_transform_and_publish",
+      label: "read, edit and publish",
+    },
+  ])(
+    "grants $command only for the boxes that were checked",
+    async ({ checks, command, label }) => {
+      const decided = Promise.withResolvers<McpConsentCommand>();
+      onDecision.mockImplementation(async (decision) => {
+        decided.resolve(decision);
+        await decided.promise;
+        return "approved";
+      });
+      render(true, true);
+      const boxes = [
+        ...container.querySelectorAll<HTMLElement>('[role="checkbox"]'),
+      ];
+      expect(boxes).toHaveLength(2);
+      for (const box of boxes) expect(box).not.toBeChecked();
+      for (const index of checks) flushSync(() => boxes[index]?.click());
+      click(`Allow ${label} access`);
+      await expect(decided.promise).resolves.toBe(command);
+      expect(onDecision).toHaveBeenCalledOnce();
+    },
+  );
 
   it("does not offer editing when the app requested only reading", () => {
     render(false);

@@ -72,15 +72,15 @@ describe("MCP consent transport", () => {
   });
 
   it.each([
-    ["maximum registered IDs", "a", 41_691],
-    ["conservative JSON-escape stress", "\u{0000}", 169_191],
+    ["maximum registered IDs", "a", 43_191],
+    ["conservative JSON-escape stress", "\u{0000}", 170_691],
   ] as const)(
     "validates a 100-connection inventory with %s",
     async (_kind, character, expectedBytes) => {
       const connections = {
         csrf: "a".repeat(64),
         connections: Array.from({ length: 100 }, (_, index) => ({
-          capabilities: ["wiki:read", "wiki:transform"],
+          capabilities: ["wiki:read", "wiki:transform", "wiki:publish"],
           [FIELDS.clientId]: character.repeat(255),
           [FIELDS.expiresAt]: "2026-10-11T12:00:00.999999+00:00",
           [FIELDS.grantId]: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
@@ -105,7 +105,7 @@ describe("MCP consent transport", () => {
       [FIELDS.clientId]: "a".repeat(255),
       [FIELDS.clientName]: "b".repeat(256),
       csrf: CSRF,
-      scopes: ["wiki:read", "wiki:transform"],
+      scopes: ["wiki:read", "wiki:transform", "wiki:publish"],
       status: "pending",
     };
     const prefix = "http://127.0.0.1:49152/";

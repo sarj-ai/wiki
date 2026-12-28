@@ -148,6 +148,27 @@ describe("McpConnections", () => {
     expect(disconnect).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [["wiki:read", "wiki:publish"], "Read and publish access"],
+    [
+      ["wiki:read", "wiki:transform", "wiki:publish"],
+      "Read, edit and publish access",
+    ],
+  ] satisfies [
+    ConnectionData["connections"][number]["capabilities"],
+    string,
+  ][])("labels a grant with %s", async (capabilities, label) => {
+    const [connection] = INITIAL.connections;
+    if (!connection) throw new Error("Missing fixture connection");
+    read.mockResolvedValueOnce({
+      ...INITIAL,
+      connections: [{ ...connection, capabilities }],
+    });
+    render();
+    await loaded();
+    expect(container).toHaveTextContent(label);
+  });
+
   it("labels read-only versus edit grants and includes real expiry elements", async () => {
     render();
     await loaded();

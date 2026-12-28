@@ -194,7 +194,8 @@ export function McpConnections() {
             <h2 className="text-lg font-semibold">Connect Codex</h2>
             <p className="text-muted-foreground text-sm">
               Run this in your terminal, then review access in Wiki. Reading is
-              the default; document changes need your separate approval.
+              the default; document changes and page publishing each need your
+              separate approval.
             </p>
             <pre className="bg-muted overflow-x-auto rounded-md p-3 text-sm">
               <code>{command}</code>
@@ -211,7 +212,8 @@ export function McpConnections() {
             <h2 className="text-lg font-semibold">Connect Claude</h2>
             <p className="text-muted-foreground text-sm">
               For Claude Code, run this command and authenticate from its MCP
-              menu. In Wiki, choose whether to allow document changes.
+              menu. In Wiki, choose whether to allow document changes and page
+              publishing.
             </p>
             <pre className="bg-muted overflow-x-auto rounded-md p-3 text-sm">
               <code>{claudeCommand}</code>
@@ -254,9 +256,7 @@ export function McpConnections() {
                       Client ID: <bdi>{connection["client_id"]}</bdi>
                     </p>
                     <p className="font-semibold">
-                      {connection.capabilities.includes("wiki:transform")
-                        ? "Read and edit access"
-                        : "Read-only access"}
+                      {accessLabel(connection.capabilities)}
                     </p>
                     <p className="text-muted-foreground text-sm">
                       Expires{" "}
@@ -285,6 +285,17 @@ export function McpConnections() {
       </Button>
     </section>
   );
+}
+
+function accessLabel(
+  capabilities: Connections["connections"][number]["capabilities"],
+): string {
+  const edits = capabilities.includes("wiki:transform");
+  const publishes = capabilities.includes("wiki:publish");
+  if (edits && publishes) return "Read, edit and publish access";
+  if (edits) return "Read and edit access";
+  if (publishes) return "Read and publish access";
+  return "Read-only access";
 }
 
 function quoteShell(value: string): string {
