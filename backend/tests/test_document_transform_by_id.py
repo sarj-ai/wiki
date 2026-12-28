@@ -285,7 +285,10 @@ async def test_direct_read_does_not_relax_navigation_or_mutation_scope():
             return source
 
         @override
-        def _get_access_location_sync(self, file_id: FileId) -> GoogleFileAccessLocation:
+        def _get_access_location_sync(
+            self, file_id: FileId, fields: str
+        ) -> GoogleFileAccessLocation:
+            assert fields
             return GoogleFileAccessLocation(id=file_id, parents=[FileId("unshared-parent")])
 
     service = SharedSourceFiles(user=_user(), drive=_FakeDriveService([]))
@@ -314,6 +317,7 @@ async def test_id_tool_requires_both_grants_before_provider_reads(
         files=dependency(harness),
         tasks=dependency(harness),
         aliases=dependency(harness),
+        pages=dependency(harness),
     )
     with pytest.raises(McpAuthorizationError):
         await polish_document_by_id(

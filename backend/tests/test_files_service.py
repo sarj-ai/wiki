@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, NamedTuple, Self, override
 import uuid
 
 from googleapiclient.errors import HttpError
 from httplib2 import Response
+from pydantic import JsonValue
 import pytest
 
+from app.aliases.errors import AliasNotFoundError
+from app.aliases.service import PostgresAliasService
 from app.drive.pagination import PageToken
 from app.drive.schemas import (
     DriveNode,
@@ -29,6 +33,7 @@ from app.files.schemas import FileResponse
 from app.files.service import GoogleFilesService
 from app.identifiers import DriveId, FileId, GoogleUserId, TaskId, UserId
 from app.models.user import User
+from tests.support import dependency
 
 
 class _FakeDriveService(DriveService):
@@ -754,6 +759,149 @@ async def test_personal_html_skips_shared_drive_membership_recheck(
 
     assert content == b"<!doctype html><p>personal</p>"
     assert operations == ["file:metadata", "file:media"]
+
+
+class _ForeignFile:
+    def __init__(self, metadata: Mapping[str, JsonValue]) -> None:
+        self.metadata: Mapping[str, JsonValue] = {
+            "id": "shared-page",
+            "name": "Quarterly plan",
+            "mimeType": "text/html",
+            "parents": ["folder-of-someone-else"],
+            **metadata,
+        }
+        self.downloads = 0
+
+    def files(self) -> Self:
+        return self
+
+    def get(self, **_: str | bool) -> _Reply:
+        return _Reply(self.metadata)
+
+    def get_media(self, **_: str | bool) -> _Reply:
+        self.downloads += 1
+        return _Reply(b"<!doctype html><p>shared</p>")
+
+
+@dataclass(frozen=True)
+class _Reply:
+    result: object
+
+    def execute(self) -> object:
+        return self.result
+
+
+_PAGE_MARK: Mapping[str, JsonValue] = {"appProperties": {"sarjWikiPage": "1"}}
+
+
+@pytest.mark.parametrize(
+    "location", [{}, {"driveId": "someone-elses-drive"}], ids=["my-drive", "shared-drive"]
+)
+async def test_published_page_opens_for_a_viewer_google_authorizes(
+    monkeypatch: pytest.MonkeyPatch, location: Mapping[str, JsonValue]
+) -> None:
+    _patch_client(monkeypatch, _ForeignFile({**_PAGE_MARK, **location}))
+    service = _svc("d1")
+
+    page = await service.get_for_viewing(FileId("shared-page"))
+
+    assert page.name == "Quarterly plan"
+    assert page.drive_id is None
+    assert page.parent_folder_id is None
+    assert await service.get_html_content(FileId("shared-page")) == b"<!doctype html><p>shared</p>"
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {},
+        {"appProperties": {"sarjWikiPage": "0"}},
+        {"appProperties": {"sarjWikiTaskId": "1"}},
+        {"properties": {"sarjWikiPage": "1"}},
+        {**_PAGE_MARK, "mimeType": "application/vnd.google-apps.document"},
+        {**_PAGE_MARK, "trashed": True},
+    ],
+    ids=[
+        "unmarked",
+        "wrong-value",
+        "other-property",
+        "forgeable-by-other-apps",
+        "marked-document",
+        "trashed-page",
+    ],
+)
+async def test_files_outside_the_viewers_drives_stay_closed_unless_published(
+    monkeypatch: pytest.MonkeyPatch, metadata: Mapping[str, JsonValue]
+) -> None:
+    foreign = _ForeignFile(metadata)
+    _patch_client(monkeypatch, foreign)
+    service = _svc("d1")
+
+    with pytest.raises(FileNotInScopeError):
+        await service.get_for_viewing(FileId("shared-page"))
+    with pytest.raises(FileNotInScopeError):
+        await service.get_html_content(FileId("shared-page"))
+    assert foreign.downloads == 0
+
+
+async def test_published_page_stays_closed_when_google_denies_the_viewer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _Denied(_ForeignFile):
+        @override
+        def get(self, **_: str | bool) -> _Reply:
+            raise _make_http_error(404)
+
+    _patch_client(monkeypatch, _Denied(_PAGE_MARK))
+
+    with pytest.raises(DriveUpstreamError) as denied:
+        await _svc("d1").get_html_content(FileId("shared-page"))
+    assert denied.value.http_status == 404
+
+
+class _ShortLinkRow(NamedTuple):
+    alias: str = "team-plan"
+    file_id: FileId = FileId("shared-page")
+
+
+class _ShortLinks:
+    async def execute(self, *_: object) -> Self:
+        return self
+
+    def one_or_none(self) -> _ShortLinkRow:
+        return _ShortLinkRow()
+
+    async def commit(self) -> None:
+        return None
+
+
+async def test_short_link_opens_a_published_page_but_no_other_foreign_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    links = PostgresAliasService(db=dependency(_ShortLinks()), files=_svc("d1"))
+
+    _patch_client(monkeypatch, _ForeignFile(_PAGE_MARK))
+    assert (await links.resolve("team-plan")).file_id == "shared-page"
+
+    links = PostgresAliasService(db=dependency(_ShortLinks()), files=_svc("d1"))
+    _patch_client(monkeypatch, _ForeignFile({}))
+    with pytest.raises(AliasNotFoundError):
+        await links.resolve("team-plan")
+
+
+async def test_page_mark_does_not_open_other_file_operations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_client(monkeypatch, _ForeignFile(_PAGE_MARK))
+    service = _svc("d1")
+
+    for operation in (
+        service.get(FileId("shared-page")),
+        service.copy(FileId("shared-page"), "Copy"),
+        service.delete(FileId("shared-page")),
+    ):
+        with pytest.raises(FileNotInScopeError):
+            await operation
 
 
 async def test_html_content_rejects_non_html_before_download(

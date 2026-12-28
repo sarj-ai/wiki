@@ -14,7 +14,7 @@ from tests.support import dependency
 
 
 class _Files:
-    async def get(self, file_id: FileId) -> FileResponse:
+    async def get_for_viewing(self, file_id: FileId) -> FileResponse:
         assert file_id == "doc-1"
         return FileResponse(
             id=file_id,
@@ -37,9 +37,9 @@ class _RootFiles(_Files):
         self.fetched: list[FileId] = []
 
     @override
-    async def get(self, file_id: FileId) -> FileResponse:
+    async def get_for_viewing(self, file_id: FileId) -> FileResponse:
         self.fetched.append(file_id)
-        file = await super().get(file_id)
+        file = await super().get_for_viewing(file_id)
         return file.model_copy(update={"parent_folder_id": self.parent_id})
 
 
@@ -76,7 +76,6 @@ class _Cache:
         return CachedDriveTree(tree=tree, refreshed_at=None)
 
 
-@pytest.mark.asyncio
 async def test_read_file_only_peeks_cached_tree_for_complete_breadcrumb() -> None:
     cache = _Cache()
 

@@ -41,11 +41,16 @@ async def enroll_approved_client(
     client_id: McpClientId,
     lifetime: timedelta = _MAX_GRANT_LIFETIME,
     transform_approved: bool = False,
+    publish_approved: bool = False,
 ) -> McpGrant:
     # The caller must have verified explicit, CSRF-protected server-side consent.
     # This function does not commit: grant and authorization issuance share a transaction.
     _check_client(client_id)
-    if type(transform_approved) is not bool or not timedelta(0) < lifetime <= _MAX_GRANT_LIFETIME:
+    if (
+        type(transform_approved) is not bool
+        or type(publish_approved) is not bool
+        or not timedelta(0) < lifetime <= _MAX_GRANT_LIFETIME
+    ):
         raise McpAuthorizationError
     user = await db.scalar(
         select(User)
@@ -65,12 +70,22 @@ async def enroll_approved_client(
         client_id=client_id,
         user_session_revision=user.token_version,
         transform_allowed=transform_approved,
+        publish_allowed=publish_approved,
         created_at=now,
         expires_at=now + lifetime,
     )
     db.add(grant)
     await db.flush()
     return grant
+
+
+def granted_capabilities(grant: McpGrant) -> list[McpCapability]:
+    capabilities = [McpCapability.READ]
+    if grant.transform_allowed:
+        capabilities.append(McpCapability.TRANSFORM)
+    if grant.publish_allowed:
+        capabilities.append(McpCapability.PUBLISH)
+    return capabilities
 
 
 async def _revoke_client(
@@ -124,13 +139,10 @@ async def validate_live_grant(
         or binding.issued_at > int(now.timestamp())
     ):
         raise McpAuthorizationError
-    capabilities = {McpCapability.READ}
-    if grant.transform_allowed:
-        capabilities.add(McpCapability.TRANSFORM)
     principal = ValidatedMcpPrincipal(
         user_id=user.id,
         user_session_revision=user.token_version,
-        capabilities=frozenset(capabilities),
+        capabilities=frozenset(granted_capabilities(grant)),
     )
     principal.require(required_capability)
     return principal

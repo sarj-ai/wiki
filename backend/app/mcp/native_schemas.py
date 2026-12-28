@@ -24,6 +24,24 @@ class ConsentCommand(StrEnum):
     DENY = "deny"
     APPROVE_READ = "approve_read"
     APPROVE_TRANSFORM = "approve_transform"
+    APPROVE_PUBLISH = "approve_publish"
+    APPROVE_TRANSFORM_AND_PUBLISH = "approve_transform_and_publish"
+
+    @property
+    def approved_capabilities(self) -> tuple[McpCapability, ...]:
+        match self:
+            case ConsentCommand.DENY:
+                return ()
+            case ConsentCommand.APPROVE_READ:
+                return (McpCapability.READ,)
+            case ConsentCommand.APPROVE_TRANSFORM:
+                return (McpCapability.READ, McpCapability.TRANSFORM)
+            case ConsentCommand.APPROVE_PUBLISH:
+                return (McpCapability.READ, McpCapability.PUBLISH)
+            case ConsentCommand.APPROVE_TRANSFORM_AND_PUBLISH:
+                return (McpCapability.READ, McpCapability.TRANSFORM, McpCapability.PUBLISH)
+            case _:
+                assert_never(self)
 
 
 class NativeAuthorization(McpModel):
@@ -134,7 +152,12 @@ def settle_intent(intent: BoundIntent, command: ConsentCommand) -> ApprovedInten
     match command:
         case ConsentCommand.DENY:
             return DeniedIntent.model_validate(payload)
-        case ConsentCommand.APPROVE_READ | ConsentCommand.APPROVE_TRANSFORM:
+        case (
+            ConsentCommand.APPROVE_READ
+            | ConsentCommand.APPROVE_TRANSFORM
+            | ConsentCommand.APPROVE_PUBLISH
+            | ConsentCommand.APPROVE_TRANSFORM_AND_PUBLISH
+        ):
             return ApprovedIntent.model_validate(payload)
         case _:
             assert_never(command)

@@ -83,6 +83,7 @@ async def api() -> AsyncGenerator[RestLab]:
             files=dependency(harness),
             tasks=dependency(harness),
             aliases=dependency(harness),
+            pages=dependency(harness),
         )
 
     verifier = StaticTokenVerifier(dependency(tokens))

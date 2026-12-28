@@ -11,11 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aliases.service import AliasService, PostgresAliasService
 from app.auth.google_tokens import GoogleReauthenticationRequiredError, GoogleTokenManager
+from app.document_transform.gcs_uploads import load_upload, sign_upload
 from app.drive.service import DriveService, GoogleDriveService
 from app.files.service import FilesService, GoogleFilesService
 from app.identifiers import UserId
 from app.mcp.schemas import McpCapability
 from app.models.user import User
+from app.pages.drive import GooglePageStore
+from app.pages.registry import PostgresPageRegistry
+from app.pages.service import DrivePagesService, PagesService
+from app.pages.uploads import GcsPageUploads
 from app.performance import provider_retry_budget
 from app.tasks.service import PostgresTaskService, TaskService
 
@@ -43,6 +48,7 @@ class McpApplicationContext:
     files: FilesService
     tasks: TaskService
     aliases: AliasService
+    pages: PagesService
 
 
 type ContextFactory = Callable[[], AbstractAsyncContextManager[McpApplicationContext]]
@@ -92,4 +98,10 @@ async def open_mcp_context(
             files=files,
             tasks=PostgresTaskService(db=db),
             aliases=PostgresAliasService(db=db, files=files, drive=drive),
+            pages=DrivePagesService(
+                owner=principal.user_id,
+                registry=PostgresPageRegistry(db),
+                store=GooglePageStore(user=prepared.user, drive=drive),
+                uploads=GcsPageUploads(sign=sign_upload, load=load_upload),
+            ),
         )

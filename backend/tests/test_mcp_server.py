@@ -64,6 +64,12 @@ async def test_exact_curated_tools_and_annotations() -> None:
             "wiki_get_polish_admission",
             "wiki_get_task",
             "wiki_get_short_link",
+            "wiki_create_page_upload",
+            "wiki_publish_page",
+            "wiki_update_page",
+            "wiki_set_page_audience",
+            "wiki_list_my_pages",
+            "wiki_delete_page",
         }
         assert await client.list_resources() == []
         assert await client.list_prompts() == []
@@ -71,13 +77,17 @@ async def test_exact_curated_tools_and_annotations() -> None:
             assert tool.title
             assert set(tool.input_schema["properties"]) == {"request"}
             assert tool.annotations is not None
-            writes = tool.name in {
+            adds_only = tool.name in {"wiki_create_page_upload", "wiki_publish_page"}
+            overwrites = tool.name in {
                 "wiki_polish_document",
                 "wiki_polish_document_by_id",
                 "wiki_import_markdown",
+                "wiki_update_page",
+                "wiki_set_page_audience",
+                "wiki_delete_page",
             }
-            assert tool.annotations.read_only_hint is not writes
-            assert tool.annotations.destructive_hint is writes
+            assert tool.annotations.read_only_hint is not (adds_only or overwrites)
+            assert tool.annotations.destructive_hint is overwrites
         import_tool = next(tool for tool in tools if tool.name == "wiki_import_markdown")
         assert "UTF-8 Markdown content" in (import_tool.description or "")
         assert "local file path" in (import_tool.description or "")

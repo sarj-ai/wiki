@@ -27,6 +27,7 @@ from app.mcp.native_request_context import (
     native_oauth_request,
 )
 from app.mcp.redirect_policy import McpRedirectPolicy, validate_registered_client_id
+from app.mcp.schemas import McpCapability
 
 
 _BODY_LIMIT = 16_384
@@ -60,7 +61,7 @@ _OAUTH_ERRORS = frozenset(
 _FIELD_LIMIT = 2048
 _NONCE = re.compile(r"[A-Za-z0-9_-]{43}")
 _VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
-_SCOPES = frozenset({"wiki:read", "wiki:transform"})
+_SCOPES = frozenset(McpCapability)
 _AUTHORIZE = frozenset(
     {
         "client_id",

@@ -38,6 +38,7 @@ class GoogleFile(_GoogleModel):
     trashed: StrictBool = False
     shortcut_details: GoogleShortcutDetails | None = Field(default=None, alias="shortcutDetails")
     capabilities: GoogleFileCapabilities = Field(default=_EMPTY_CAPABILITIES)
+    app_properties: dict[str, str] = Field(default_factory=dict, alias="appProperties")
 
 
 class GoogleDrive(_GoogleModel):
@@ -104,3 +105,5 @@ class GoogleFileLocation(_GoogleModel):
 
 class GoogleFileAccessLocation(GoogleFileLocation):
     trashed: StrictBool = False
+    mime_type: str | None = Field(default=None, alias="mimeType")
+    app_properties: dict[str, str] = Field(default_factory=dict, alias="appProperties")

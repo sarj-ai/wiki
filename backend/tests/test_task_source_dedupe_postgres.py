@@ -29,7 +29,7 @@ from app.document_transform.schemas import (
 from app.document_transform.unslop import UNSLOP_CATALOG_SHA256
 from app.document_transform.versions import DOCUMENT_PIPELINE_VERSION
 from app.files.schemas import FileResponse
-from app.identifiers import FileId, GoogleUserId, IdempotencyKey, TaskId, UserId
+from app.identifiers import FileId, GoogleUserId, IdempotencyKey, TaskId, UploadId, UserId
 from app.models.task import Task
 from app.models.task_replay_key import TaskReplayKey
 from app.models.user import User
@@ -231,7 +231,7 @@ async def test_real_postgres_concurrent_source_dedupe(
         payload = DocumentTransformRequest(
             source=MarkdownSource(
                 kind="uploaded_markdown",
-                upload_id=uuid.uuid7(),
+                upload_id=UploadId(uuid.uuid7()),
                 name="Review",
                 destination_folder_id=FileId("qa-folder"),
             ),

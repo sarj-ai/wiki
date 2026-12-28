@@ -24,13 +24,15 @@ from app.document_transform.schemas import (
     OutputStrategy,
     TransformMode,
 )
-from app.identifiers import FileId, IdempotencyKey, TaskId
+from app.identifiers import FileId, IdempotencyKey, TaskId, UploadId
+from app.pages.schemas import PageAccess, PageAudience, PageTitle, PageUpload
 from app.tasks.schemas import TaskAdmission, TaskKind, TaskRead
 
 
 MAX_RESPONSE_BYTES = 65_536
 MAX_SEARCH_RESULTS = 50
 MAX_EXCERPT_CHARACTERS = 12_000
+MAX_DRIVE_NAME_CHARACTERS = 1024
 McpFileId = Annotated[
     FileId, StringConstraints(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 ]
@@ -41,6 +43,7 @@ WikiUrl = Annotated[str, StringConstraints(min_length=1, max_length=2048)]
 class McpCapability(StrEnum):
     READ = "wiki:read"
     TRANSFORM = "wiki:transform"
+    PUBLISH = "wiki:publish"
 
 
 class McpModel(BaseModel):
@@ -62,7 +65,7 @@ class ConnectionInput(McpModel):
 
 class ConnectionResponse(McpResponse):
     connected: Literal[True] = True
-    capabilities: list[McpCapability] = Field(min_length=1, max_length=2)
+    capabilities: list[McpCapability] = Field(min_length=1, max_length=len(McpCapability))
     transform_capabilities: DocumentTransformCapabilities | None = None
 
     @model_validator(mode="after")
@@ -239,3 +242,69 @@ class ShortLinkResponse(McpResponse):
             msg = "Short-link URL must be present exactly when an alias exists"
             raise ValueError(msg)
         return self
+
+
+class _FrozenPageModel(McpModel):
+    model_config = ConfigDict(frozen=True)
+
+
+class _FrozenPageResponse(McpResponse):
+    model_config = ConfigDict(frozen=True)
+
+
+class PageUploadInput(_FrozenPageModel):
+    pass
+
+
+class PageUploadResponse(_FrozenPageResponse):
+    upload: PageUpload
+
+
+class PublishPageInput(_FrozenPageModel):
+    upload_id: UploadId
+    title: PageTitle
+
+
+class UpdatePageInput(_FrozenPageModel):
+    page_id: McpFileId
+    upload_id: UploadId
+    title: PageTitle | None = Field(default=None, description="Omit to keep the current title.")
+
+
+class PageAudienceInput(_FrozenPageModel):
+    page_id: McpFileId
+    audience: PageAudience
+
+
+class PublishedPageView(_FrozenPageModel):
+    page_id: McpFileId
+    title: Annotated[str, StringConstraints(max_length=MAX_DRIVE_NAME_CHARACTERS)]
+    wiki_url: WikiUrl
+    modified_time: Freshness | None
+    access: PageAccess
+
+
+class PublishedPageResponse(_FrozenPageResponse):
+    page: PublishedPageView
+
+
+class ListPagesInput(_FrozenPageModel):
+    cursor: McpFileId | None = Field(
+        default=None, description="Pass next_cursor from the previous response for older pages."
+    )
+
+
+class ListPagesResponse(_FrozenPageResponse):
+    pages: tuple[PublishedPageView, ...]
+    next_cursor: McpFileId | None = Field(
+        description="Older pages exist when set, even if this list is short or empty."
+    )
+
+
+class DeletePageInput(_FrozenPageModel):
+    page_id: McpFileId
+
+
+class DeletePageResponse(_FrozenPageResponse):
+    deleted_page_id: McpFileId
+    title: Annotated[str, StringConstraints(max_length=MAX_DRIVE_NAME_CHARACTERS)]

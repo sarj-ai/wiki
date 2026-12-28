@@ -11,7 +11,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.mcp.context import McpAuthorizationError
-from app.mcp.grants import SignedGrantBinding, enroll_approved_client, validate_live_grant
+from app.mcp.grants import (
+    SignedGrantBinding,
+    enroll_approved_client,
+    granted_capabilities,
+    validate_live_grant,
+)
 from app.mcp.native_metadata import canonical_issuer, issuer_redirect
 from app.mcp.native_schemas import (
     AccessPayload,
@@ -236,10 +241,8 @@ class NativeOAuthCore:
                 or not hmac.compare_digest(intent.csrf, csrf)
             ):
                 raise NativeOAuthError
-            if (
-                command is ConsentCommand.APPROVE_TRANSFORM
-                and McpCapability.TRANSFORM not in intent.scopes
-            ):
+            approved = command.approved_capabilities
+            if not set(approved).issubset(intent.scopes):
                 raise NativeOAuthError
             settled = settle_intent(intent, command)
             await self.state.put(db, NativePurpose.INTENT, key, settled, settled.expires_at)
@@ -264,12 +267,10 @@ class NativeOAuthCore:
                     db,
                     approving_user_id=user.id,
                     client_id=intent.client_id,
-                    transform_approved=command is ConsentCommand.APPROVE_TRANSFORM,
+                    transform_approved=McpCapability.TRANSFORM in approved,
+                    publish_approved=McpCapability.PUBLISH in approved,
                 )
                 await self.state.promote_client(db, intent.client_id, grant.expires_at)
-                scopes = [McpCapability.READ] + (
-                    [McpCapability.TRANSFORM] if command is ConsentCommand.APPROVE_TRANSFORM else []
-                )
                 now = await native_database_time(db)
                 credential = ReadyCode(
                     issuer=self.issuer,
@@ -280,7 +281,7 @@ class NativeOAuthCore:
                     issued_at=int(grant.created_at.timestamp()),
                     expires_at=now + timedelta(minutes=5),
                     resource=self.resource,
-                    scopes=tuple(scopes),
+                    scopes=approved,
                     challenge=intent.challenge,
                     redirect_uri=intent.redirect_uri,
                     redirect_explicit=intent.redirect_explicit,
@@ -364,8 +365,7 @@ class NativeOAuthCore:
                 ConnectionView(
                     grant_id=grant.id,
                     client_id=grant.client_id,
-                    capabilities=[McpCapability.READ]
-                    + ([McpCapability.TRANSFORM] if grant.transform_allowed else []),
+                    capabilities=granted_capabilities(grant),
                     expires_at=grant.expires_at,
                 )
                 for grant in grants

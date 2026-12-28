@@ -280,7 +280,7 @@ class ReadsFiles:
         self.bulk_calls.append(ids)
         return {file_id: self.files[file_id] for file_id in ids if file_id in self.files}
 
-    async def require_access(self, file_id: FileId) -> None:
+    async def require_viewing_access(self, file_id: FileId) -> None:
         self.access_calls.append(file_id)
         if file_id not in self.files:
             msg = "round7 fixture file unavailable"
