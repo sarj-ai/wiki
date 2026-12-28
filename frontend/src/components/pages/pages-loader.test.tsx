@@ -82,7 +82,7 @@ describe("PagesLoader", () => {
     fetchMock.mockResolvedValue(listed([page("a"), page("b/c")]));
     await mount();
 
-    const links = [...host.querySelectorAll("tbody a")];
+    const links = [...host.querySelectorAll("li a")];
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       "/d/a",
       "/d/b%2Fc",

@@ -1,17 +1,11 @@
-import { z } from "zod";
-
-import type { PageOwner, VisiblePage } from "@/types/wiki";
-
-export const PageScopeSchema = z.enum(["all", "mine", "shared"]);
+import type { VisiblePage } from "@/types/wiki";
 
 export interface PageFilter {
-  ownerEmail: string;
-  scope: z.output<typeof PageScopeSchema>;
+  scope: "all" | "mine" | "shared";
   search: string;
 }
 
 export const EVERY_PAGE: PageFilter = {
-  ownerEmail: "",
   scope: "all",
   search: "",
 };
@@ -20,25 +14,16 @@ const NAMED_IN_SUMMARY = 2;
 
 export function filterPages(
   pages: readonly VisiblePage[],
-  { ownerEmail, scope, search }: PageFilter,
+  { scope, search }: PageFilter,
 ): VisiblePage[] {
   const words = search.toLocaleLowerCase().split(/\s+/u).filter(Boolean);
   return pages
     .filter(
       (page) =>
         (scope === "all" || page.isMine === (scope === "mine")) &&
-        (ownerEmail === "" || page.owner.email === ownerEmail) &&
         matchesWords(page, words),
     )
     .toSorted((a, b) => modifiedAt(b) - modifiedAt(a));
-}
-
-export function pageOwners(pages: readonly VisiblePage[]): PageOwner[] {
-  const owners = new Map(pages.map((page) => [page.owner.email, page.owner]));
-  return owners
-    .values()
-    .toArray()
-    .toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 export function describeAccess({ access, owner }: VisiblePage): {

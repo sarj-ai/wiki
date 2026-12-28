@@ -136,6 +136,7 @@
           "allow_comments": false
         }
       ],
+      "organization_means": "Everyone signed in with a sarj.ai Google account. No audience is public.",
       "behavior": "Each call replaces the whole audience. Nobody is notified. Addresses outside the organization are refused. An artifact moved to a shared drive follows that drive's access and must be managed in Google Drive."
     },
     "update": "Upload the new file, then call wiki_update_artifact with artifact_id. The link and audience stay the same.",
