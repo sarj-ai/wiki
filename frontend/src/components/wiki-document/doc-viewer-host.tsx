@@ -276,6 +276,7 @@ function HtmlIframe({
       reducedMotion={reducedMotion}
     >
       <iframe
+        allowFullScreen
         className={HTML_IFRAME_CLASS_NAME}
         ref={attachIframeLoadListener.bind(undefined, () => {
           markIframeLoaded(fileId, setIsLoading);
