@@ -2134,6 +2134,102 @@
         "title": "OutputStrategy",
         "type": "string"
       },
+      "PageAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PageMember"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "has_other_access": {
+            "default": false,
+            "description": "Others may be able to open the page: access was granted directly in Google Drive, or the page is in a shared drive whose access the Wiki cannot read.",
+            "title": "Has Other Access",
+            "type": "boolean"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "people": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PageMember"
+            },
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "title": "PageAccess",
+        "type": "object"
+      },
+      "PageMember": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/PageRole"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "PageMember",
+        "type": "object"
+      },
+      "PageOwner": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "email",
+          "name"
+        ],
+        "title": "PageOwner",
+        "type": "object"
+      },
+      "PageRole": {
+        "enum": [
+          "view",
+          "comment",
+          "edit"
+        ],
+        "title": "PageRole",
+        "type": "string"
+      },
       "PendingTaskRead_Literal_FILE_DOCUMENT_TRANSFORM__": {
         "properties": {
           "attempt_count": {
@@ -3466,6 +3562,81 @@
           "unsafe_patch_count"
         ],
         "title": "ValidationSummary",
+        "type": "object"
+      },
+      "VisiblePage": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who can open the page. Only its publisher is told; null for everyone else."
+          },
+          "is_mine": {
+            "title": "Is Mine",
+            "type": "boolean"
+          },
+          "modified_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified Time"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PageOwner"
+          },
+          "page_id": {
+            "title": "Page Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_id",
+          "title",
+          "modified_time",
+          "owner",
+          "is_mine",
+          "access"
+        ],
+        "title": "VisiblePage",
+        "type": "object"
+      },
+      "VisiblePages": {
+        "additionalProperties": false,
+        "properties": {
+          "leaves_out_older_pages": {
+            "description": "The Wiki has more pages than it checks, so the oldest ones are not listed.",
+            "title": "Leaves Out Older Pages",
+            "type": "boolean"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/VisiblePage"
+            },
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pages",
+          "leaves_out_older_pages"
+        ],
+        "title": "VisiblePages",
         "type": "object"
       }
     },
@@ -5843,6 +6014,45 @@
         "summary": "Propose File Reorganization",
         "tags": [
           "files"
+        ]
+      }
+    },
+    "/pages": {
+      "get": {
+        "operationId": "list_visible_pages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisiblePages"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication is required or the session is invalid."
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Visible Pages",
+        "tags": [
+          "pages"
         ]
       }
     },

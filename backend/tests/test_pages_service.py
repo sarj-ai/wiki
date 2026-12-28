@@ -227,3 +227,20 @@ async def test_older_pages_stay_reachable_behind_a_full_batch_of_deleted_ones(la
     rest = await lab.run(lambda pages: pages.list_owned(after=first.next_cursor))
     assert [page.page_id for page in rest.pages] == [page.page_id for page in reversed(oldest)]
     assert rest.next_cursor is None
+
+
+async def test_registry_lists_every_owners_pages_newest_first(lab: _Lab) -> None:
+    older, newer = (FileId(uuid.uuid7().hex) for _ in range(2))
+    async with lab.sessions() as db:
+        registry = PostgresPageRegistry(db)
+        await registry.reserve(lab.owner, UploadId(uuid.uuid7()), older)
+        await registry.reserve(lab.other, UploadId(uuid.uuid7()), newer)
+
+        listed = await registry.list_newest(limit=100)
+
+        assert not db.in_transaction()
+    mine = [page for page in listed if page.file_id in {older, newer}]
+    assert [(page.file_id, page.owner_email) for page in mine] == [
+        (newer, f"{lab.other}@example.test"),
+        (older, f"{lab.owner}@example.test"),
+    ]

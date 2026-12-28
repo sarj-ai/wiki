@@ -106,6 +106,29 @@ class PageDetails(_PageModel):
     access: PageAccess
 
 
+class PageOwner(_PageModel):
+    email: GoogleAccountEmail
+    name: str | None
+
+
+class VisiblePage(_PageModel):
+    page_id: FileId
+    title: str
+    modified_time: str | None
+    owner: PageOwner
+    is_mine: bool
+    access: PageAccess | None = Field(
+        description="Who can open the page. Only its publisher is told; null for everyone else."
+    )
+
+
+class VisiblePages(_PageModel):
+    pages: tuple[VisiblePage, ...]
+    leaves_out_older_pages: bool = Field(
+        description="The Wiki has more pages than it checks, so the oldest ones are not listed."
+    )
+
+
 class PageUpload(_PageModel):
     upload_id: UploadId
     url: SignedUploadUrl = Field(description="Send the file here with an HTTP PUT request.")
