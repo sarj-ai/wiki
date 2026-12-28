@@ -283,13 +283,13 @@ class GooglePageStore(PageStore):
             elif grantee in wanted and not permission.allow_file_discovery:
                 kept[grantee] = permission
             else:
-                self._remove_permission(file_id, DrivePermissionId(permission.id))
+                self._remove_permission(file_id, permission.id)
         for grantee, role in wanted.items():
             existing = kept.get(grantee)
             if existing is None:
                 self._add_permission(file_id, grantee, role)
             elif existing.role != role:
-                self._change_role(file_id, DrivePermissionId(existing.id), role)
+                self._change_role(file_id, existing.id, role)
 
     def _remove_permission(self, file_id: FileId, permission_id: DrivePermissionId) -> None:
         try:

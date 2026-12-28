@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from app.identifiers import DriveId, FileId
+from app.identifiers import DriveEmailAddress, DriveId, DrivePermissionId, FileId
 
 
 class _GoogleModel(BaseModel):
@@ -54,11 +54,11 @@ class GooglePermissionDetail(_GoogleModel):
 
 
 class GooglePermission(_GoogleModel):
-    id: str
+    id: DrivePermissionId
     type: str
     role: str
     display_name: str | None = Field(default=None, alias="displayName")
-    email_address: str | None = Field(default=None, alias="emailAddress")
+    email_address: DriveEmailAddress | None = Field(default=None, alias="emailAddress")
     domain: str | None = None
     allow_file_discovery: StrictBool | None = Field(default=None, alias="allowFileDiscovery")
     expiration_time: str | None = Field(default=None, alias="expirationTime")
@@ -71,7 +71,7 @@ class GooglePermission(_GoogleModel):
 
 
 class GoogleOwner(_GoogleModel):
-    email_address: str = Field(alias="emailAddress")
+    email_address: DriveEmailAddress = Field(alias="emailAddress")
 
 
 class GoogleFilePermissionMetadata(_GoogleModel):

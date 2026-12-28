@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "provenance": {
     "bundleVersion": "9.986.0",
-    "consumerBaseSha": "077fe4bda953e7ed815f47d6ee57fc8320394fe8",
+    "consumerBaseSha": "e173ac9b11d1c6e161d42a56c8c37c2ff1ca70c7",
     "catalogDigest": "e64536239f8642bab0b2f4da4be7012aade425774bc496a45d337277be41f43c"
   },
   "diagnostics": [
@@ -1386,6 +1386,20 @@
       "count": 1
     },
     {
+      "fingerprint": "110717a935e03228da1f271d5a282c12b9c0d76f2778053583eb28c35995cad7",
+      "source": "oxlint",
+      "ruleId": "@sarj/no-non-exhaustive-union-branch",
+      "path": "frontend/scripts/oxlint-owned/shared/bindings.ts",
+      "count": 1
+    },
+    {
+      "fingerprint": "3f9dde879b50dc67efaa4239054017eee144bb8893ef8c31d4c04e46ca3b9680",
+      "source": "oxlint",
+      "ruleId": "@sarj/no-non-exhaustive-union-branch",
+      "path": "frontend/src/app/actions/wiki-actions.ts",
+      "count": 1
+    },
+    {
       "fingerprint": "f1077b29715756a6f836119bb902fdff1cc536bd40c20202e0ec33326c4ebc33",
       "source": "oxlint",
       "ruleId": "@sarj/no-non-exhaustive-union-branch",
@@ -1414,10 +1428,38 @@
       "count": 1
     },
     {
+      "fingerprint": "99d9b92147a1d20f4e11e9bc4eb9b9874f44ef59db2a890be03e58e624447937",
+      "source": "oxlint",
+      "ruleId": "@sarj/no-non-exhaustive-union-branch",
+      "path": "frontend/src/components/wiki-sidebar/drive-access-sheet.tsx",
+      "count": 1
+    },
+    {
+      "fingerprint": "d90b3283a22680a7c356b8e66401b547fc547a40d28677161a290fa815d77c1c",
+      "source": "oxlint",
+      "ruleId": "@sarj/no-non-exhaustive-union-branch",
+      "path": "frontend/src/components/wiki-sidebar/drive-access-sheet.tsx",
+      "count": 1
+    },
+    {
+      "fingerprint": "ee0d3f7826196634e5047872f0c188b0d48320b497c09b7d4ab6fcf3e0f05c74",
+      "source": "oxlint",
+      "ruleId": "@sarj/no-non-exhaustive-union-branch",
+      "path": "frontend/src/components/wiki-sidebar/drive-access-sheet.tsx",
+      "count": 1
+    },
+    {
       "fingerprint": "179e28b5a3daa1e4e13a39cf96056317fbfc695f847d132528e0a5bf556daf45",
       "source": "oxlint",
       "ruleId": "@sarj/no-non-exhaustive-union-branch",
       "path": "frontend/src/components/wiki-sidebar/smart-create-dialog.tsx",
+      "count": 1
+    },
+    {
+      "fingerprint": "5fcdd424f2eb559e15fce4a9742647679653f5ec5c91a27470395cfd9de5b5da",
+      "source": "oxlint",
+      "ruleId": "@sarj/no-non-exhaustive-union-branch",
+      "path": "frontend/src/components/wiki-sidebar/use-drag-over-store.ts",
       "count": 1
     },
     {
@@ -1516,6 +1558,13 @@
       "source": "oxlint",
       "ruleId": "@sarj/no-pass-through-wrapper-component",
       "path": "frontend/src/components/theme-provider.tsx",
+      "count": 1
+    },
+    {
+      "fingerprint": "ac1a62b90cfefdf26ce3a1f38c4f1b97325258306fa33de842f775e432fe5683",
+      "source": "oxlint",
+      "ruleId": "@sarj/no-query-error-before-data",
+      "path": "frontend/src/components/wiki-document/file-page-client.tsx",
       "count": 1
     },
     {
@@ -5439,14 +5488,14 @@
       "count": 1
     },
     {
-      "fingerprint": "3586adf2368925e546d41d9f7e976315f2ec201ea24d0d9215401b9b0422e832",
+      "fingerprint": "740e529b0a449c4d37b700d28de03b53942bf0c7db53156c373b441b635d1f1a",
       "source": "oxlint",
       "ruleId": "@sarj/require-branded-id-schema",
       "path": "frontend/src/lib/mcp-consent-client.ts",
       "count": 1
     },
     {
-      "fingerprint": "740e529b0a449c4d37b700d28de03b53942bf0c7db53156c373b441b635d1f1a",
+      "fingerprint": "c046b64db7240aca1f126252ce71befd3a1d8a2a9a1c01df022156df8f20fbb4",
       "source": "oxlint",
       "ruleId": "@sarj/require-branded-id-schema",
       "path": "frontend/src/lib/mcp-consent-client.ts",
@@ -6808,6 +6857,83 @@
       "source": "oxlint",
       "ruleId": "vitest/no-conditional-expect",
       "path": "frontend/src/lib/build-destination-sort-orders.test.ts",
+      "count": 1
+    },
+    {
+      "fingerprint": "620f39f5d4c022c6019e3ab547d1baed1b5c9e84182b557535e6b1ac742a3f2b",
+      "source": "oxlint",
+      "ruleId": "vitest/prefer-called-with",
+      "path": "frontend/src/app/api/document-transforms/[[...path]]/route.test.ts",
+      "count": 1
+    },
+    {
+      "fingerprint": "58bda200fc06165989a7aae9f5273004882bd6fc62d6c78f76ba2cb9ccaf2b54",
+      "source": "oxlint",
+      "ruleId": "vitest/prefer-called-with",
+      "path": "frontend/src/components/wiki-sidebar/deferred-sidebar-content.test.tsx",
+      "count": 2
+    },
+    {
+      "fingerprint": "836765a2dbfcfcab1b844c52a188f2ae8f278808a8c6eb94a9969401394a8c45",
+      "source": "oxlint",
+      "ruleId": "vitest/prefer-called-with",
+      "path": "frontend/src/components/wiki-sidebar/drag-data.test.ts",
+      "count": 1
+    },
+    {
+      "fingerprint": "0047ab7c0f5011640bd2e0efc9974e730e330c7c8bbb944981958449adbb45d2",
+      "source": "oxlint",
+      "ruleId": "vitest/prefer-hooks-on-top",
+      "path": "frontend/src/lib/document-transform-api.test.ts",
+      "count": 1
+    },
+    {
+      "fingerprint": "64d4e4b18d256b16aa75f589478cece50c9b63dd8abeeff9cb1a2fb82f8b1814",
+      "source": "oxlint",
+      "ruleId": "vitest/require-to-throw-message",
+      "path": "frontend/src/lib/document-transform-api.test.ts",
+      "count": 1
+    },
+    {
+      "fingerprint": "ad65b86e0d237840850dc8d827bebf2adca5ebb8aef72f4d659891fec9448ac3",
+      "source": "oxlint",
+      "ruleId": "vitest/require-to-throw-message",
+      "path": "frontend/src/lib/document-transform-recovery.test.ts",
+      "count": 4
+    },
+    {
+      "fingerprint": "167ed074ecd98d8d1bd68a27355539983d9ccebad4612911bfafd9dee3d9b868",
+      "source": "oxlint",
+      "ruleId": "vitest/require-to-throw-message",
+      "path": "frontend/src/lib/markdown-transform-recovery.test.ts",
+      "count": 1
+    },
+    {
+      "fingerprint": "fa8b8734c7bc2585dcd6ed71f09f8bbbe8578769e3f0b53bfddf04fcae848836",
+      "source": "oxlint",
+      "ruleId": "vitest/require-to-throw-message",
+      "path": "frontend/src/lib/mcp-consent-client.test.ts",
+      "count": 4
+    },
+    {
+      "fingerprint": "e7d95e65b4e9c34447142f77375cfe3b2324dfce9f6ade98e455051570cf7f6d",
+      "source": "oxlint",
+      "ruleId": "vitest/require-to-throw-message",
+      "path": "frontend/src/lib/smart-create-client.test.ts",
+      "count": 2
+    },
+    {
+      "fingerprint": "911dce4513bb5716be0b7ca855ea0047dbbcab2b03c8813b04491e84e8cfff14",
+      "source": "oxlint",
+      "ruleId": "vitest/require-to-throw-message",
+      "path": "frontend/src/lib/smart-create-recovery.test.ts",
+      "count": 1
+    },
+    {
+      "fingerprint": "f0dd036eedbbaf0947a4e4dd125809caa2ea6a9cb79de3119b06d55b3609eb62",
+      "source": "oxlint",
+      "ruleId": "vitest/require-to-throw-message",
+      "path": "frontend/src/lib/wiki-read-client.test.ts",
       "count": 1
     },
     {
@@ -10577,6 +10703,83 @@
       "count": 4
     },
     {
+      "fingerprint": "21dcf21f41dbc703d43b15e870d70388b9bf7c6f307bb6ee4ae556e5e323829d",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_aliases.py",
+      "count": 6
+    },
+    {
+      "fingerprint": "76073b8309b3d1d0ea5c46c75dfa028389fb3e1f942ca2b3f4291d85f10b58cc",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_custom_furniture.py",
+      "count": 5
+    },
+    {
+      "fingerprint": "6a917448be16f12e19f9171efb1c7f7d862932e1c8ced579e6048ae03f26e3e7",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_document_transform_footer_flow.py",
+      "count": 18
+    },
+    {
+      "fingerprint": "55408fc39b1159e23f69cf6b5dd5a3876181a300a74e6e47627623135521939c",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_document_transform_header_preservation.py",
+      "count": 2
+    },
+    {
+      "fingerprint": "a3ccbd364faa2148d9467de3b8198d04d29f5b811c3025240db6c23acd60ab39",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_document_transform_marker_diagnostics.py",
+      "count": 1
+    },
+    {
+      "fingerprint": "e76cd44d89fdddf75c4798f3c96760c1191735b16bba8393ee2765131a762f76",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_document_transform_native_date_flow.py",
+      "count": 6
+    },
+    {
+      "fingerprint": "f79c4b39b718ea9949f06c8bda943c58e7c43ab13df8fc442ae8ee7214d50363",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_document_transform_tab_metadata.py",
+      "count": 3
+    },
+    {
+      "fingerprint": "ca44087c5c7177f82a95900d15767090ad7a31c5d109671299e1e5f4eadfc1ff",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_health.py",
+      "count": 3
+    },
+    {
+      "fingerprint": "1cbe2611b362ef6c0fb3530d560bb2d105bda1be3cbef70ebb615048fe0131f2",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_html_content.py",
+      "count": 1
+    },
+    {
+      "fingerprint": "d37e1d535e1fc9db16fc9313c01f52a71b89ae2eb83cc89ecd5f959f81217b9a",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_request_id.py",
+      "count": 5
+    },
+    {
+      "fingerprint": "a8b89db126b5b9a3acf48fd7b36346502a549351967f186a8d6da977dfa5b50c",
+      "source": "sarj-python-lint",
+      "ruleId": "no-asyncio-mark-in-auto-mode",
+      "path": "backend/tests/test_task_unverified_output.py",
+      "count": 1
+    },
+    {
       "fingerprint": "2013d66850cd9f5aa49a6e7f38b0e92127fe3326a7935551b6d51d4e48280d2f",
       "source": "sarj-python-lint",
       "ruleId": "no-broad-keyword-capture",
@@ -14308,6 +14511,13 @@
       "count": 1
     },
     {
+      "fingerprint": "2e0302e2654c129f5acae77c5aab3eb7bfd5cec0bf4561f1f857ef6ce5af87f3",
+      "source": "sarj-python-lint",
+      "ruleId": "no-nominal-wrap-of-raw-field",
+      "path": "backend/app/document_transform/models.py",
+      "count": 1
+    },
+    {
       "fingerprint": "6d5f9fce1bae3a13741afcd14c1daf99a76ba38cf2dd3f206cf6209649285ece",
       "source": "sarj-python-lint",
       "ruleId": "no-nominal-wrap-of-raw-field",
@@ -14322,6 +14532,13 @@
       "count": 1
     },
     {
+      "fingerprint": "d8b546c6fc508cc9972a3b01314c014d32a4416c364090bef30958f89b4e1340",
+      "source": "sarj-python-lint",
+      "ruleId": "no-nominal-wrap-of-raw-field",
+      "path": "backend/app/document_transform/native_pagination.py",
+      "count": 1
+    },
+    {
       "fingerprint": "e38600c3905af1b19bca94656ae22d2b095ab1923cbab2c981dfccae6f706120",
       "source": "sarj-python-lint",
       "ruleId": "no-nominal-wrap-of-raw-field",
@@ -14333,6 +14550,13 @@
       "source": "sarj-python-lint",
       "ruleId": "no-nominal-wrap-of-raw-field",
       "path": "backend/app/document_transform/task_executor.py",
+      "count": 1
+    },
+    {
+      "fingerprint": "3fc2d87cdcf04e9cba8bfd842297ce098b09a9107a43882f46d1a7b010377054",
+      "source": "sarj-python-lint",
+      "ruleId": "no-nominal-wrap-of-raw-field",
+      "path": "backend/app/pages/drive.py",
       "count": 1
     },
     {
@@ -17560,6 +17784,20 @@
       "source": "sarj-python-lint",
       "ruleId": "prefer-email-field-type",
       "path": "backend/app/document_transform/inspection.py",
+      "count": 1
+    },
+    {
+      "fingerprint": "ef644e437b00992ca694d9b55bf1c72164322ad0bd8cb1be70b8e8529ec7e121",
+      "source": "sarj-python-lint",
+      "ruleId": "prefer-email-field-type",
+      "path": "backend/app/drive/google_schemas.py",
+      "count": 2
+    },
+    {
+      "fingerprint": "df1f7492c3c118019a4d597f8e06e3df542671388cbdec11c55facd6f6b4a6c2",
+      "source": "sarj-python-lint",
+      "ruleId": "prefer-email-field-type",
+      "path": "backend/app/drive/schemas.py",
       "count": 1
     },
     {
@@ -34983,6 +35221,20 @@
       "source": "sarj-python-lint",
       "ruleId": "require-port-for-service",
       "path": "backend/app/mcp/native_core.py",
+      "count": 1
+    },
+    {
+      "fingerprint": "0fa137992fefc43eb0d67296608c6645ac3e84bd8e3bccb75e4af468b1b31803",
+      "source": "sarj-python-lint",
+      "ruleId": "require-precise-factory-signature",
+      "path": "backend/app/auth/google_tokens.py",
+      "count": 1
+    },
+    {
+      "fingerprint": "02a06e7a8353598ed1ec22445ddef1f6296faa78730e590779e82f6ebc034fc0",
+      "source": "sarj-python-lint",
+      "ruleId": "require-precise-factory-signature",
+      "path": "backend/app/mcp/native_consent_router.py",
       "count": 1
     },
     {

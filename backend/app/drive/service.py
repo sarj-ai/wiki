@@ -78,6 +78,7 @@ from app.drive.schemas import (
 from app.drive.snippets import escape_query_value, extract_snippet, has_snippet_terms
 from app.identifiers import (
     DriveId,
+    DrivePermissionId,
     FileId,
     GoogleUserId,
     personal_drive_id,
@@ -1522,7 +1523,7 @@ def _read_file_permission_metadata(
         raise DrivePermissionsUpstreamError from exc
 
 
-def _drive_permission_id(permission: DrivePermission) -> str:
+def _drive_permission_id(permission: DrivePermission) -> DrivePermissionId:
     return permission.id
 
 
