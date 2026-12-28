@@ -121,6 +121,12 @@ describe("pooled viewer identity", () => {
     view.unmount();
   });
 
+  it("lets an HTML page go fullscreen", () => {
+    const view = renderViewer({ ...doc("html"), mimeType: MIME_HTML });
+    expect(iframe("html")).toHaveAttribute("allowfullscreen");
+    view.unmount();
+  });
+
   it("shares one reduced-motion subscription across four mounted viewers", () => {
     const view = renderViewer(doc("a"), doc("d"));
     activate(doc("b"));
