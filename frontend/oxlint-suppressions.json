@@ -210,13 +210,7 @@
     }
   },
   "src/components/wiki-search/command-palette.tsx": {
-    "@sarj/prefer-immutable-module-constant": {
-      "count": 1
-    },
     "@sarj/prefer-nominal-id-types": {
-      "count": 1
-    },
-    "@sarj/stepdown": {
       "count": 1
     }
   },

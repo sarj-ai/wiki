@@ -28,6 +28,7 @@ import {
 import { openUrlFor } from "@/lib/file-urls";
 import { folderAncestorIds } from "@/lib/folder-ancestor-ids";
 import { handlePrefetchError } from "@/lib/handle-prefetch-error";
+import { relativeTime } from "@/lib/relative-time";
 import {
   resolveShortcutTarget,
   SHORTCUT_INACCESSIBLE_TOOLTIP,
@@ -39,20 +40,6 @@ import {
 import { cn } from "@/lib/utils";
 import { MIME_FOLDER, MIME_FORM } from "@/types/wiki";
 import type { DriveSearchResult, DriveTree } from "@/types/wiki";
-
-const RELATIVE_TIME_FORMAT = new Intl.RelativeTimeFormat("en", {
-  numeric: "always",
-});
-
-const RELATIVE_TIME_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["year", 31536000],
-  ["month", 2592000],
-  ["week", 604800],
-  ["day", 86400],
-  ["hour", 3600],
-  ["minute", 60],
-  ["second", 1],
-];
 
 export function CommandPalette() {
   const { onDocumentNavigate, open, returnFocusRef, setOpen } =
@@ -369,23 +356,6 @@ function Highlighted({ term, text }: { text: string; term: null | string }) {
     cursor = idx + needle.length;
   }
   return parts;
-}
-
-function relativeTime(iso: null | string): string {
-  if (!iso) return "";
-  const then = new Date(iso);
-  if (Number.isNaN(then.getTime())) return "";
-  const deltaSeconds = (then.getTime() - Date.now()) / 1000;
-  const abs = Math.abs(deltaSeconds);
-  for (const [unit, secondsPerUnit] of RELATIVE_TIME_UNITS) {
-    if (abs >= secondsPerUnit || unit === "second") {
-      return RELATIVE_TIME_FORMAT.format(
-        Math.round(deltaSeconds / secondsPerUnit),
-        unit,
-      );
-    }
-  }
-  return "";
 }
 
 function ResultRow({

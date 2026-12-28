@@ -19,6 +19,7 @@ import {
   zSortOrderBulkResult,
   zSortOrderRead,
   zUserProfile,
+  zVisiblePages,
 } from "@/lib/generated/zod.gen";
 
 function toDriveNode(n: z.infer<typeof zDriveNode>) {
@@ -183,6 +184,28 @@ function toUserProfile(u: z.infer<typeof zUserProfile>) {
 }
 
 export const userProfile = zUserProfile.transform(toUserProfile);
+
+export const visiblePages = zVisiblePages.transform((listed) => ({
+  leavesOutOlderPages: listed["leaves_out_older_pages"],
+  pages: listed.pages.map((page) => ({
+    access: page.access
+      ? {
+          groups: page.access.groups.map((group) => group.email),
+          hasOtherAccess: page.access["has_other_access"],
+          organization: page.access.organization !== null,
+          people: page.access.people.map((person) => person.email),
+        }
+      : undefined,
+    id: page["page_id"],
+    isMine: page["is_mine"],
+    modifiedTime: page["modified_time"],
+    owner: {
+      email: page.owner.email,
+      name: page.owner.name ?? page.owner.email,
+    },
+    title: page.title,
+  })),
+}));
 
 export const bootstrapRead = zBootstrapRead.transform((b) => ({
   docIcons: b["doc_icons"].map(toDocIcon),

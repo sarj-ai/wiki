@@ -19,9 +19,11 @@ import type {
   FolderIcon,
   Preferences,
   SortOrder,
+  VisiblePages,
 } from "@/types/wiki";
 
 const TREE_STALE_MS = 5 * 60 * 1000;
+const PAGES_STALE_MS = 30 * 1000;
 
 export function useDrives() {
   return useQuery<DriveSummary[]>({
@@ -126,6 +128,19 @@ export function useSortOrders() {
     queryFn: async ({ signal }) => await WIKI_READ_API.listSortOrders(signal),
     queryKey: wikiKeys.sortOrders,
     staleTime: TREE_STALE_MS,
+  });
+}
+
+export function useVisiblePages() {
+  return useQuery(visiblePagesQueryOptions());
+}
+
+function visiblePagesQueryOptions() {
+  return queryOptions<VisiblePages>({
+    queryFn: async ({ signal }) => await WIKI_READ_API.listVisiblePages(signal),
+    queryKey: wikiKeys.pages,
+    refetchOnMount: true,
+    staleTime: PAGES_STALE_MS,
   });
 }
 
