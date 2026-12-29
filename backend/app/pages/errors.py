@@ -2,7 +2,7 @@ from http import HTTPStatus
 
 
 class PageError(Exception):
-    http_status: int = HTTPStatus.INTERNAL_SERVER_ERROR
+    http_status: HTTPStatus = HTTPStatus.INTERNAL_SERVER_ERROR
     code: str = "artifact_error"
     message: str = "Artifact operation failed"
 
