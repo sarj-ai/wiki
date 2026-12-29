@@ -36,6 +36,7 @@ from app.mcp.native_composition import (
 from app.mcp.native_consent_router import NativeConsentSettings, create_native_consent_router
 from app.mcp.native_core import NativeOAuthCore
 from app.model_batches.router import ModelBatchesRouter
+from app.pages.errors import PageError
 from app.pages.router import PagesRouter
 from app.request_body import (
     MAX_MCP_REQUEST_BODY_BYTES,
@@ -76,7 +77,7 @@ async def files_error_handler(
 
 async def operation_error_handler(
     _request: Request,
-    exc: AliasError | DrivePermissionsError | TaskError,
+    exc: AliasError | DrivePermissionsError | PageError | TaskError,
 ) -> JSONResponse:
     return JSONResponse(
         status_code=exc.http_status,
@@ -194,6 +195,7 @@ def create_app(
     application.exception_handler(FilesError)(files_error_handler)
     application.exception_handler(DrivePermissionsError)(operation_error_handler)
     application.exception_handler(AliasError)(operation_error_handler)
+    application.exception_handler(PageError)(operation_error_handler)
     application.exception_handler(TaskError)(operation_error_handler)
 
     application.include_router(auth_router)

@@ -64,6 +64,7 @@ class _StoredFile:
     app_properties: Mapping[str, str] = field(default_factory=dict[str, str])
     permissions: tuple[GooglePermission, ...] | None = (_OWNER,)
     drive_id: DriveId | None = None
+    owned_by_me: bool = True
     trashed: bool = False
 
     def reply(self, file_id: FileId) -> Mapping[str, object]:
@@ -73,6 +74,7 @@ class _StoredFile:
             "mimeType": "text/html",
             "appProperties": self.app_properties,
             "driveId": self.drive_id,
+            "ownedByMe": self.owned_by_me and self.drive_id is None,
             "trashed": self.trashed,
         }
         if self.permissions is None:
@@ -440,18 +442,25 @@ async def test_half_finished_audience_says_so_and_repeating_it_finishes(
 
 
 @pytest.mark.usefixtures("page")
-@pytest.mark.parametrize("person", ["new@sarj.ai", "reader@sarj.ai"], ids=["add", "change-role"])
 @pytest.mark.parametrize("status", [HTTPStatus.FORBIDDEN, HTTPStatus.BAD_REQUEST])
-async def test_sharing_google_refuses_is_reported_as_refused(
-    store: PageStore, google: _FakeGoogle, person: str, status: HTTPStatus
+async def test_address_google_refuses_is_reported_as_refused(
+    store: PageStore, google: _FakeGoogle, status: HTTPStatus
 ) -> None:
-    if person == "reader@sarj.ai" and status is HTTPStatus.BAD_REQUEST:
-        pytest.skip("Google validates addresses only when adding them")
-    google.share(_PAGE, _reader("reader@sarj.ai"))
-    google.sharing_failures = {person: _denied(status)}
+    google.sharing_failures = {"new@sarj.ai": _denied(status)}
 
     with pytest.raises(PageSharingRejectedError):
-        await store.set_audience(_PAGE, _named(person))
+        await store.set_audience(_PAGE, _named("new@sarj.ai"))
+
+
+@pytest.mark.usefixtures("page")
+async def test_role_google_will_not_lower_sends_the_publisher_to_google_drive(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    google.share(_PAGE, _reader("reader@sarj.ai"))
+    google.sharing_failures = {"reader@sarj.ai": _denied(HTTPStatus.FORBIDDEN)}
+
+    with pytest.raises(PageAudienceNotAppliedError):
+        await store.set_audience(_PAGE, _named("reader@sarj.ai"))
 
 
 @pytest.mark.usefixtures("page")
@@ -467,6 +476,21 @@ async def test_page_whose_access_google_hides_is_never_called_private(
         await store.set_audience(_PAGE, OnlyMeAudience(kind="only_me"))
     listed = await store.read_live([_PAGE])
     assert listed[_PAGE].access.has_other_access
+    assert not listed[_PAGE].access.can_be_changed
+
+
+@pytest.mark.usefixtures("page")
+async def test_a_publisher_who_gave_the_file_away_keeps_their_own_access(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    google.stored[_PAGE] = replace(google.stored[_PAGE], owned_by_me=False)
+    google.share(_PAGE, {"type": "user", "role": "writer", "emailAddress": "owner@sarj.ai"})
+    before = google.stored[_PAGE]
+
+    with pytest.raises(PageSharingUnmanagedError):
+        await store.set_audience(_PAGE, OnlyMeAudience(kind="only_me"))
+
+    assert google.stored[_PAGE] == before
 
 
 @pytest.mark.parametrize(

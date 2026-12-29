@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ArtifactGlyph } from "@/components/pages/artifact-glyph";
+import { ArtifactMenu } from "@/components/pages/artifact-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useDocumentIntent } from "@/components/wiki-sidebar/use-document-intent";
 import {
   describeAccess,
   EVERY_PAGE,
@@ -33,12 +32,11 @@ export type PageListState =
 
 export function PagesView({ list }: Readonly<{ list: PageListState }>) {
   const [filter, setFilter] = useState<PageFilter>(EVERY_PAGE);
-  const router = useRouter();
   const pages = list.kind === "loaded" ? list.listed.pages : NO_PAGES;
   const matching = filterPages(pages, filter);
   const surprise = () => {
     const page = matching[Math.floor(Math.random() * matching.length)];
-    if (page) router.push(pageHref(page));
+    if (page) window.open(pageHref(page), "_blank", "noopener");
   };
   return (
     <div className="h-full overflow-y-auto">
@@ -181,17 +179,16 @@ function ArtifactFilters({
 }
 
 function ArtifactRow({ page }: Readonly<{ page: VisiblePage }>) {
-  const intent = useDocumentIntent({ disabled: false, fileId: page.id });
   const access = describeAccess(page);
   return (
     <li className="group/artifact hover:bg-sidebar-accent hover:text-sidebar-accent-foreground relative -mx-3 flex items-center gap-4 px-3 py-3">
       <ArtifactGlyph seed={page.id} />
       <div className="min-w-0 flex-1">
         <Link
-          {...intent}
           className="focus-visible:after:ring-ring line-clamp-2 font-semibold wrap-break-word outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset"
           href={pageHref(page)}
           prefetch={false}
+          target="_blank"
           title={page.title}
         >
           {page.title}
@@ -209,6 +206,7 @@ function ArtifactRow({ page }: Readonly<{ page: VisiblePage }>) {
       <span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums group-hover/artifact:text-white/75">
         {relativeTime(page.modifiedTime)}
       </span>
+      <ArtifactMenu className="relative" page={page} />
     </li>
   );
 }

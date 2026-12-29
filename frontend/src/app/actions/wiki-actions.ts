@@ -8,6 +8,7 @@ import {
   type RecentDocumentAlias,
 } from "@/lib/alias-client";
 import { RATE_LIMIT_MESSAGE } from "@/lib/api-error";
+import type { PageAudience } from "@/lib/generated/types.gen";
 import { zRecentDocumentAliasesRequest } from "@/lib/generated/zod.gen";
 import { ServerApiError, serverWikiApi } from "@/lib/server-api";
 import type {
@@ -21,6 +22,7 @@ import type {
   DriveTree,
   FileResponse,
   FolderIcon,
+  OwnPage,
   Preferences,
   SortOrder,
 } from "@/types/wiki";
@@ -104,6 +106,15 @@ export async function deleteFileAction(
     await serverWikiApi.deleteFile(fileId);
     return null;
   });
+}
+
+export async function setPageAudienceAction(
+  pageId: string,
+  audience: PageAudience,
+): Promise<ActionResult<OwnPage>> {
+  return await resultOf(
+    async () => await serverWikiApi.setPageAudience(pageId, audience),
+  );
 }
 
 export async function refreshDriveAction(

@@ -428,6 +428,7 @@ describe("authenticated parallel wiki reads", () => {
     "tasks/55555555-5555-4555-8555-555555555555",
     "templates",
     "pages",
+    "pages/page-1",
   ])("supports the authorized read family %s", async (path) => {
     fetchMock.mockResolvedValue(Response.json([]));
 

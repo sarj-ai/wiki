@@ -19,6 +19,7 @@ import {
   zSortOrderBulkResult,
   zSortOrderRead,
   zUserProfile,
+  zPageDetails,
   zVisiblePages,
 } from "@/lib/generated/zod.gen";
 
@@ -185,17 +186,34 @@ function toUserProfile(u: z.infer<typeof zUserProfile>) {
 
 export const userProfile = zUserProfile.transform(toUserProfile);
 
+type PageAccessRead = z.infer<typeof zPageDetails>["access"];
+
+function toPageAccess(access: PageAccessRead) {
+  const roles = new Set(
+    [...access.people, ...access.groups].map(({ role }) => role),
+  );
+  if (access.organization) roles.add(access.organization);
+  return {
+    allowsComments: !roles.has("view"),
+    canBeChanged: access["can_be_changed"],
+    groups: access.groups.map((group) => group.email),
+    hasOtherAccess: access["has_other_access"],
+    hasRolesSetInDrive: roles.has("edit") || roles.size > 1,
+    organization: access.organization !== null,
+    people: access.people.map((person) => person.email),
+  };
+}
+
+export const ownPage = zPageDetails.transform((page) => ({
+  access: toPageAccess(page.access),
+  id: page["page_id"],
+  title: page.title,
+}));
+
 export const visiblePages = zVisiblePages.transform((listed) => ({
   leavesOutOlderPages: listed["leaves_out_older_pages"],
   pages: listed.pages.map((page) => ({
-    access: page.access
-      ? {
-          groups: page.access.groups.map((group) => group.email),
-          hasOtherAccess: page.access["has_other_access"],
-          organization: page.access.organization !== null,
-          people: page.access.people.map((person) => person.email),
-        }
-      : undefined,
+    access: page.access ? toPageAccess(page.access) : undefined,
     id: page["page_id"],
     isMine: page["is_mine"],
     modifiedTime: page["modified_time"],

@@ -17,6 +17,7 @@ import type {
   DriveTree,
   FileDetail,
   FolderIcon,
+  OwnPage,
   Preferences,
   SortOrder,
   VisiblePages,
@@ -133,6 +134,26 @@ export function useSortOrders() {
 
 export function useVisiblePages() {
   return useQuery(visiblePagesQueryOptions());
+}
+
+export function useOwnPage(pageId: string) {
+  return useQuery(ownPageQueryOptions(pageId));
+}
+
+export function useLatestOwnPage(pageId: string) {
+  return useQuery({
+    ...ownPageQueryOptions(pageId),
+    refetchOnMount: "always",
+  });
+}
+
+export function ownPageQueryOptions(pageId: string) {
+  return queryOptions<OwnPage>({
+    queryFn: async ({ signal }) =>
+      await WIKI_READ_API.getOwnPage(pageId, signal),
+    queryKey: wikiKeys.page(pageId),
+    staleTime: PAGES_STALE_MS,
+  });
 }
 
 function visiblePagesQueryOptions() {
