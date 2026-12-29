@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.files.html_viewer import open_outside_links_in_new_tab
 from app.files.router import read_html_content
 from app.files.service import FilesService
 from app.identifiers import FileId
@@ -21,7 +22,8 @@ async def test_html_response_is_doubly_sandboxed_and_never_cached() -> None:
         dependency(_HtmlFiles()),
     )
 
-    assert bytes(response.body).startswith(b"<!doctype html>")
+    artifact = await _HtmlFiles().get_html_content(FileId("chart"))
+    assert response.body == open_outside_links_in_new_tab(artifact)
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     assert response.headers["cache-control"] == "private, no-store"
     assert response.headers["x-content-type-options"] == "nosniff"

@@ -13,6 +13,7 @@ from app.drive.schemas import MIME_FOLDER, MIME_SHORTCUT
 from app.drive.service import DriveService
 from app.files.breadcrumb import build_breadcrumb
 from app.files.dependencies import files_service_dep
+from app.files.html_viewer import open_outside_links_in_new_tab
 from app.files.schemas import (
     FileCopy,
     FileCreate,
@@ -73,7 +74,7 @@ async def read_html_content(
 ) -> Response:
     content = await files.get_html_content(file_id)
     return Response(
-        content=content,
+        content=open_outside_links_in_new_tab(content),
         media_type="text/html; charset=utf-8",
         headers={
             "Cache-Control": "private, no-store",
