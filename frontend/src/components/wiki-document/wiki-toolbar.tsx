@@ -2,6 +2,7 @@
 
 import { Sparkles } from "lucide-react";
 
+import { OpenArtifactMenu } from "@/components/pages/open-artifact-menu";
 import { Button } from "@/components/ui/button";
 import { useDeferredDialog } from "@/hooks/use-deferred-dialog";
 import { displayFileName } from "@/lib/file-icons";
@@ -9,6 +10,7 @@ import { type DocumentMode, openUrlFor } from "@/lib/file-urls";
 import {
   MIME_DOC,
   MIME_DOCX,
+  MIME_HTML,
   MIME_MARKDOWN,
   MIME_PPTX,
   MIME_SLIDE,
@@ -152,6 +154,9 @@ export function WikiToolbar({
           />
         )}
       </div>
+      {authority === "resolved" && mimeType === MIME_HTML ? (
+        <OpenArtifactMenu fileId={fileId} />
+      ) : null}
     </DocumentToolbar>
   );
 }

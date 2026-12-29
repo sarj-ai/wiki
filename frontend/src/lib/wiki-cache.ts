@@ -3,7 +3,12 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { captureMutationSession } from "@/lib/mutation-session";
 import { wikiKeys } from "@/lib/wiki-keys";
 import { MIME_FOLDER, MIME_SHORTCUT } from "@/types/wiki";
-import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
+import type {
+  DriveNode,
+  DriveTree,
+  FileResponse,
+  VisiblePages,
+} from "@/types/wiki";
 
 export interface CachedNodeMeta {
   mimeType: string;
@@ -87,6 +92,21 @@ export function injectNewFileIntoCaches(
       },
     );
   }
+  refreshArtifacts(qc, file.id);
+}
+
+export function refreshArtifacts(qc: QueryClient, fileId: string): void {
+  refreshInBackground(qc, [wikiKeys.pages, wikiKeys.page(fileId)]);
+}
+
+export function refreshInBackground(
+  qc: QueryClient,
+  queryKeys: readonly QueryKey[],
+): void {
+  for (const queryKey of queryKeys)
+    qc.invalidateQueries({ queryKey }).catch(() =>
+      console.warn("Wiki refresh could not finish"),
+    );
 }
 
 export function optimisticMoveFile(
@@ -363,6 +383,16 @@ export function removeFileFromCaches(
 
   if (options.removeFileQuery !== false) {
     qc.removeQueries({ queryKey: wikiKeys.file(fileId) });
+    qc.removeQueries({ queryKey: wikiKeys.page(fileId) });
+    qc.setQueryData<VisiblePages>(
+      wikiKeys.pages,
+      (listed) =>
+        listed && {
+          ...listed,
+          pages: listed.pages.filter((page) => page.id !== fileId),
+        },
+    );
+    refreshArtifacts(qc, fileId);
   }
 }
 

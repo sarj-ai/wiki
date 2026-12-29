@@ -5,11 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PagesLoader } from "@/components/pages/pages-loader";
 
-const push = vi.hoisted(() => vi.fn<(href: string) => void>());
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ prefetch: vi.fn<() => void>(), push }),
-}));
-
 const fetchMock = vi.fn<typeof fetch>();
 
 function page(id: string) {
@@ -39,7 +34,6 @@ describe("PagesLoader", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
-    push.mockReset();
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -78,7 +72,7 @@ describe("PagesLoader", () => {
     act(() => button?.click());
   }
 
-  it("links each artifact and picks a surprise only from what is shown", async () => {
+  it("opens each artifact in a new tab and picks a surprise only from what is shown", async () => {
     fetchMock.mockResolvedValue(listed([page("a"), page("b/c")]));
     await mount();
 
@@ -87,9 +81,14 @@ describe("PagesLoader", () => {
       "/d/a",
       "/d/b%2Fc",
     ]);
+    expect(links.map((link) => link.getAttribute("target"))).toEqual([
+      "_blank",
+      "_blank",
+    ]);
+    const openTab = vi.spyOn(window, "open").mockReturnValue(null);
     press("Surprise me");
-    expect(push).toHaveBeenCalledOnce();
-    expect(["/d/a", "/d/b%2Fc"]).toContain(push.mock.calls[0]?.[0]);
+    expect(openTab).toHaveBeenCalledOnce();
+    expect(["/d/a", "/d/b%2Fc"]).toContain(openTab.mock.calls[0]?.[0]);
   });
 
   it("recovers when the first load fails", async () => {

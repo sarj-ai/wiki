@@ -12,6 +12,7 @@ import {
   driveTree,
   fileDetail,
   folderIcon,
+  ownPage,
   preferences,
   RecentFileSchema,
   searchResult,
@@ -108,6 +109,13 @@ export const WIKI_READ_API = Object.freeze({
     ),
   getMe: async (signal?: AbortSignal) =>
     await wikiReadHttp("/auth/me", userProfile, {}, signal),
+  getOwnPage: async (pageId: string, signal?: AbortSignal) =>
+    await wikiReadHttp(
+      `/pages/${encodeURIComponent(pageId)}`,
+      ownPage,
+      {},
+      signal,
+    ),
   getPreferences: async (signal?: AbortSignal) =>
     await wikiReadHttp("/extras/preferences", preferences, {}, signal),
   getRecentFiles: async (fileIds: string[], signal?: AbortSignal) => {

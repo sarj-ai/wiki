@@ -177,6 +177,7 @@ type _PageOperation = Callable[[PagesService, FileId], Awaitable[object]]
 _OWNER_OPERATIONS: Mapping[str, _PageOperation] = {
     "update": lambda pages, page_id: pages.replace_content(page_id, _UPLOAD, title=None),
     "audience": lambda pages, page_id: pages.set_audience(page_id, OnlyMeAudience(kind="only_me")),
+    "read": lambda pages, page_id: pages.read(page_id),
     "delete": lambda pages, page_id: pages.move_to_trash(page_id),
     "list-from": lambda pages, page_id: pages.list_owned(after=page_id),
 }
@@ -193,6 +194,16 @@ async def test_another_user_cannot_touch_the_owners_page(
     listed = await lab.run(lambda pages: pages.list_owned(after=None), caller=lab.other)
     assert listed.pages == ()
     assert lab.store.live == {page.page_id: "<p>page</p>"}
+
+
+async def test_a_page_deleted_in_google_drive_cannot_be_read(lab: _Lab) -> None:
+    page = await lab.publish()
+    assert (await lab.run(lambda pages: pages.read(page.page_id))).page_id == page.page_id
+
+    lab.store.live.pop(page.page_id)
+
+    with pytest.raises(PageNotFoundError):
+        await lab.run(lambda pages: pages.read(page.page_id))
 
 
 async def test_audience_without_names_is_refused_instead_of_closing_the_page(lab: _Lab) -> None:

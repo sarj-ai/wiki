@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, type QueryKey } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import { wikiKeys } from "@/hooks/use-wiki-tree";
@@ -10,7 +10,13 @@ import {
   removeFileFromCaches,
 } from "@/lib/wiki-cache";
 import { MIME_DOC, MIME_FOLDER, MIME_SHEET, MIME_SHORTCUT } from "@/types/wiki";
-import type { DriveNode, DriveTree, FileResponse } from "@/types/wiki";
+import type {
+  DriveNode,
+  DriveTree,
+  FileResponse,
+  OwnPage,
+  VisiblePages,
+} from "@/types/wiki";
 
 import {
   activateMutationSession,
@@ -365,6 +371,68 @@ describe("findCachedNodeMeta", () => {
     ]);
 
     expect(findCachedNodeMeta(qc, "missing")).toBeNull();
+  });
+});
+
+function cachePlan(): QueryClient {
+  const qc = new QueryClient();
+  const plan: OwnPage = {
+    access: {
+      allowsComments: true,
+      canBeChanged: true,
+      groups: [],
+      hasOtherAccess: false,
+      hasRolesSetInDrive: false,
+      organization: false,
+      people: [],
+    },
+    id: "plan",
+    title: "Plan",
+  };
+  const owner = { email: "owner@example.test", name: "Owner" };
+  qc.setQueryData(wikiKeys.page("plan"), plan);
+  qc.setQueryData<VisiblePages>(wikiKeys.pages, {
+    leavesOutOlderPages: false,
+    pages: [
+      { ...plan, isMine: true, modifiedTime: null, owner },
+      { ...plan, id: "other", isMine: true, modifiedTime: null, owner },
+    ],
+  });
+  return qc;
+}
+
+function listedArtifacts(qc: QueryClient) {
+  return qc
+    .getQueryData<VisiblePages>(wikiKeys.pages)
+    ?.pages.map(({ id }) => id);
+}
+
+function needsRead(qc: QueryClient, queryKey: QueryKey) {
+  return qc.getQueryState(queryKey)?.isInvalidated;
+}
+
+describe("published artifacts", () => {
+  it("are read again wherever a file is renamed from", () => {
+    const qc = cachePlan();
+
+    injectNewFileIntoCaches(qc, makeFile({ id: "plan", name: "Final" }));
+
+    expect(needsRead(qc, wikiKeys.pages)).toBe(true);
+    expect(needsRead(qc, wikiKeys.page("plan"))).toBe(true);
+  });
+
+  it("leave the list wherever the file is deleted from, but not when it moves", () => {
+    const qc = cachePlan();
+
+    removeFileFromCaches(qc, "plan", "folder-a", "drive-1", {
+      removeFileQuery: false,
+    });
+    expect(listedArtifacts(qc)).toEqual(["plan", "other"]);
+
+    removeFileFromCaches(qc, "plan");
+    expect(listedArtifacts(qc)).toEqual(["other"]);
+    expect(needsRead(qc, wikiKeys.pages)).toBe(true);
+    expect(qc.getQueryData(wikiKeys.page("plan"))).toBeUndefined();
   });
 });
 

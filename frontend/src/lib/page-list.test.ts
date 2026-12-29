@@ -4,7 +4,10 @@ import { describeAccess, EVERY_PAGE, filterPages } from "@/lib/page-list";
 import type { VisiblePage } from "@/types/wiki";
 
 const ONLY_ME = {
+  allowsComments: true,
   groups: [],
+  hasRolesSetInDrive: false,
+  canBeChanged: true,
   hasOtherAccess: false,
   organization: false,
   people: [],

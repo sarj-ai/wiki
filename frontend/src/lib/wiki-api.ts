@@ -29,9 +29,11 @@ import {
   searchDrive,
   setDocIcon,
   setFolderIcon,
+  setPageAudience as setPageAudienceRequest,
   setSortOrders,
   writePreferences,
 } from "@/lib/generated/sdk.gen";
+import type { PageAudience } from "@/lib/generated/types.gen";
 import {
   bootstrapRead,
   docIcon,
@@ -44,6 +46,7 @@ import {
   fileDetail,
   fileResponse,
   folderIcon,
+  ownPage,
   preferences,
   searchResult,
   snippetResult,
@@ -63,6 +66,7 @@ import type {
   FileDetail,
   FileResponse,
   FolderIcon,
+  OwnPage,
   Preferences,
   SnippetResult,
   SortOrder,
@@ -294,6 +298,16 @@ export function makeWikiApi(client?: Client) {
         setFolderIcon,
         { body: { icon }, path: { folder_drive_id: folderDriveId } },
         folderIcon,
+      ),
+
+    setPageAudience: async (
+      pageId: string,
+      audience: PageAudience,
+    ): Promise<OwnPage> =>
+      call(
+        setPageAudienceRequest,
+        { body: audience, path: { "page_id": pageId } },
+        ownPage,
       ),
 
     setPreferences: async (payload: PreferencesInput): Promise<Preferences> =>

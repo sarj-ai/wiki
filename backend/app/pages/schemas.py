@@ -105,6 +105,13 @@ class PageAccess(_PageModel):
             "or the artifact is in a shared drive whose access the Wiki cannot read."
         ),
     )
+    can_be_changed: bool = Field(
+        default=True,
+        description=(
+            "False when the artifact is in a shared drive or someone else owns the file now. Its "
+            "sharing can then be changed only in Google Drive."
+        ),
+    )
 
 
 class PageDetails(_PageModel):

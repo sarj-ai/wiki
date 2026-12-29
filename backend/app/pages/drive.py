@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, Protocol, override
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaIoBaseUpload
 from httplib2 import HttpLib2Error
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from app.config import settings
 from app.drive.google_schemas import GoogleFile, GooglePermission
@@ -57,7 +57,7 @@ if TYPE_CHECKING:
     from googleapiclient.http import BatchHttpRequest, HttpRequest
 
 _FIELDS = (
-    "id,name,mimeType,driveId,modifiedTime,trashed,appProperties,"
+    "id,name,mimeType,driveId,ownedByMe,modifiedTime,trashed,appProperties,"
     "permissions(id,type,role,emailAddress,domain,allowFileDiscovery,deleted)"
 )
 _MAX_BATCH_REQUESTS = 100
@@ -78,11 +78,12 @@ class _GeneratedIds(BaseModel):
 
 
 class _GooglePage(GoogleFile):
+    owned_by_me: StrictBool = Field(default=False, alias="ownedByMe")
     permissions: list[GooglePermission] | None = None
 
     @property
     def manageable_permissions(self) -> list[GooglePermission] | None:
-        return self.permissions if self.drive_id is None else None
+        return self.permissions if self.owned_by_me else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -344,7 +345,7 @@ class GooglePageStore(PageStore):
             )
         except DriveUpstreamError as exc:
             if _is_refusal(exc):
-                raise PageSharingRejectedError from None
+                raise PageAudienceNotAppliedError from None
             raise
 
     def _move_to_trash_sync(self, file_id: FileId) -> PageDetails:
@@ -433,7 +434,7 @@ def _page_details(page: _GooglePage) -> PageDetails:
 
 def _page_access(permissions: Sequence[GooglePermission] | None) -> PageAccess:
     if permissions is None:
-        return PageAccess(has_other_access=True)
+        return PageAccess(has_other_access=True, can_be_changed=False)
     people: list[PageMember] = []
     groups: list[PageMember] = []
     organization: PageRole | None = None

@@ -1968,6 +1968,49 @@
         "title": "MarkdownUpload",
         "type": "object"
       },
+      "NamedAudience": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_comments": {
+            "default": true,
+            "title": "Allow Comments",
+            "type": "boolean"
+          },
+          "groups": {
+            "default": [],
+            "description": "Google Group addresses.",
+            "items": {
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+$",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Groups",
+            "type": "array"
+          },
+          "kind": {
+            "const": "named",
+            "title": "Kind",
+            "type": "string"
+          },
+          "people": {
+            "default": [],
+            "items": {
+              "maxLength": 254,
+              "pattern": "^[^@\\s]+@[^@\\s]+$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "NamedAudience",
+        "type": "object"
+      },
       "NeedsReviewTaskRead_Literal_FILE_DOCUMENT_TRANSFORM__": {
         "properties": {
           "attempt_count": {
@@ -2126,6 +2169,42 @@
         "title": "NeedsReviewTaskRead[Literal[<TaskKind.FILE_SMART_CREATE: 'file.smart_create'>]]",
         "type": "object"
       },
+      "OnlyMeAudience": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "only_me",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "OnlyMeAudience",
+        "type": "object"
+      },
+      "OrganizationAudience": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_comments": {
+            "default": true,
+            "title": "Allow Comments",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "organization",
+            "description": "Everyone signed in with an account in the user's organization. Not public.",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "OrganizationAudience",
+        "type": "object"
+      },
       "OutputStrategy": {
         "enum": [
           "copy",
@@ -2137,6 +2216,12 @@
       "PageAccess": {
         "additionalProperties": false,
         "properties": {
+          "can_be_changed": {
+            "default": true,
+            "description": "False when the artifact is in a shared drive or someone else owns the file now. Its sharing can then be changed only in Google Drive.",
+            "title": "Can Be Changed",
+            "type": "boolean"
+          },
           "groups": {
             "default": [],
             "items": {
@@ -2172,6 +2257,62 @@
           }
         },
         "title": "PageAccess",
+        "type": "object"
+      },
+      "PageAudience": {
+        "discriminator": {
+          "mapping": {
+            "named": "#/components/schemas/NamedAudience",
+            "only_me": "#/components/schemas/OnlyMeAudience",
+            "organization": "#/components/schemas/OrganizationAudience"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OnlyMeAudience"
+          },
+          {
+            "$ref": "#/components/schemas/NamedAudience"
+          },
+          {
+            "$ref": "#/components/schemas/OrganizationAudience"
+          }
+        ]
+      },
+      "PageDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/PageAccess"
+          },
+          "modified_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified Time"
+          },
+          "page_id": {
+            "title": "Page Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_id",
+          "title",
+          "modified_time",
+          "access"
+        ],
+        "title": "PageDetails",
         "type": "object"
       },
       "PageMember": {
@@ -6052,6 +6193,138 @@
           }
         ],
         "summary": "List Visible Pages",
+        "tags": [
+          "pages"
+        ]
+      }
+    },
+    "/pages/{page_id}": {
+      "get": {
+        "operationId": "read_own_page",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Page Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDetails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication is required or the session is invalid."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Own Page",
+        "tags": [
+          "pages"
+        ]
+      }
+    },
+    "/pages/{page_id}/audience": {
+      "put": {
+        "operationId": "set_page_audience",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Page Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageAudience"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageDetails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication is required or the session is invalid."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Page Audience",
         "tags": [
           "pages"
         ]

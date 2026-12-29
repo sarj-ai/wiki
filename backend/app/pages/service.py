@@ -27,6 +27,8 @@ class PagesService(Protocol):
         self, page_id: FileId, upload_id: UploadId, *, title: str | None
     ) -> PageDetails: ...
 
+    async def read(self, page_id: FileId) -> PageDetails: ...
+
     async def set_audience(self, page_id: FileId, audience: PageAudience) -> PageDetails: ...
 
     async def list_owned(self, *, after: FileId | None) -> OwnedPages: ...
@@ -65,6 +67,14 @@ class DrivePagesService(PagesService):
         return await self._store.replace_content(
             page_id, title=title, html=await self._uploads.load_html(self._owner, upload_id)
         )
+
+    @override
+    async def read(self, page_id: FileId) -> PageDetails:
+        await self._require_owner(page_id)
+        page = (await self._store.read_live([page_id])).get(page_id)
+        if page is None:
+            raise PageNotFoundError
+        return page
 
     @override
     async def set_audience(self, page_id: FileId, audience: PageAudience) -> PageDetails:
