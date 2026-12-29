@@ -64,12 +64,12 @@ async def test_exact_curated_tools_and_annotations() -> None:
             "wiki_get_polish_admission",
             "wiki_get_task",
             "wiki_get_short_link",
-            "wiki_create_page_upload",
-            "wiki_publish_page",
-            "wiki_update_page",
-            "wiki_set_page_audience",
-            "wiki_list_my_pages",
-            "wiki_delete_page",
+            "wiki_create_artifact_upload",
+            "wiki_publish_artifact",
+            "wiki_update_artifact",
+            "wiki_set_artifact_audience",
+            "wiki_list_my_artifacts",
+            "wiki_delete_artifact",
         }
         assert await client.list_resources() == []
         assert await client.list_prompts() == []
@@ -77,14 +77,14 @@ async def test_exact_curated_tools_and_annotations() -> None:
             assert tool.title
             assert set(tool.input_schema["properties"]) == {"request"}
             assert tool.annotations is not None
-            adds_only = tool.name in {"wiki_create_page_upload", "wiki_publish_page"}
+            adds_only = tool.name in {"wiki_create_artifact_upload", "wiki_publish_artifact"}
             overwrites = tool.name in {
                 "wiki_polish_document",
                 "wiki_polish_document_by_id",
                 "wiki_import_markdown",
-                "wiki_update_page",
-                "wiki_set_page_audience",
-                "wiki_delete_page",
+                "wiki_update_artifact",
+                "wiki_set_artifact_audience",
+                "wiki_delete_artifact",
             }
             assert tool.annotations.read_only_hint is not (adds_only or overwrites)
             assert tool.annotations.destructive_hint is overwrites

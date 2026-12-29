@@ -67,7 +67,7 @@ export function PagesView({ list }: Readonly<{ list: PageListState }>) {
             className="text-foreground text-2xl font-semibold tracking-tight"
             id="pages-heading"
           >
-            Pages
+            Artifacts
           </h1>
           <Button
             disabled={matching.length === 0}
@@ -95,18 +95,18 @@ export function PagesView({ list }: Readonly<{ list: PageListState }>) {
             <Message
               action="Try again"
               onAction={list.onRetry}
-              title="The list of pages could not be loaded."
+              title="The list of artifacts could not be loaded."
             />
           ) : pages.length === 0 ? (
             <Message
-              detail="Pages your agent publishes, and pages people share with you, show up here."
-              title="No pages yet"
+              detail="Artifacts your agent publishes, and artifacts people share with you, show up here."
+              title="No artifacts yet"
             />
           ) : matching.length === 0 ? (
             <Message
-              action="Show every page"
+              action="Show every artifact"
               onAction={() => setFilter(EVERY_PAGE)}
-              title="No page matches that."
+              title="No artifact matches that."
             />
           ) : (
             <PagesTable owners={owners} pages={matching} />
@@ -114,8 +114,8 @@ export function PagesView({ list }: Readonly<{ list: PageListState }>) {
         </div>
         {list.kind === "loaded" && list.listed.leavesOutOlderPages ? (
           <p className="text-muted-foreground mt-3 text-xs">
-            Only the newest pages are listed. Older ones still open from their
-            links.
+            Only the newest artifacts are listed. Older ones still open from
+            their links.
           </p>
         ) : null}
       </section>
@@ -143,7 +143,7 @@ function PageFilters({
         }
         value={filter.scope}
       >
-        <TabsList aria-label="Which pages to show">
+        <TabsList aria-label="Which artifacts to show">
           <TabsTrigger disabled={disabled} value="all">
             All
           </TabsTrigger>
@@ -161,13 +161,13 @@ function PageFilters({
           className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
         />
         <Input
-          aria-label="Search pages"
+          aria-label="Search artifacts"
           className="bg-card ps-9"
           disabled={disabled}
           onChange={(event) =>
             onChange({ ...filter, search: event.target.value })
           }
-          placeholder="Search pages"
+          placeholder="Search artifacts"
           type="search"
           value={filter.search}
         />
@@ -214,7 +214,7 @@ function PagesTable({
     <Table className="table-fixed">
       <TableHeader>
         <TableRow>
-          <TableHead>Page</TableHead>
+          <TableHead>Artifact</TableHead>
           <TableHead className="hidden w-40 @2xl:table-cell">By</TableHead>
           <TableHead className="hidden w-48 @2xl:table-cell">
             Who can see
@@ -288,7 +288,7 @@ function PagesSkeleton() {
   return (
     <>
       <p className="sr-only" role="status">
-        Loading pages…
+        Loading artifacts…
       </p>
       <div aria-hidden="true">
         {SKELETON_ROWS.map((width) => (

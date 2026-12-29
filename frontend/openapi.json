@@ -2147,7 +2147,7 @@
           },
           "has_other_access": {
             "default": false,
-            "description": "Others may be able to open the page: access was granted directly in Google Drive, or the page is in a shared drive whose access the Wiki cannot read.",
+            "description": "Others may be able to open the artifact: access was granted directly in Google Drive, or the artifact is in a shared drive whose access the Wiki cannot read.",
             "title": "Has Other Access",
             "type": "boolean"
           },
@@ -3576,7 +3576,7 @@
                 "type": "null"
               }
             ],
-            "description": "Who can open the page. Only its publisher is told; null for everyone else."
+            "description": "Who can open the artifact. Only its publisher is told; null for everyone else."
           },
           "is_mine": {
             "title": "Is Mine",
@@ -3620,7 +3620,7 @@
         "additionalProperties": false,
         "properties": {
           "leaves_out_older_pages": {
-            "description": "The Wiki has more pages than it checks, so the oldest ones are not listed.",
+            "description": "The Wiki has more artifacts than it checks, so the oldest ones are not listed.",
             "title": "Leaves Out Older Pages",
             "type": "boolean"
           },

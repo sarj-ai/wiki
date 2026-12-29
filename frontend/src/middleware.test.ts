@@ -136,12 +136,12 @@ describe("private Wiki link previews", () => {
     );
   });
 
-  it("sends a signed-out reader back to Pages after login", () => {
-    const response = preview("/pages", "Mozilla/5.0");
+  it("sends a signed-out reader back to Artifacts after login", () => {
+    const response = preview("/artifacts", "Mozilla/5.0");
 
     expect(response.headers.get("location")).toBe(
-      "https://wiki.sarj.ai/login?redirect=%2Fpages",
+      "https://wiki.sarj.ai/login?redirect=%2Fartifacts",
     );
-    expect(config.matcher).toContain("/pages");
+    expect(config.matcher).toContain("/artifacts");
   });
 });

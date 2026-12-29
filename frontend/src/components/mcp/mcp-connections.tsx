@@ -194,8 +194,8 @@ export function McpConnections() {
             <h2 className="text-lg font-semibold">Connect Codex</h2>
             <p className="text-muted-foreground text-sm">
               Run this in your terminal, then review access in Wiki. Reading is
-              the default; document changes and page publishing each need your
-              separate approval.
+              the default; document changes and artifact publishing each need
+              your separate approval.
             </p>
             <pre className="bg-muted overflow-x-auto rounded-md p-3 text-sm">
               <code>{command}</code>
@@ -212,8 +212,8 @@ export function McpConnections() {
             <h2 className="text-lg font-semibold">Connect Claude</h2>
             <p className="text-muted-foreground text-sm">
               For Claude Code, run this command and authenticate from its MCP
-              menu. In Wiki, choose whether to allow document changes and page
-              publishing.
+              menu. In Wiki, choose whether to allow document changes and
+              artifact publishing.
             </p>
             <pre className="bg-muted overflow-x-auto rounded-md p-3 text-sm">
               <code>{claudeCommand}</code>

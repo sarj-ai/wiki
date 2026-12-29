@@ -365,7 +365,7 @@ async def test_standard_signin_offers_every_scope_but_grants_only_explicit_conse
     assert connected.json()["result"]["structuredContent"]["capabilities"] == sorted(granted)
     if "wiki:publish" not in granted:
         refused = await runtime.rpc(
-            token, "tools/call", {"name": "wiki_list_my_pages", "arguments": {"request": {}}}
+            token, "tools/call", {"name": "wiki_list_my_artifacts", "arguments": {"request": {}}}
         )
         assert refused.json()["result"]["isError"] is True
         assert "authorization required" in refused.text
@@ -511,12 +511,12 @@ async def test_real_http_pg_oauth_to_mcp_and_revocation(
         "wiki_get_polish_admission",
         "wiki_get_task",
         "wiki_get_short_link",
-        "wiki_create_page_upload",
-        "wiki_publish_page",
-        "wiki_update_page",
-        "wiki_set_page_audience",
-        "wiki_list_my_pages",
-        "wiki_delete_page",
+        "wiki_create_artifact_upload",
+        "wiki_publish_artifact",
+        "wiki_update_artifact",
+        "wiki_set_artifact_audience",
+        "wiki_list_my_artifacts",
+        "wiki_delete_artifact",
     }
     for _ in range(2):
         connected = await runtime.rpc(

@@ -139,9 +139,9 @@ export function McpConsent({
         {requestsPublish ? (
           <OptionalPermission
             checked={publishApproved}
-            description="The app can publish web pages to your My Drive, choose who in your organization can open them, and update or delete the pages you published."
+            description="The app can publish artifacts (web pages) to your My Drive, choose who in your organization can open them, and update or delete the artifacts you published."
             disabled={disabled}
-            label="Also allow publishing pages"
+            label="Also allow publishing artifacts"
             onChange={setPublishApproved}
           />
         ) : null}

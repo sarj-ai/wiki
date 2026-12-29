@@ -13,7 +13,7 @@
       "wiki:transform",
       "wiki:publish"
     ],
-    "consent": "Read access is the default. Document changes and page publishing each need their own approval, unchecked by default.",
+    "consent": "Read access is the default. Document changes and artifact publishing each need their own approval, unchecked by default.",
     "initial_scope_request": "Default client registration and sign-in challenges offer read, transform and publish so standard MCP clients can show every consent choice. A read-only decision still issues only wiki:read; registration and requested scopes do not grant write access. Clients connected before publishing existed must sign in again to be offered it; they can reuse their registration.",
     "controls": [
       "S256 PKCE",
@@ -104,17 +104,17 @@
     "completion": "Pending or running is not completion. Check terminal status, validation, findings, and needs_review before presenting an output as ready. A successful task is not a substitute for visual review.",
     "advanced_tool": "wiki_polish_document remains available for callers who already have a reviewed expected_modified_time and an explicit idempotency key."
   },
-  "publish_pages": {
+  "publish_artifacts": {
     "required_scope": "wiki:publish",
-    "page_format": "One self-contained UTF-8 HTML file of at most 5 MiB. Pages run sandboxed and cannot load anything from the network, so inline all scripts, styles, images and fonts.",
+    "artifact_format": "One self-contained UTF-8 HTML file of at most 5 MiB. Artifacts run sandboxed and cannot load anything from the network, so inline all scripts, styles, images and fonts.",
     "steps": [
-      "Call wiki_create_page_upload.",
+      "Call wiki_create_artifact_upload.",
       "PUT the file to the returned url with exactly the returned headers.",
-      "Call wiki_publish_page with upload_id and title. The response has the wiki_url.",
-      "Call wiki_set_page_audience if anyone else should open the page."
+      "Call wiki_publish_artifact with upload_id and title. The response has the wiki_url.",
+      "Call wiki_set_artifact_audience if anyone else should open the artifact."
     ],
-    "upload_example": "curl --fail-with-body -X PUT \"$UPLOAD_URL\" -H \"Content-Type: text/html\" -H \"x-goog-content-length-range: 1,5242880\" -H \"x-goog-if-generation-match: 0\" --data-binary @page.html",
-    "storage": "Pages are HTML files in the publisher's My Drive. Google Drive decides who can open them, and Workspace administrators keep their usual access.",
+    "upload_example": "curl --fail-with-body -X PUT \"$UPLOAD_URL\" -H \"Content-Type: text/html\" -H \"x-goog-content-length-range: 1,5242880\" -H \"x-goog-if-generation-match: 0\" --data-binary @artifact.html",
+    "storage": "Artifacts are HTML files in the publisher's My Drive. Google Drive decides who can open them, and Workspace administrators keep their usual access.",
     "audience": {
       "default": "Only the publisher.",
       "options": [
@@ -136,12 +136,12 @@
           "allow_comments": false
         }
       ],
-      "behavior": "Each call replaces the whole audience. Nobody is notified. Addresses outside the organization are refused. A page moved to a shared drive follows that drive's access and must be managed in Google Drive."
+      "behavior": "Each call replaces the whole audience. Nobody is notified. Addresses outside the organization are refused. An artifact moved to a shared drive follows that drive's access and must be managed in Google Drive."
     },
-    "update": "Upload the new file, then call wiki_update_page with page_id. The link and audience stay the same.",
-    "list": "wiki_list_my_pages returns the publisher's pages with who can open each one. Pass next_cursor back as cursor for older pages.",
-    "delete": "wiki_delete_page moves the file to the publisher's Drive trash.",
-    "retry": "Publishing again with the same upload_id returns the same page."
+    "update": "Upload the new file, then call wiki_update_artifact with artifact_id. The link and audience stay the same.",
+    "list": "wiki_list_my_artifacts returns the publisher's artifacts with who can open each one. Pass next_cursor back as cursor for older artifacts.",
+    "delete": "wiki_delete_artifact moves the file to the publisher's Drive trash.",
+    "retry": "Publishing again with the same upload_id returns the same artifact."
   },
   "oauth_rest": {
     "authentication": "Use the same MCP OAuth resource and scopes. Google access tokens, browser-session JWTs, and cookies do not authorize this API.",

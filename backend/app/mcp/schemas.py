@@ -244,67 +244,67 @@ class ShortLinkResponse(McpResponse):
         return self
 
 
-class _FrozenPageModel(McpModel):
+class _FrozenArtifactModel(McpModel):
     model_config = ConfigDict(frozen=True)
 
 
-class _FrozenPageResponse(McpResponse):
+class _FrozenArtifactResponse(McpResponse):
     model_config = ConfigDict(frozen=True)
 
 
-class PageUploadInput(_FrozenPageModel):
+class ArtifactUploadInput(_FrozenArtifactModel):
     pass
 
 
-class PageUploadResponse(_FrozenPageResponse):
+class ArtifactUploadResponse(_FrozenArtifactResponse):
     upload: PageUpload
 
 
-class PublishPageInput(_FrozenPageModel):
+class PublishArtifactInput(_FrozenArtifactModel):
     upload_id: UploadId
     title: PageTitle
 
 
-class UpdatePageInput(_FrozenPageModel):
-    page_id: McpFileId
+class UpdateArtifactInput(_FrozenArtifactModel):
+    artifact_id: McpFileId
     upload_id: UploadId
     title: PageTitle | None = Field(default=None, description="Omit to keep the current title.")
 
 
-class PageAudienceInput(_FrozenPageModel):
-    page_id: McpFileId
+class ArtifactAudienceInput(_FrozenArtifactModel):
+    artifact_id: McpFileId
     audience: PageAudience
 
 
-class PublishedPageView(_FrozenPageModel):
-    page_id: McpFileId
+class PublishedArtifactView(_FrozenArtifactModel):
+    artifact_id: McpFileId
     title: Annotated[str, StringConstraints(max_length=MAX_DRIVE_NAME_CHARACTERS)]
     wiki_url: WikiUrl
     modified_time: Freshness | None
     access: PageAccess
 
 
-class PublishedPageResponse(_FrozenPageResponse):
-    page: PublishedPageView
+class PublishedArtifactResponse(_FrozenArtifactResponse):
+    artifact: PublishedArtifactView
 
 
-class ListPagesInput(_FrozenPageModel):
+class ListArtifactsInput(_FrozenArtifactModel):
     cursor: McpFileId | None = Field(
-        default=None, description="Pass next_cursor from the previous response for older pages."
+        default=None, description="Pass next_cursor from the previous response for older artifacts."
     )
 
 
-class ListPagesResponse(_FrozenPageResponse):
-    pages: tuple[PublishedPageView, ...]
+class ListArtifactsResponse(_FrozenArtifactResponse):
+    artifacts: tuple[PublishedArtifactView, ...]
     next_cursor: McpFileId | None = Field(
-        description="Older pages exist when set, even if this list is short or empty."
+        description="Older artifacts exist when set, even if this list is short or empty."
     )
 
 
-class DeletePageInput(_FrozenPageModel):
-    page_id: McpFileId
+class DeleteArtifactInput(_FrozenArtifactModel):
+    artifact_id: McpFileId
 
 
-class DeletePageResponse(_FrozenPageResponse):
-    deleted_page_id: McpFileId
+class DeleteArtifactResponse(_FrozenArtifactResponse):
+    deleted_artifact_id: McpFileId
     title: Annotated[str, StringConstraints(max_length=MAX_DRIVE_NAME_CHARACTERS)]

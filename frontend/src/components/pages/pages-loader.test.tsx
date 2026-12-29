@@ -78,7 +78,7 @@ describe("PagesLoader", () => {
     act(() => button?.click());
   }
 
-  it("links each page and picks a surprise only from what is shown", async () => {
+  it("links each artifact and picks a surprise only from what is shown", async () => {
     fetchMock.mockResolvedValue(listed([page("a"), page("b/c")]));
     await mount();
 
@@ -104,17 +104,17 @@ describe("PagesLoader", () => {
         expect(host.textContent).toContain("Title a");
       });
     });
-    expect(host.textContent).toContain("Only the newest pages are listed");
+    expect(host.textContent).toContain("Only the newest artifacts are listed");
   });
 
   it("explains an empty list", async () => {
     fetchMock.mockResolvedValue(listed([]));
     await mount();
 
-    expect(host.textContent).toContain("No pages yet");
+    expect(host.textContent).toContain("No artifacts yet");
   });
 
-  it("shows newly published pages when a reader comes back later", async () => {
+  it("shows newly published artifacts when a reader comes back later", async () => {
     fetchMock.mockResolvedValueOnce(listed([page("a")]));
     fetchMock.mockResolvedValue(listed([page("a"), page("new")]));
     await mount();
