@@ -2159,7 +2159,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Set when everyone signed in with an organization account can open the artifact. This is not public access."
           },
           "people": {
             "default": [],

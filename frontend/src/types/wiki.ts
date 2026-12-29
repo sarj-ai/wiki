@@ -55,4 +55,3 @@ export type DocumentAlias = z.output<typeof documentAlias>;
 export type DocumentAliasForFile = z.output<typeof documentAliasForFile>;
 export type VisiblePages = z.output<typeof visiblePages>;
 export type VisiblePage = VisiblePages["pages"][number];
-export type PageOwner = VisiblePage["owner"];

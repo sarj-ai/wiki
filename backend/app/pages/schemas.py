@@ -72,7 +72,9 @@ class NamedAudience(_PageModel):
 
 
 class OrganizationAudience(_PageModel):
-    kind: Literal["organization"]
+    kind: Literal["organization"] = Field(
+        description="Everyone signed in with an account in the user's organization. Not public."
+    )
     allow_comments: bool = Field(default=True, strict=True)
 
 
@@ -89,7 +91,13 @@ class PageMember(_PageModel):
 class PageAccess(_PageModel):
     people: tuple[PageMember, ...] = ()
     groups: tuple[PageMember, ...] = ()
-    organization: PageRole | None = None
+    organization: PageRole | None = Field(
+        default=None,
+        description=(
+            "Set when everyone signed in with an organization account can open the artifact. "
+            "This is not public access."
+        ),
+    )
     has_other_access: bool = Field(
         default=False,
         description=(

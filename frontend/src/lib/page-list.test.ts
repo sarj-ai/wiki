@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  describeAccess,
-  EVERY_PAGE,
-  filterPages,
-  pageOwners,
-} from "@/lib/page-list";
+import { describeAccess, EVERY_PAGE, filterPages } from "@/lib/page-list";
 import type { VisiblePage } from "@/types/wiki";
 
 const ONLY_ME = {
@@ -44,7 +39,6 @@ describe("filterPages", () => {
     ["everything, newest update first", {}, ["draft", "roadmap", "calls"]],
     ["my pages", { scope: "mine" as const }, ["draft"]],
     ["shared pages", { scope: "shared" as const }, ["roadmap", "calls"]],
-    ["one person", { ownerEmail: "omar@example.test" }, ["draft"]],
     ["words in any order", { search: " ROADMAP delivery" }, ["roadmap"]],
     ["the publisher's name", { search: "omar" }, ["draft"]],
     [
@@ -56,12 +50,6 @@ describe("filterPages", () => {
     const matching = filterPages(PAGES, { ...EVERY_PAGE, ...filter });
 
     expect(matching.map(({ id }) => id)).toEqual(expected);
-  });
-});
-
-describe("pageOwners", () => {
-  it("names each publisher once, in order", () => {
-    expect(pageOwners(PAGES).map(({ name }) => name)).toEqual(["Omar", "Sara"]);
   });
 });
 
