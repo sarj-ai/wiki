@@ -1,0 +1,29 @@
+<script>
+{
+  const XLINK = "http://www.w3.org/1999/xlink";
+
+  const withoutSection = (address) => address.trim().split("#", 1)[0];
+
+  const leavesArtifact = (address) =>
+    /^\s*(https?:|[\\/]{2})/i.test(address) &&
+    withoutSection(address) !== withoutSection(location.href);
+
+  const openOutsideLinkInNewTab = (event) => {
+    const link = event
+      .composedPath()
+      .find(({ localName }) => localName === "a" || localName === "area");
+    if (!link) return;
+    const address = link.getAttribute("href") ?? link.getAttributeNS(XLINK, "href");
+    if (leavesArtifact(address ?? "")) link.setAttribute("target", "_blank");
+  };
+
+  const listen = () => {
+    window.addEventListener("click", openOutsideLinkInNewTab, true);
+  };
+
+  listen();
+  const listenAgainAfterRewrite = new MutationObserver(listen);
+  listenAgainAfterRewrite.observe(document, { childList: true });
+  document.currentScript?.remove();
+}
+</script>
