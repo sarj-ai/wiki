@@ -154,6 +154,19 @@ resource "google_cloud_run_v2_service" "backend_dammam" {
           }
         }
       }
+
+      dynamic "env" {
+        for_each = var.skills_github_token_secret == null ? [] : [var.skills_github_token_secret]
+        content {
+          name = "SKILLS_GITHUB_TOKEN"
+          value_source {
+            secret_key_ref {
+              secret  = env.value
+              version = "latest"
+            }
+          }
+        }
+      }
     }
   }
 
@@ -163,6 +176,7 @@ resource "google_cloud_run_v2_service" "backend_dammam" {
     google_secret_manager_secret_iam_member.backend_cache_key_access,
     google_secret_manager_secret_iam_member.backend_mcp_native_fernet_keys_access,
     google_secret_manager_secret_iam_member.backend_mcp_native_lock_key_access,
+    google_secret_manager_secret_iam_member.backend_skills_github_token_access,
     google_cloud_tasks_queue_iam_member.backend_enqueuer_dammam,
     google_cloud_tasks_queue_iam_member.backend_document_transform_enqueuer_dammam,
     google_storage_bucket_iam_member.model_batches_backend,

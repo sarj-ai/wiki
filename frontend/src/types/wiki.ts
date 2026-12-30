@@ -14,7 +14,9 @@ import type {
   folderIcon,
   ownPage,
   preferences,
+  proposedSkill,
   searchResult,
+  skillCatalog,
   snippetResult,
   sortOrder,
   visiblePages,
@@ -56,5 +58,8 @@ export type DocumentAlias = z.output<typeof documentAlias>;
 export type DocumentAliasForFile = z.output<typeof documentAliasForFile>;
 export type VisiblePages = z.output<typeof visiblePages>;
 export type VisiblePage = VisiblePages["pages"][number];
+export type SkillCatalog = z.output<typeof skillCatalog>;
+export type Skill = SkillCatalog["skills"][number];
+export type ProposedSkill = z.output<typeof proposedSkill>;
 export type OwnPage = z.output<typeof ownPage>;
 export type PageAccess = OwnPage["access"];

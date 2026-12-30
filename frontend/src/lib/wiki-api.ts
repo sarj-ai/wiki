@@ -20,6 +20,7 @@ import {
   listSortOrders,
   logout as logoutRequest,
   moveFile as moveFileRequest,
+  proposeSkill as proposeSkillRequest,
   readFile,
   readPreferences,
   refreshDriveTree,
@@ -33,7 +34,7 @@ import {
   setSortOrders,
   writePreferences,
 } from "@/lib/generated/sdk.gen";
-import type { PageAudience } from "@/lib/generated/types.gen";
+import type { PageAudience, SkillProposal } from "@/lib/generated/types.gen";
 import {
   bootstrapRead,
   docIcon,
@@ -48,6 +49,7 @@ import {
   folderIcon,
   ownPage,
   preferences,
+  proposedSkill,
   searchResult,
   snippetResult,
   sortOrder,
@@ -68,6 +70,7 @@ import type {
   FolderIcon,
   OwnPage,
   Preferences,
+  ProposedSkill,
   SnippetResult,
   SortOrder,
 } from "@/types/wiki";
@@ -299,6 +302,9 @@ export function makeWikiApi(client?: Client) {
         { body: { icon }, path: { folder_drive_id: folderDriveId } },
         folderIcon,
       ),
+
+    proposeSkill: async (proposal: SkillProposal): Promise<ProposedSkill> =>
+      call(proposeSkillRequest, { body: proposal }, proposedSkill),
 
     setPageAudience: async (
       pageId: string,

@@ -8,7 +8,7 @@ import {
   type RecentDocumentAlias,
 } from "@/lib/alias-client";
 import { RATE_LIMIT_MESSAGE } from "@/lib/api-error";
-import type { PageAudience } from "@/lib/generated/types.gen";
+import type { PageAudience, SkillProposal } from "@/lib/generated/types.gen";
 import { zRecentDocumentAliasesRequest } from "@/lib/generated/zod.gen";
 import { ServerApiError, serverWikiApi } from "@/lib/server-api";
 import type {
@@ -24,6 +24,7 @@ import type {
   FolderIcon,
   OwnPage,
   Preferences,
+  ProposedSkill,
   SortOrder,
 } from "@/types/wiki";
 
@@ -115,6 +116,12 @@ export async function setPageAudienceAction(
   return await resultOf(
     async () => await serverWikiApi.setPageAudience(pageId, audience),
   );
+}
+
+export async function proposeSkillAction(
+  proposal: SkillProposal,
+): Promise<ActionResult<ProposedSkill>> {
+  return await resultOf(async () => await serverWikiApi.proposeSkill(proposal));
 }
 
 export async function refreshDriveAction(

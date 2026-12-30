@@ -127,3 +127,11 @@ resource "google_secret_manager_secret_iam_member" "backend_mcp_native_lock_key_
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.backend.email}"
 }
+
+resource "google_secret_manager_secret_iam_member" "backend_skills_github_token_access" {
+  count     = var.skills_github_token_secret == null ? 0 : 1
+  project   = var.project_id
+  secret_id = var.skills_github_token_secret
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.backend.email}"
+}

@@ -88,7 +88,7 @@ export function WikiFooter() {
                   {initials || "?"}
                 </AvatarFallback>
               </Avatar>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 text-start">
                 <div
                   className="truncate text-sm font-medium"
                   title={user?.displayName ?? ""}

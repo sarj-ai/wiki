@@ -16,6 +16,8 @@ import {
   preferences,
   RecentFileSchema,
   searchResult,
+  skillCatalog,
+  skillDetails,
   snippetResult,
   sortOrder,
   userProfile,
@@ -133,6 +135,15 @@ export const WIKI_READ_API = Object.freeze({
     await wikiReadHttp("/extras/folder-icons", FolderIconsSchema, {}, signal),
   listSortOrders: async (signal?: AbortSignal) =>
     await wikiReadHttp("/extras/sort-order", SortOrdersSchema, {}, signal),
+  getSkill: async (name: string, signal?: AbortSignal) =>
+    await wikiReadHttp(
+      `/skills/${encodeURIComponent(name)}`,
+      skillDetails,
+      {},
+      signal,
+    ),
+  listSkills: async (signal?: AbortSignal) =>
+    await wikiReadHttp("/skills", skillCatalog, {}, signal),
   listVisiblePages: async (signal?: AbortSignal) =>
     await wikiReadHttp("/pages", visiblePages, {}, signal),
 });
