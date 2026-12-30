@@ -3,6 +3,7 @@ import * as z from "zod";
 import { makeCall } from "@/lib/api-client";
 import type { Client } from "@/lib/generated/client";
 import {
+  changePageSharing as changePageSharingRequest,
   copyFile as copyFileRequest,
   createFile as createFileRequest,
   deleteFile as deleteFileRequest,
@@ -30,11 +31,10 @@ import {
   searchDrive,
   setDocIcon,
   setFolderIcon,
-  setPageAudience as setPageAudienceRequest,
   setSortOrders,
   writePreferences,
 } from "@/lib/generated/sdk.gen";
-import type { PageAudience, SkillProposal } from "@/lib/generated/types.gen";
+import type { SharingChanges, SkillProposal } from "@/lib/generated/types.gen";
 import {
   bootstrapRead,
   docIcon,
@@ -47,7 +47,7 @@ import {
   fileDetail,
   fileResponse,
   folderIcon,
-  ownPage,
+  pageSharing,
   preferences,
   proposedSkill,
   searchResult,
@@ -68,7 +68,7 @@ import type {
   FileDetail,
   FileResponse,
   FolderIcon,
-  OwnPage,
+  PageSharing,
   Preferences,
   ProposedSkill,
   SnippetResult,
@@ -117,6 +117,16 @@ export function makeWikiApi(client?: Client) {
           },
         },
         sortOrderBulkResult,
+      ),
+
+    changePageSharing: async (
+      pageId: string,
+      changes: SharingChanges,
+    ): Promise<PageSharing> =>
+      call(
+        changePageSharingRequest,
+        { body: changes, path: { "page_id": pageId } },
+        pageSharing,
       ),
 
     copyFile: async (fileId: string, name: string): Promise<FileResponse> =>
@@ -305,16 +315,6 @@ export function makeWikiApi(client?: Client) {
 
     proposeSkill: async (proposal: SkillProposal): Promise<ProposedSkill> =>
       call(proposeSkillRequest, { body: proposal }, proposedSkill),
-
-    setPageAudience: async (
-      pageId: string,
-      audience: PageAudience,
-    ): Promise<OwnPage> =>
-      call(
-        setPageAudienceRequest,
-        { body: audience, path: { "page_id": pageId } },
-        ownPage,
-      ),
 
     setPreferences: async (payload: PreferencesInput): Promise<Preferences> =>
       call(

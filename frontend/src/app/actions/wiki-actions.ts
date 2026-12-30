@@ -8,7 +8,7 @@ import {
   type RecentDocumentAlias,
 } from "@/lib/alias-client";
 import { RATE_LIMIT_MESSAGE } from "@/lib/api-error";
-import type { PageAudience, SkillProposal } from "@/lib/generated/types.gen";
+import type { SharingChanges, SkillProposal } from "@/lib/generated/types.gen";
 import { zRecentDocumentAliasesRequest } from "@/lib/generated/zod.gen";
 import { ServerApiError, serverWikiApi } from "@/lib/server-api";
 import type {
@@ -22,7 +22,7 @@ import type {
   DriveTree,
   FileResponse,
   FolderIcon,
-  OwnPage,
+  PageSharing,
   Preferences,
   ProposedSkill,
   SortOrder,
@@ -109,12 +109,12 @@ export async function deleteFileAction(
   });
 }
 
-export async function setPageAudienceAction(
+export async function changePageSharingAction(
   pageId: string,
-  audience: PageAudience,
-): Promise<ActionResult<OwnPage>> {
+  changes: SharingChanges,
+): Promise<ActionResult<PageSharing>> {
   return await resultOf(
-    async () => await serverWikiApi.setPageAudience(pageId, audience),
+    async () => await serverWikiApi.changePageSharing(pageId, changes),
   );
 }
 

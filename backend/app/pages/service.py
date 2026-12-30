@@ -5,7 +5,14 @@ from app.identifiers import FileId, UploadId, UserId
 from app.pages.drive import PageStore
 from app.pages.errors import PageAudienceUnnamedError, PageNotFoundError
 from app.pages.registry import PageRegistry
-from app.pages.schemas import NamedAudience, PageAudience, PageDetails, PageUpload
+from app.pages.schemas import (
+    NamedAudience,
+    PageAudience,
+    PageDetails,
+    PageSharing,
+    PageUpload,
+    SharingChanges,
+)
 from app.pages.uploads import PageUploads
 
 
@@ -30,6 +37,10 @@ class PagesService(Protocol):
     async def read(self, page_id: FileId) -> PageDetails: ...
 
     async def set_audience(self, page_id: FileId, audience: PageAudience) -> PageDetails: ...
+
+    async def read_sharing(self, page_id: FileId) -> PageSharing: ...
+
+    async def change_sharing(self, page_id: FileId, changes: SharingChanges) -> PageSharing: ...
 
     async def list_owned(self, *, after: FileId | None) -> OwnedPages: ...
 
@@ -82,6 +93,16 @@ class DrivePagesService(PagesService):
             raise PageAudienceUnnamedError
         await self._require_owner(page_id)
         return await self._store.set_audience(page_id, audience)
+
+    @override
+    async def read_sharing(self, page_id: FileId) -> PageSharing:
+        await self._require_owner(page_id)
+        return await self._store.read_sharing(page_id)
+
+    @override
+    async def change_sharing(self, page_id: FileId, changes: SharingChanges) -> PageSharing:
+        await self._require_owner(page_id)
+        return await self._store.change_sharing(page_id, changes)
 
     @override
     async def list_owned(self, *, after: FileId | None) -> OwnedPages:

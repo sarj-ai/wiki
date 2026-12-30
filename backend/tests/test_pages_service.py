@@ -26,7 +26,9 @@ from app.pages.schemas import (
     PageAccess,
     PageAudience,
     PageDetails,
+    PageSharing,
     PageUpload,
+    SharingChanges,
 )
 from app.pages.service import MAX_LISTED_PAGES, DrivePagesService, PagesService
 from app.pages.uploads import PageUploads
@@ -68,6 +70,15 @@ class _Store(PageStore):
     async def set_audience(self, file_id: FileId, audience: PageAudience) -> PageDetails:
         assert audience.kind == "only_me"
         return _details(file_id, "Page")
+
+    @override
+    async def read_sharing(self, file_id: FileId) -> PageSharing:
+        return PageSharing(can_be_changed=file_id in self.live)
+
+    @override
+    async def change_sharing(self, file_id: FileId, changes: SharingChanges) -> PageSharing:
+        assert changes == SharingChanges()
+        return await self.read_sharing(file_id)
 
     @override
     async def move_to_trash(self, file_id: FileId) -> PageDetails:
@@ -178,6 +189,8 @@ _OWNER_OPERATIONS: Mapping[str, _PageOperation] = {
     "update": lambda pages, page_id: pages.replace_content(page_id, _UPLOAD, title=None),
     "audience": lambda pages, page_id: pages.set_audience(page_id, OnlyMeAudience(kind="only_me")),
     "read": lambda pages, page_id: pages.read(page_id),
+    "read-sharing": lambda pages, page_id: pages.read_sharing(page_id),
+    "change-sharing": lambda pages, page_id: pages.change_sharing(page_id, SharingChanges()),
     "delete": lambda pages, page_id: pages.move_to_trash(page_id),
     "list-from": lambda pages, page_id: pages.list_owned(after=page_id),
 }

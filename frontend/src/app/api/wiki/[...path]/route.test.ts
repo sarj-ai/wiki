@@ -329,6 +329,7 @@ describe("authenticated parallel wiki reads", () => {
     "sidebar/drives/a/refresh",
     "tasks/invalid-id",
     "templates/refresh",
+    "pages/page-1/audience",
   ])("rejects paths outside the read allowlist: %s", async (path) => {
     const response = await GET(request(path), context(path));
     expect(response.status).toBe(404);
@@ -429,6 +430,7 @@ describe("authenticated parallel wiki reads", () => {
     "templates",
     "pages",
     "pages/page-1",
+    "pages/page-1/access",
   ])("supports the authorized read family %s", async (path) => {
     fetchMock.mockResolvedValue(Response.json([]));
 

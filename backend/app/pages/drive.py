@@ -36,18 +36,28 @@ from app.pages.errors import (
     PageAudienceIncompleteError,
     PageAudienceNotAppliedError,
     PageNotFoundError,
+    PageSharingChangedError,
     PageSharingRejectedError,
     PageSharingUnmanagedError,
 )
 from app.pages.schemas import (
+    DriveAccess,
+    InviteeKind,
     NamedAudience,
     OnlyMeAudience,
+    OrganizationAccess,
     OrganizationAudience,
+    OutsideAccess,
+    OutsideAudience,
     PageAccess,
     PageAudience,
     PageDetails,
     PageMember,
+    PageOwner,
     PageRole,
+    PageSharing,
+    PersonOrGroupAccess,
+    SharingChanges,
 )
 
 
@@ -58,9 +68,11 @@ if TYPE_CHECKING:
 
 _FIELDS = (
     "id,name,mimeType,driveId,ownedByMe,modifiedTime,trashed,appProperties,"
-    "permissions(id,type,role,emailAddress,domain,allowFileDiscovery,deleted)"
+    "permissions(id,type,role,emailAddress,displayName,domain,allowFileDiscovery,deleted,"
+    "expirationTime,permissionDetails(permissionType,role,inherited))"
 )
 _MAX_BATCH_REQUESTS = 100
+_TARGET_AUDIENCE_SUFFIX = ".audience.googledomains.com"
 _QUOTA_403_REASONS = frozenset(
     {"rateLimitExceeded", "userRateLimitExceeded", "sharingRateLimitExceeded"}
 )
@@ -69,6 +81,7 @@ _ROLES: Final[Mapping[str, PageRole]] = {
     "commenter": PageRole.COMMENT,
     "writer": PageRole.EDIT,
 }
+_GOOGLE_ROLES: Final[Mapping[PageRole, str]] = {role: name for name, role in _ROLES.items()}
 
 
 class _GeneratedIds(BaseModel):
@@ -111,6 +124,10 @@ class PageStore(Protocol):
     async def read_live(self, file_ids: Sequence[FileId]) -> dict[FileId, PageDetails]: ...
 
     async def set_audience(self, file_id: FileId, audience: PageAudience) -> PageDetails: ...
+
+    async def read_sharing(self, file_id: FileId) -> PageSharing: ...
+
+    async def change_sharing(self, file_id: FileId, changes: SharingChanges) -> PageSharing: ...
 
     async def move_to_trash(self, file_id: FileId) -> PageDetails: ...
 
@@ -157,6 +174,14 @@ class GooglePageStore(PageStore):
     @override
     async def set_audience(self, file_id: FileId, audience: PageAudience) -> PageDetails:
         return await asyncio.to_thread(self._set_audience_sync, file_id, audience)
+
+    @override
+    async def read_sharing(self, file_id: FileId) -> PageSharing:
+        return _page_sharing(await asyncio.to_thread(self._get_sync, file_id))
+
+    @override
+    async def change_sharing(self, file_id: FileId, changes: SharingChanges) -> PageSharing:
+        return await asyncio.to_thread(self._change_sharing_sync, file_id, changes)
 
     @override
     async def move_to_trash(self, file_id: FileId) -> PageDetails:
@@ -292,6 +317,28 @@ class GooglePageStore(PageStore):
             elif existing.role != role:
                 self._change_role(file_id, existing.id, role)
 
+    def _change_sharing_sync(self, file_id: FileId, changes: SharingChanges) -> PageSharing:
+        page = self._get_sync(file_id)
+        if (permissions := page.manageable_permissions) is None:
+            raise PageSharingUnmanagedError
+        sharing_now = _page_sharing(page)
+        _require_changeable(permissions, sharing_now, changes)
+        new_access = _access_to_add(sharing_now, changes)
+        listed = {permission.id for permission in permissions}
+        try:
+            for permission_id in changes.remove:
+                if permission_id in listed:
+                    self._remove_permission(file_id, permission_id)
+            for change in changes.change_roles:
+                self._change_role(file_id, change.permission_id, _GOOGLE_ROLES[change.role])
+            for grantee, role in new_access.items():
+                self._add_permission(file_id, grantee, _GOOGLE_ROLES[role])
+            sharing = _page_sharing(self._get_sync(file_id))
+        except DriveUpstreamError, OSError, HttpLib2Error:
+            raise PageAudienceIncompleteError from None
+        _require_applied(sharing, changes)
+        return sharing
+
     def _remove_permission(self, file_id: FileId, permission_id: DrivePermissionId) -> None:
         try:
             _send(
@@ -300,7 +347,7 @@ class GooglePageStore(PageStore):
                 .delete(fileId=file_id, permissionId=permission_id, supportsAllDrives=True)
             )
         except DriveUpstreamError as exc:
-            if _is_refusal(exc):
+            if _is_sharing_refusal(exc):
                 raise PageAudienceNotAppliedError from None
             if exc.http_status != HTTPStatus.NOT_FOUND:
                 raise
@@ -327,7 +374,7 @@ class GooglePageStore(PageStore):
         except DriveUpstreamError as exc:
             if exc.http_status == HTTPStatus.NOT_FOUND:
                 raise PageNotFoundError from None
-            if _is_refusal(exc) or exc.http_status == HTTPStatus.BAD_REQUEST:
+            if _is_sharing_refusal(exc):
                 raise PageSharingRejectedError from None
             raise
 
@@ -344,7 +391,7 @@ class GooglePageStore(PageStore):
                 )
             )
         except DriveUpstreamError as exc:
-            if _is_refusal(exc):
+            if _is_sharing_refusal(exc):
                 raise PageAudienceNotAppliedError from None
             raise
 
@@ -368,6 +415,10 @@ class GooglePageStore(PageStore):
 
 def _is_refusal(error: DriveUpstreamError) -> bool:
     return error.http_status == HTTPStatus.FORBIDDEN and error.reason not in _QUOTA_403_REASONS
+
+
+def _is_sharing_refusal(error: DriveUpstreamError) -> bool:
+    return _is_refusal(error) or error.http_status == HTTPStatus.BAD_REQUEST
 
 
 def _is_throttled(exception: HttpError) -> bool:
@@ -428,40 +479,170 @@ def _page_details(page: _GooglePage) -> PageDetails:
         page_id=page.id,
         title=page.name,
         modified_time=page.modified_time,
-        access=_page_access(page.manageable_permissions),
+        access=_page_access(_page_sharing(page)),
     )
 
 
-def _page_access(permissions: Sequence[GooglePermission] | None) -> PageAccess:
-    if permissions is None:
+def _page_access(sharing: PageSharing) -> PageAccess:
+    if not sharing.can_be_changed:
         return PageAccess(has_other_access=True, can_be_changed=False)
     people: list[PageMember] = []
     groups: list[PageMember] = []
-    organization: PageRole | None = None
-    has_other_access = False
-    for permission in permissions:
-        if permission.role == "owner" or permission.deleted:
-            continue
-        role = _ROLES.get(permission.role)
-        grantee = _grantee(permission)
-        if role is not None and grantee.type == "user" and grantee.address:
-            people.append(PageMember(email=grantee.address, role=role))
-        elif role is not None and grantee.type == "group" and grantee.address:
-            groups.append(PageMember(email=grantee.address, role=role))
-        elif (
-            role is not None
-            and grantee == _Grantee("domain", settings.ALLOWED_DOMAIN)
-            and not permission.allow_file_discovery
-        ):
-            organization = role
-        else:
+    has_other_access = bool(sharing.opened_outside)
+    for access in sharing.people_and_groups:
+        if access.email is None:
             has_other_access = True
+        elif access.kind is InviteeKind.PERSON:
+            people.append(PageMember(email=access.email, role=access.role))
+        else:
+            groups.append(PageMember(email=access.email, role=access.role))
+    organization = sharing.organization
+    if organization is not None and organization.is_searchable:
+        organization = None
+        has_other_access = True
     return PageAccess(
         people=tuple(sorted(people, key=lambda member: member.email)),
         groups=tuple(sorted(groups, key=lambda member: member.email)),
-        organization=organization,
+        organization=None if organization is None else organization.role,
         has_other_access=has_other_access,
     )
+
+
+def _require_changeable(
+    permissions: Sequence[GooglePermission], sharing: PageSharing, changes: SharingChanges
+) -> None:
+    for permission in permissions:
+        is_fixed = permission.role == "owner" or _comes_from_folder(permission)
+        if is_fixed and permission.id in changes.remove:
+            raise PageSharingChangedError
+    changeable_roles = {
+        access.permission_id: access.role
+        for access in (*sharing.people_and_groups, sharing.organization)
+        if access is not None and access.can_change_role
+    }
+    for change in changes.change_roles:
+        if changeable_roles.get(change.permission_id) not in {change.shown_role, change.role}:
+            raise PageSharingChangedError
+
+
+def _access_to_add(sharing: PageSharing, changes: SharingChanges) -> dict[_Grantee, PageRole]:
+    missing: dict[_Grantee, PageRole] = {}
+    invited = {access.email: access for access in sharing.people_and_groups}
+    owner_email = None if sharing.owner is None else sharing.owner.email
+    for grant in changes.add:
+        access = invited.get(grant.email)
+        if access is not None:
+            _require_exactly(access, grant.role)
+        elif grant.email != owner_email:
+            missing[_Grantee("user", grant.email)] = grant.role
+    if changes.open_to_organization is not None:
+        if sharing.organization is not None:
+            _require_exactly(sharing.organization, changes.open_to_organization)
+        else:
+            missing[_Grantee("domain", settings.ALLOWED_DOMAIN)] = changes.open_to_organization
+    return missing
+
+
+def _require_exactly(access: DriveAccess, role: PageRole) -> None:
+    if access.role is not role or access.is_searchable or access.expires_at is not None:
+        raise PageSharingChangedError
+
+
+def _require_applied(sharing: PageSharing, changes: SharingChanges) -> None:
+    every_access: tuple[DriveAccess | None, ...] = (
+        *sharing.people_and_groups,
+        sharing.organization,
+        *sharing.opened_outside,
+    )
+    roles = {access.permission_id: access.role for access in every_access if access is not None}
+    if any(permission_id in roles for permission_id in changes.remove) or any(
+        roles.get(change.permission_id) is not change.role for change in changes.change_roles
+    ):
+        raise PageAudienceNotAppliedError
+
+
+def _page_sharing(page: _GooglePage) -> PageSharing:
+    if (permissions := page.manageable_permissions) is None:
+        return PageSharing(can_be_changed=False)
+    owner: PageOwner | None = None
+    people_and_groups: list[PersonOrGroupAccess] = []
+    organization: OrganizationAccess | None = None
+    opened_outside: list[OutsideAccess] = []
+    for permission in permissions:
+        if permission.deleted:
+            continue
+        if permission.role == "owner":
+            if permission.email_address:
+                owner = PageOwner(email=permission.email_address, name=permission.display_name)
+        elif permission.type in {"user", "group"} or _is_target_audience(permission):
+            people_and_groups.append(_person_or_group_access(permission))
+        elif _grantee(permission) == _Grantee("domain", settings.ALLOWED_DOMAIN):
+            organization = _organization_access(permission)
+        else:
+            opened_outside.append(_outside_access(permission))
+    return PageSharing(
+        owner=owner,
+        people_and_groups=tuple(people_and_groups),
+        organization=organization,
+        opened_outside=tuple(opened_outside),
+    )
+
+
+def _person_or_group_access(permission: GooglePermission) -> PersonOrGroupAccess:
+    email = permission.email_address.lower() if permission.email_address else None
+    is_outside = None if email is None else not email.endswith(f"@{settings.ALLOWED_DOMAIN}")
+    comes_from_folder = _comes_from_folder(permission)
+    return PersonOrGroupAccess(
+        permission_id=permission.id,
+        role=_page_role(permission),
+        comes_from_folder=comes_from_folder,
+        is_searchable=permission.allow_file_discovery is True,
+        expires_at=permission.expiration_time,
+        kind=InviteeKind.PERSON if permission.type == "user" else InviteeKind.GROUP,
+        name=permission.display_name,
+        email=email,
+        is_outside_organization=is_outside,
+        can_change_role=is_outside is False and not comes_from_folder,
+    )
+
+
+def _organization_access(permission: GooglePermission) -> OrganizationAccess:
+    comes_from_folder = _comes_from_folder(permission)
+    return OrganizationAccess(
+        permission_id=permission.id,
+        role=_page_role(permission),
+        comes_from_folder=comes_from_folder,
+        is_searchable=permission.allow_file_discovery is True,
+        expires_at=permission.expiration_time,
+        can_change_role=not comes_from_folder,
+    )
+
+
+def _outside_access(permission: GooglePermission) -> OutsideAccess:
+    is_domain = permission.type == "domain"
+    return OutsideAccess(
+        permission_id=permission.id,
+        role=_page_role(permission),
+        comes_from_folder=_comes_from_folder(permission),
+        is_searchable=permission.allow_file_discovery is True,
+        expires_at=permission.expiration_time,
+        audience=OutsideAudience.DOMAIN if is_domain else OutsideAudience.ANYONE_WITH_LINK,
+        domain=permission.domain,
+    )
+
+
+def _is_target_audience(permission: GooglePermission) -> bool:
+    return permission.type == "domain" and (permission.domain or "").endswith(
+        _TARGET_AUDIENCE_SUFFIX
+    )
+
+
+def _comes_from_folder(permission: GooglePermission) -> bool:
+    return any(detail.inherited for detail in permission.permission_details)
+
+
+def _page_role(permission: GooglePermission) -> PageRole:
+    return _ROLES.get(permission.role, PageRole.EDIT)
 
 
 def _read[Reply: BaseModel](request: HttpRequest, reply: type[Reply]) -> Reply:

@@ -13,6 +13,7 @@ import {
   fileDetail,
   folderIcon,
   ownPage,
+  pageSharing,
   preferences,
   RecentFileSchema,
   searchResult,
@@ -115,6 +116,13 @@ export const WIKI_READ_API = Object.freeze({
     await wikiReadHttp(
       `/pages/${encodeURIComponent(pageId)}`,
       ownPage,
+      {},
+      signal,
+    ),
+  getPageSharing: async (pageId: string, signal?: AbortSignal) =>
+    await wikiReadHttp(
+      `/pages/${encodeURIComponent(pageId)}/access`,
+      pageSharing,
       {},
       signal,
     ),

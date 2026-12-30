@@ -27,7 +27,7 @@ import { FocusReturnProvider } from "@/components/ui/focus-return";
 import { NamePromptDialog } from "@/components/wiki-sidebar/name-prompt-dialog";
 import { useDeletePage, useRenamePage } from "@/hooks/use-page-mutations";
 import { runWithErrorToast } from "@/lib/mutation-toast";
-import { describeFailure } from "@/lib/page-audience";
+import { describeFailure } from "@/lib/page-sharing";
 import { cn } from "@/lib/utils";
 import type { PageAccess } from "@/types/wiki";
 
@@ -169,8 +169,8 @@ function OwnerDialogs({
               The wiki link to &ldquo;{page.title}&rdquo; stops working, and the
               file stays in the Google Drive trash for 30 days. Until then you
               can restore it, and people you shared it with can still open it in
-              Google Drive. To close it to them now, change access to only me
-              first.
+              Google Drive. To close it to them now, first remove everyone in
+              Change access.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

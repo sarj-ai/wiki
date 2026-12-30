@@ -18,6 +18,7 @@ import type {
   FileDetail,
   FolderIcon,
   OwnPage,
+  PageSharing,
   Preferences,
   SortOrder,
   VisiblePages,
@@ -140,19 +141,26 @@ export function useOwnPage(pageId: string) {
   return useQuery(ownPageQueryOptions(pageId));
 }
 
-export function useLatestOwnPage(pageId: string) {
-  return useQuery({
-    ...ownPageQueryOptions(pageId),
-    refetchOnMount: "always",
-  });
+export function usePageSharing(pageId: string) {
+  return useQuery(pageSharingQueryOptions(pageId));
 }
 
-export function ownPageQueryOptions(pageId: string) {
+function ownPageQueryOptions(pageId: string) {
   return queryOptions<OwnPage>({
     queryFn: async ({ signal }) =>
       await WIKI_READ_API.getOwnPage(pageId, signal),
     queryKey: wikiKeys.page(pageId),
     staleTime: PAGES_STALE_MS,
+  });
+}
+
+function pageSharingQueryOptions(pageId: string) {
+  return queryOptions<PageSharing>({
+    gcTime: 0,
+    queryFn: async ({ signal }) =>
+      await WIKI_READ_API.getPageSharing(pageId, signal),
+    queryKey: wikiKeys.pageSharing(pageId),
+    staleTime: 0,
   });
 }
 

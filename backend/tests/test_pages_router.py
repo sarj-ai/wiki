@@ -17,10 +17,11 @@ from app.pages.errors import (
     PageAudienceIncompleteError,
     PageError,
     PageNotFoundError,
+    PageSharingChangedError,
     PageSharingRejectedError,
     PageSharingUnmanagedError,
 )
-from app.pages.schemas import PageAccess, PageAudience, PageDetails
+from app.pages.schemas import PageAccess, PageDetails, PageSharing, SharingChanges
 from app.performance import provider_retry_remaining_seconds
 
 
@@ -32,18 +33,18 @@ class _Pages:
 
     async def read(self, page_id: FileId) -> PageDetails:
         self.changes.append("read")
-        return _details(page_id)
+        return PageDetails(page_id=page_id, title="Plan", modified_time=None, access=PageAccess())
 
-    async def set_audience(self, page_id: FileId, audience: PageAudience) -> PageDetails:
+    async def read_sharing(self, page_id: FileId) -> PageSharing:
+        self.changes.append(f"read sharing of {page_id}")
+        return PageSharing()
+
+    async def change_sharing(self, page_id: FileId, changes: SharingChanges) -> PageSharing:
         if self.failure is not None:
             raise self.failure
         self.seconds_to_share = provider_retry_remaining_seconds()
-        self.changes.append(audience.model_dump(exclude_defaults=True))
-        return _details(page_id)
-
-
-def _details(page_id: FileId) -> PageDetails:
-    return PageDetails(page_id=page_id, title="Plan", modified_time=None, access=PageAccess())
+        self.changes.append((page_id, changes.model_dump(exclude_defaults=True)))
+        return PageSharing()
 
 
 @pytest.fixture
@@ -60,37 +61,52 @@ async def client(pages: _Pages) -> AsyncGenerator[AsyncClient]:
     app.dependency_overrides.clear()
 
 
-async def test_replacing_a_full_audience_gets_longer_than_a_normal_request(
+async def test_many_sharing_changes_get_longer_than_a_normal_request(
     client: AsyncClient, pages: _Pages
 ) -> None:
-    await client.put("/pages/plan/audience", json={"kind": "only_me"})
+    await client.patch("/pages/plan/access", json={"remove": ["p1"]})
 
     assert pages.seconds_to_share == pytest.approx(90, abs=5)
 
 
 async def test_the_owner_reads_and_shares(client: AsyncClient, pages: _Pages) -> None:
     read = await client.get("/pages/plan")
-    shared = await client.put(
-        "/pages/plan/audience", json={"kind": "named", "people": ["Sara@sarj.ai"]}
+    sharing = await client.get("/pages/plan/access")
+    shared = await client.patch(
+        "/pages/plan/access", json={"add": [{"email": "Sara@sarj.ai", "role": "edit"}]}
     )
 
     assert read.headers["cache-control"] == "private, no-store"
-    assert shared.json()["title"] == "Plan"
-    assert pages.changes == ["read", {"kind": "named", "people": ("sara@sarj.ai",)}]
+    assert sharing.headers["cache-control"] == "private, no-store"
+    assert shared.json() == {
+        "can_be_changed": True,
+        "owner": None,
+        "people_and_groups": [],
+        "organization": None,
+        "opened_outside": [],
+    }
+    assert pages.changes == [
+        "read",
+        "read sharing of plan",
+        ("plan", {"add": ({"email": "sara@sarj.ai", "role": "edit"},)}),
+    ]
 
 
 @pytest.mark.parametrize(
-    "audience",
+    "changes",
     [
-        {"kind": "named", "people": ["sara@example.com"]},
-        {"kind": "public"},
-        {"kind": "only_me", "people": ["sara@sarj.ai"]},
+        {"add": [{"email": "sara@example.com", "role": "view"}]},
+        {"add": [{"email": "sara@sarj.ai", "role": "owner"}]},
+        {"add": [{"email": "sara@sarj.ai", "role": role} for role in ("view", "edit")]},
+        {"add": [{"email": f"p{number}@sarj.ai", "role": "view"} for number in range(21)]},
+        {"open_to_anyone": "view"},
     ],
+    ids=["outside", "owner", "twice", "too-many", "public"],
 )
-async def test_an_audience_outside_the_organization_is_refused(
-    client: AsyncClient, pages: _Pages, audience: dict[str, object]
+async def test_sharing_the_wiki_does_not_offer_is_refused(
+    client: AsyncClient, pages: _Pages, changes: dict[str, object]
 ) -> None:
-    response = await client.put("/pages/plan/audience", json=audience)
+    response = await client.patch("/pages/plan/access", json=changes)
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
     assert pages.changes == []
@@ -102,6 +118,7 @@ async def test_an_audience_outside_the_organization_is_refused(
         (PageNotFoundError(), HTTPStatus.NOT_FOUND),
         (PageSharingRejectedError(), HTTPStatus.BAD_REQUEST),
         (PageSharingUnmanagedError(), HTTPStatus.CONFLICT),
+        (PageSharingChangedError(), HTTPStatus.PRECONDITION_FAILED),
         (PageAudienceIncompleteError(), HTTPStatus.BAD_GATEWAY),
     ],
 )
@@ -110,7 +127,7 @@ async def test_each_failure_has_its_own_status(
 ) -> None:
     pages.failure = failure
 
-    response = await client.put("/pages/plan/audience", json={"kind": "only_me"})
+    response = await client.patch("/pages/plan/access", json={"remove": ["p1"]})
 
     assert response.status_code == status
     assert response.json() == {"code": failure.code, "detail": failure.message}
@@ -127,7 +144,8 @@ async def test_reading_and_sharing_require_a_signed_in_user(client: AsyncClient)
 
     statuses = [
         (await client.get(page)).status_code,
-        (await client.put(f"{page}/audience", json={"kind": "only_me"})).status_code,
+        (await client.get(f"{page}/access")).status_code,
+        (await client.patch(f"{page}/access", json={"remove": ["p1"]})).status_code,
     ]
 
-    assert statuses == [HTTPStatus.UNAUTHORIZED] * 2
+    assert statuses == [HTTPStatus.UNAUTHORIZED] * 3

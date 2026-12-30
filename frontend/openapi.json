@@ -1852,6 +1852,14 @@
         "title": "HeaderIdentityEvidence",
         "type": "object"
       },
+      "InviteeKind": {
+        "enum": [
+          "person",
+          "group"
+        ],
+        "title": "InviteeKind",
+        "type": "string"
+      },
       "ManagedHeaderIdentity": {
         "additionalProperties": false,
         "properties": {
@@ -1966,49 +1974,6 @@
           "expires_in_seconds"
         ],
         "title": "MarkdownUpload",
-        "type": "object"
-      },
-      "NamedAudience": {
-        "additionalProperties": false,
-        "properties": {
-          "allow_comments": {
-            "default": true,
-            "title": "Allow Comments",
-            "type": "boolean"
-          },
-          "groups": {
-            "default": [],
-            "description": "Google Group addresses.",
-            "items": {
-              "maxLength": 254,
-              "pattern": "^[^@\\s]+@[^@\\s]+$",
-              "type": "string"
-            },
-            "maxItems": 5,
-            "title": "Groups",
-            "type": "array"
-          },
-          "kind": {
-            "const": "named",
-            "title": "Kind",
-            "type": "string"
-          },
-          "people": {
-            "default": [],
-            "items": {
-              "maxLength": 254,
-              "pattern": "^[^@\\s]+@[^@\\s]+$",
-              "type": "string"
-            },
-            "maxItems": 20,
-            "title": "People",
-            "type": "array"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "title": "NamedAudience",
         "type": "object"
       },
       "NeedsReviewTaskRead_Literal_FILE_DOCUMENT_TRANSFORM__": {
@@ -2169,40 +2134,71 @@
         "title": "NeedsReviewTaskRead[Literal[<TaskKind.FILE_SMART_CREATE: 'file.smart_create'>]]",
         "type": "object"
       },
-      "OnlyMeAudience": {
+      "NewGrant": {
         "additionalProperties": false,
         "properties": {
-          "kind": {
-            "const": "only_me",
-            "title": "Kind",
+          "email": {
+            "description": "A person or a Google Group.",
+            "maxLength": 254,
+            "pattern": "^[^@\\s]+@[^@\\s]+$",
+            "title": "Email",
             "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/PageRole"
           }
         },
         "required": [
-          "kind"
+          "email",
+          "role"
         ],
-        "title": "OnlyMeAudience",
+        "title": "NewGrant",
         "type": "object"
       },
-      "OrganizationAudience": {
+      "OrganizationAccess": {
         "additionalProperties": false,
         "properties": {
-          "allow_comments": {
-            "default": true,
-            "title": "Allow Comments",
+          "can_change_role": {
+            "title": "Can Change Role",
             "type": "boolean"
           },
-          "kind": {
-            "const": "organization",
-            "description": "Everyone signed in with an account in the user's organization. Not public.",
-            "title": "Kind",
+          "comes_from_folder": {
+            "default": false,
+            "description": "The artifact's Google Drive folder gives at least part of this access, so it can only be changed in Google Drive.",
+            "title": "Comes From Folder",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "is_searchable": {
+            "default": false,
+            "description": "They can find the artifact by searching, without its link.",
+            "title": "Is Searchable",
+            "type": "boolean"
+          },
+          "permission_id": {
+            "title": "Permission Id",
             "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/PageRole"
           }
         },
         "required": [
-          "kind"
+          "permission_id",
+          "role",
+          "can_change_role"
         ],
-        "title": "OrganizationAudience",
+        "title": "OrganizationAccess",
         "type": "object"
       },
       "OutputStrategy": {
@@ -2211,6 +2207,72 @@
           "in_place"
         ],
         "title": "OutputStrategy",
+        "type": "string"
+      },
+      "OutsideAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "$ref": "#/components/schemas/OutsideAudience"
+          },
+          "comes_from_folder": {
+            "default": false,
+            "description": "The artifact's Google Drive folder gives at least part of this access, so it can only be changed in Google Drive.",
+            "title": "Comes From Folder",
+            "type": "boolean"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when everyone in another domain has access.",
+            "title": "Domain"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "is_searchable": {
+            "default": false,
+            "description": "They can find the artifact by searching, without its link.",
+            "title": "Is Searchable",
+            "type": "boolean"
+          },
+          "permission_id": {
+            "title": "Permission Id",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/PageRole"
+          }
+        },
+        "required": [
+          "permission_id",
+          "role",
+          "audience",
+          "domain"
+        ],
+        "title": "OutsideAccess",
+        "type": "object"
+      },
+      "OutsideAudience": {
+        "enum": [
+          "anyone_with_link",
+          "domain"
+        ],
+        "title": "OutsideAudience",
         "type": "string"
       },
       "PageAccess": {
@@ -2258,27 +2320,6 @@
         },
         "title": "PageAccess",
         "type": "object"
-      },
-      "PageAudience": {
-        "discriminator": {
-          "mapping": {
-            "named": "#/components/schemas/NamedAudience",
-            "only_me": "#/components/schemas/OnlyMeAudience",
-            "organization": "#/components/schemas/OrganizationAudience"
-          },
-          "propertyName": "kind"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/OnlyMeAudience"
-          },
-          {
-            "$ref": "#/components/schemas/NamedAudience"
-          },
-          {
-            "$ref": "#/components/schemas/OrganizationAudience"
-          }
-        ]
       },
       "PageDetails": {
         "additionalProperties": false,
@@ -2371,6 +2412,57 @@
         ],
         "title": "PageRole",
         "type": "string"
+      },
+      "PageSharing": {
+        "additionalProperties": false,
+        "properties": {
+          "can_be_changed": {
+            "default": true,
+            "description": "False when only Google Drive can change the artifact's sharing.",
+            "title": "Can Be Changed",
+            "type": "boolean"
+          },
+          "opened_outside": {
+            "default": [],
+            "description": "Public links and other domains, set in Google Drive. The Wiki can remove this access but never adds it.",
+            "items": {
+              "$ref": "#/components/schemas/OutsideAccess"
+            },
+            "title": "Opened Outside",
+            "type": "array"
+          },
+          "organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrganizationAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Everyone signed in with an account in the organization."
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageOwner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "people_and_groups": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PersonOrGroupAccess"
+            },
+            "title": "People And Groups",
+            "type": "array"
+          }
+        },
+        "title": "PageSharing",
+        "type": "object"
       },
       "PendingTaskRead_Literal_FILE_DOCUMENT_TRANSFORM__": {
         "properties": {
@@ -2506,6 +2598,96 @@
           "finished_at"
         ],
         "title": "PendingTaskRead[Literal[<TaskKind.FILE_SMART_CREATE: 'file.smart_create'>]]",
+        "type": "object"
+      },
+      "PersonOrGroupAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "can_change_role": {
+            "description": "False for an address outside the organization and for access from a folder.",
+            "title": "Can Change Role",
+            "type": "boolean"
+          },
+          "comes_from_folder": {
+            "default": false,
+            "description": "The artifact's Google Drive folder gives at least part of this access, so it can only be changed in Google Drive.",
+            "title": "Comes From Folder",
+            "type": "boolean"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "pattern": "^[^@\\s]+@[^@\\s]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "is_outside_organization": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when Google gives no address to tell by, as for an audience admins made.",
+            "title": "Is Outside Organization"
+          },
+          "is_searchable": {
+            "default": false,
+            "description": "They can find the artifact by searching, without its link.",
+            "title": "Is Searchable",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InviteeKind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "permission_id": {
+            "title": "Permission Id",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/PageRole"
+          }
+        },
+        "required": [
+          "permission_id",
+          "role",
+          "kind",
+          "name",
+          "email",
+          "is_outside_organization",
+          "can_change_role"
+        ],
+        "title": "PersonOrGroupAccess",
         "type": "object"
       },
       "PreferencesRead": {
@@ -2780,6 +2962,29 @@
           "reason"
         ],
         "title": "ReorganizationProposalRead",
+        "type": "object"
+      },
+      "RoleChange": {
+        "additionalProperties": false,
+        "properties": {
+          "permission_id": {
+            "title": "Permission Id",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/PageRole"
+          },
+          "shown_role": {
+            "$ref": "#/components/schemas/PageRole",
+            "description": "The role the change was based on."
+          }
+        },
+        "required": [
+          "permission_id",
+          "shown_role",
+          "role"
+        ],
+        "title": "RoleChange",
         "type": "object"
       },
       "RunningTaskRead_Literal_FILE_DOCUMENT_TRANSFORM__": {
@@ -3061,6 +3266,50 @@
           "modified_time"
         ],
         "title": "SearchResult",
+        "type": "object"
+      },
+      "SharingChanges": {
+        "additionalProperties": false,
+        "properties": {
+          "add": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NewGrant"
+            },
+            "maxItems": 20,
+            "title": "Add",
+            "type": "array"
+          },
+          "change_roles": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RoleChange"
+            },
+            "maxItems": 20,
+            "title": "Change Roles",
+            "type": "array"
+          },
+          "open_to_organization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PageRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remove": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Remove",
+            "type": "array"
+          }
+        },
+        "title": "SharingChanges",
         "type": "object"
       },
       "SkillCatalog": {
@@ -6493,9 +6742,9 @@
         ]
       }
     },
-    "/pages/{page_id}/audience": {
-      "put": {
-        "operationId": "set_page_audience",
+    "/pages/{page_id}/access": {
+      "get": {
+        "operationId": "read_page_sharing",
         "parameters": [
           {
             "in": "path",
@@ -6508,22 +6757,12 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PageAudience"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PageDetails"
+                  "$ref": "#/components/schemas/PageSharing"
                 }
               }
             },
@@ -6558,7 +6797,76 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Set Page Audience",
+        "summary": "Read Page Sharing",
+        "tags": [
+          "pages"
+        ]
+      },
+      "patch": {
+        "operationId": "change_page_sharing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page_id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Page Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharingChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSharing"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication is required or the session is invalid."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Page Sharing",
         "tags": [
           "pages"
         ]

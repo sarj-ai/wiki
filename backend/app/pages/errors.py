@@ -68,6 +68,15 @@ class PageSharingUnmanagedError(PageError):
     )
 
 
+class PageSharingChangedError(PageError):
+    http_status = HTTPStatus.PRECONDITION_FAILED
+    code = "artifact_sharing_changed"
+    message = (
+        "Access is no longer what you were shown, or cannot be changed here, so nothing changed. "
+        "Check who can open the artifact now and try again"
+    )
+
+
 class PageAudienceNotAppliedError(PageError):
     http_status = HTTPStatus.CONFLICT
     code = "artifact_audience_not_applied"
