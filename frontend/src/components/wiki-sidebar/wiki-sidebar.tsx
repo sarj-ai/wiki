@@ -8,7 +8,7 @@ import {
   pointerWithin,
   rectIntersection,
 } from "@dnd-kit/core";
-import { PanelsTopLeft } from "lucide-react";
+import { BookOpen, type LucideIcon, PanelsTopLeft } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId } from "react";
@@ -56,7 +56,14 @@ import {
 import { useWikiReorder } from "./use-wiki-reorder";
 import { WikiFooter } from "./wiki-footer";
 
-const ARTIFACTS_PATH = "/artifacts";
+const LIBRARY_LINKS = [
+  { href: "/artifacts", Icon: PanelsTopLeft, label: "Artifacts" },
+  { href: "/skills", Icon: BookOpen, label: "Skills" },
+] as const satisfies readonly {
+  href: string;
+  Icon: LucideIcon;
+  label: string;
+}[];
 
 const cursorFirstCollision: CollisionDetection = (args) => {
   const pointer = pointerWithin(args);
@@ -153,7 +160,7 @@ export function WikiSidebar() {
               sensors={reorder.sensors}
             >
               <SidebarContent>
-                <ArtifactsSidebarLink active={pathname === ARTIFACTS_PATH} />
+                <LibraryLinks pathname={pathname} />
                 <ErrorBoundary>
                   {drivesQuery.isLoading ? (
                     <div className="space-y-2 px-3 py-2" role="status">
@@ -233,24 +240,29 @@ export function WikiSidebar() {
   );
 }
 
-function ArtifactsSidebarLink({ active }: Readonly<{ active: boolean }>) {
+function LibraryLinks({ pathname }: Readonly<{ pathname: string }>) {
   const navigateSidebar = useSidebarNavigation();
   return (
     <SidebarGroup className="pb-0">
       <SidebarMenu>
-        <SidebarMenuItem>
-          <SidebarMenuButton asChild isActive={active} size="sm">
-            <Link
-              aria-current={active ? "page" : undefined}
-              href={ARTIFACTS_PATH}
-              onNavigate={() => navigateSidebar(ARTIFACTS_PATH)}
-              prefetch={false}
-            >
-              <PanelsTopLeft aria-hidden />
-              <span>Artifacts</span>
-            </Link>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
+        {LIBRARY_LINKS.map(({ href, Icon, label }) => {
+          const active = pathname === href;
+          return (
+            <SidebarMenuItem key={href}>
+              <SidebarMenuButton asChild isActive={active} size="sm">
+                <Link
+                  aria-current={active ? "page" : undefined}
+                  href={href}
+                  onNavigate={() => navigateSidebar(href)}
+                  prefetch={false}
+                >
+                  <Icon aria-hidden />
+                  <span>{label}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        })}
       </SidebarMenu>
     </SidebarGroup>
   );

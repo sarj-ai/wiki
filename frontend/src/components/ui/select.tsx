@@ -41,7 +41,7 @@ export function SelectContent({
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         className={cn(
-          "bg-popover text-popover-foreground z-50 max-h-72 overflow-hidden rounded-md border shadow-md",
+          "bg-popover text-popover-foreground z-50 max-h-72 min-w-(--radix-select-trigger-width) overflow-hidden rounded-md border shadow-md",
           className,
         )}
         data-slot="select-content"

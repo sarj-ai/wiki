@@ -20,6 +20,9 @@ import {
   zSortOrderRead,
   zUserProfile,
   zPageDetails,
+  zProposedSkill,
+  zSkillCatalog,
+  zSkillDetails,
   zVisiblePages,
 } from "@/lib/generated/zod.gen";
 
@@ -223,6 +226,30 @@ export const visiblePages = zVisiblePages.transform((listed) => ({
     },
     title: page.title,
   })),
+}));
+
+export const skillCatalog = zSkillCatalog.transform((catalog) => ({
+  marketplace: catalog.marketplace,
+  repository: catalog.repository,
+  skills: catalog.skills.map((skill) => ({
+    description: skill.description,
+    hasCover: skill["has_cover"],
+    name: skill.name,
+    owner: skill.owner,
+    plugin: skill.plugin,
+    sourceUrl: skill["source_url"],
+    team: skill.team,
+    updatedAt: skill["updated_at"],
+  })),
+}));
+
+export const skillDetails = zSkillDetails.transform(
+  ({ cover, files, name }) => ({ cover, files, name }),
+);
+
+export const proposedSkill = zProposedSkill.transform((proposed) => ({
+  name: proposed.name,
+  pullRequestUrl: proposed["pull_request_url"],
 }));
 
 export const bootstrapRead = zBootstrapRead.transform((b) => ({

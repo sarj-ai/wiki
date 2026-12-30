@@ -47,6 +47,8 @@ from app.request_id import RequestIDMiddleware
 from app.runtime_config import DisabledNativeMcp, EnabledNativeMcp
 from app.security_headers import SecurityHeadersMiddleware
 from app.sidebar.router import router as sidebar_router
+from app.skills.errors import SkillError
+from app.skills.router import SkillsRouter
 from app.smart_create.router import router as smart_create_router
 from app.tasks.errors import TaskError
 from app.tasks.internal_router import router as internal_tasks_router
@@ -77,7 +79,7 @@ async def files_error_handler(
 
 async def operation_error_handler(
     _request: Request,
-    exc: AliasError | DrivePermissionsError | PageError | TaskError,
+    exc: AliasError | DrivePermissionsError | PageError | SkillError | TaskError,
 ) -> JSONResponse:
     return JSONResponse(
         status_code=exc.http_status,
@@ -196,6 +198,7 @@ def create_app(
     application.exception_handler(DrivePermissionsError)(operation_error_handler)
     application.exception_handler(AliasError)(operation_error_handler)
     application.exception_handler(PageError)(operation_error_handler)
+    application.exception_handler(SkillError)(operation_error_handler)
     application.exception_handler(TaskError)(operation_error_handler)
 
     application.include_router(auth_router)
@@ -206,6 +209,7 @@ def create_app(
     application.include_router(drive_search_router)
     application.include_router(aliases_router)
     application.include_router(PagesRouter.build())
+    application.include_router(SkillsRouter.build())
     application.include_router(templates_router)
     application.include_router(smart_create_router)
     application.include_router(document_transform_router)

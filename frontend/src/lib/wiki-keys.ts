@@ -19,6 +19,8 @@ export const wikiKeys = {
   page: (pageId: string) => ["wiki", "page", pageId] as const,
   pages: ["wiki", "pages"] as const,
   preferences: ["wiki", "preferences"] as const,
+  skill: (name: string) => ["wiki", "skill", name] as const,
+  skills: ["wiki", "skills"] as const,
   sortOrders: ["wiki", "sort-orders"] as const,
 } as const;
 

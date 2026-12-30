@@ -17,6 +17,7 @@ const READ_PATHS = [
   /^tasks\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu,
   /^files\/smart\/admissions\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu,
   /^templates$/u,
+  /^skills(?:\/[a-z0-9-]{1,64})?$/u,
   /^pages(?:\/[A-Za-z0-9_-]{1,128})?$/u,
 ] as const;
 

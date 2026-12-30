@@ -33,6 +33,7 @@ from app.runtime_config import (
     is_https_origin,
     require_cloud_tasks,
 )
+from app.skills.settings import SkillsSettings
 
 
 DomainStr = Annotated[
@@ -90,6 +91,7 @@ class Settings(DatabaseSettings):
     GEMINI_LOCATION: NonEmptyStr = "global"
     GEMINI_MODEL: NonEmptyStr = "gemini-3.5-flash-lite"
     GEMINI_REORGANIZATION_MODEL: NonEmptyStr = "gemini-3.5-flash"
+    SKILLS: SkillsSettings = SkillsSettings()
     DOCUMENT: DocumentSettings = Field(default_factory=DocumentSettings)
     CLOUD_TASKS_QUEUE: NonEmptyStr | None = None
     CLOUD_TASKS_LOCATION: NonEmptyStr | None = None

@@ -143,5 +143,6 @@ describe("private Wiki link previews", () => {
       "https://wiki.sarj.ai/login?redirect=%2Fartifacts",
     );
     expect(config.matcher).toContain("/artifacts");
+    expect(config.matcher).toContain("/skills");
   });
 });

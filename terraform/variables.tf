@@ -278,3 +278,9 @@ variable "document_transform_qa_corpus_source_folder_id" {
     error_message = "document_transform_qa_corpus_source_folder_id must be null or non-empty."
   }
 }
+
+variable "skills_github_token_secret" {
+  description = "Secret Manager ID of the GitHub token that reads the skills repository and opens pull requests in it. Leave unset to keep the Skills page disconnected"
+  type        = string
+  default     = null
+}
