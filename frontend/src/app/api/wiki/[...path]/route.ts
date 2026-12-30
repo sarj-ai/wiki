@@ -18,7 +18,7 @@ const READ_PATHS = [
   /^files\/smart\/admissions\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu,
   /^templates$/u,
   /^skills(?:\/[a-z0-9-]{1,64})?$/u,
-  /^pages(?:\/[A-Za-z0-9_-]{1,128})?$/u,
+  /^pages(?:\/[A-Za-z0-9_-]{1,128}(?:\/access)?)?$/u,
 ] as const;
 
 const MAX_READ_PATH_LENGTH = 155;

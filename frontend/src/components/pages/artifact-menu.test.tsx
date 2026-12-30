@@ -21,10 +21,7 @@ vi.mock("next/headers", () => ({
 const backend = vi.fn<(request: Request) => Promise<Response>>();
 const PAGE: OwnPage = {
   access: {
-    allowsComments: true,
-    canBeChanged: true,
     groups: [],
-    hasRolesSetInDrive: false,
     hasOtherAccess: false,
     organization: false,
     people: [],
@@ -32,18 +29,38 @@ const PAGE: OwnPage = {
   id: "plan",
   title: "Plan",
 };
-const SAVED = {
-  access: {
-    "can_be_changed": true,
-    groups: [],
-    "has_other_access": false,
-    organization: null,
-    people: [],
-  },
-  "modified_time": null,
-  "page_id": "plan",
-  title: "Plan",
+const SARA = {
+  email: "sara@example.test",
+  "can_change_role": true,
+  "is_outside_organization": false,
+  kind: "person",
+  name: "Sara",
+  "permission_id": "sara",
+  role: "comment",
 };
+const OMAR = {
+  ...SARA,
+  email: "omar@example.test",
+  name: "Omar",
+  "permission_id": "omar",
+  role: "edit",
+};
+const PUBLIC_LINK = {
+  audience: "anyone_with_link",
+  domain: null,
+  "permission_id": "public",
+  role: "view",
+};
+
+function sharedWith(...peopleAndGroups: object[]) {
+  return {
+    "can_be_changed": true,
+    "opened_outside": [],
+    organization: null,
+    owner: { email: "owner@example.test", name: "Owner" },
+    "people_and_groups": peopleAndGroups,
+  };
+}
 
 function choose(name: string) {
   fireEvent.click(screen.getByRole("menuitem", { name }));
@@ -53,36 +70,41 @@ function press(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
-function answerSavesWith(...saves: Promise<Response>[]) {
+function answerWith(
+  sharingNow: object,
+  save: () => Promise<Response> | Response = () => Response.json(sharingNow),
+) {
   backend.mockImplementation(async (request) =>
-    request.method === "PUT"
-      ? ((await saves.shift()) ?? Response.json(SAVED))
-      : Response.json(SAVED),
+    request.method === "PATCH"
+      ? await save()
+      : await Promise.resolve(Response.json(sharingNow)),
   );
 }
 
-function answerWith(accessNow: object) {
-  backend.mockImplementation(async (request) =>
-    request.method === "PUT"
-      ? await Promise.resolve(Response.json(SAVED))
-      : Response.json(accessNow),
-  );
-}
-
-function sentAudience() {
+function savedChanges() {
   return backend.mock.calls
     .map(([request]) => request)
-    .findLast(({ method }) => method === "PUT");
+    .filter(({ method }) => method === "PATCH");
 }
 
-function openTo(...people: string[]) {
-  return {
-    ...SAVED,
-    access: {
-      ...SAVED.access,
-      people: people.map((email) => ({ email, role: "comment" })),
-    },
-  };
+async function openAccess() {
+  choose("Change access");
+  return await screen.findByRole("textbox", { name: "Add people or groups" });
+}
+
+function pickRole(select: string, role: string) {
+  fireEvent.keyDown(screen.getByRole("combobox", { name: select }), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name: role }), {
+    key: "Enter",
+  });
+}
+
+class NoResizes {
+  disconnect = vi.fn<() => void>();
+  observe = vi.fn<() => void>();
+  unobserve = vi.fn<() => void>();
 }
 
 describe("ArtifactMenu", () => {
@@ -90,6 +112,8 @@ describe("ArtifactMenu", () => {
 
   beforeEach(() => {
     backend.mockReset();
+    vi.stubGlobal("ResizeObserver", NoResizes);
+    Element.prototype.scrollIntoView = vi.fn<() => void>();
     vi.stubGlobal(
       "fetch",
       async (input: Request | string, init?: RequestInit) =>
@@ -141,60 +165,156 @@ describe("ArtifactMenu", () => {
     );
   });
 
-  it("keeps the dialog open and explains when Google refuses an address", async () => {
-    answerSavesWith(Promise.resolve(Response.json({}, { status: 400 })));
-    openMenu();
-    choose("Change access");
-    fireEvent.click(
-      await screen.findByRole("radio", { name: "People and groups I choose" }),
-    );
-    press("Save");
-    expect(screen.getByRole("alert")).toHaveTextContent("Add at least one");
-    expect(sentAudience()).toBeUndefined();
-
-    fireEvent.change(screen.getByRole("textbox", { name: "People" }), {
-      target: { value: "sara" },
+  it("shows everyone Google Drive lets in, with their role", async () => {
+    answerWith({
+      ...sharedWith(SARA, OMAR),
+      "opened_outside": [PUBLIC_LINK],
     });
-    press("Save");
-    await expect(screen.findByText(/Google refused/u)).resolves.toBeVisible();
+    openMenu();
+    await openAccess();
+
+    expect(
+      screen.getByRole("combobox", { name: "Role for Sara" }),
+    ).toHaveTextContent("Commenter");
+    expect(
+      screen.getByRole("combobox", { name: "Role for Omar" }),
+    ).toHaveTextContent("Editor");
+    expect(
+      screen.getByRole("region", { name: /Also open outside Sarj/u }),
+    ).toHaveTextContent("Anyone with the linkViewer");
+    expect(screen.queryByRole("combobox", { name: /Anyone/u })).toBeNull();
+    expect(screen.getByText("Owner (you)")).toBeVisible();
+    expect(
+      screen.getByRole("radio", { name: "Only the people and groups listed" }),
+    ).toBeChecked();
+  });
+
+  it("sends only what changed and leaves the rest alone", async () => {
+    answerWith({
+      ...sharedWith(SARA, OMAR),
+      "opened_outside": [PUBLIC_LINK],
+    });
+    openMenu();
+    fireEvent.change(await openAccess(), { target: { value: "huda" } });
+    pickRole("Role for Sara", "Viewer");
+    press("Remove Anyone with the link");
+    fireEvent.click(screen.getByRole("radio", { name: "Everyone at Sarj" }));
     press("Save");
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(sentAudience()?.url).toMatch(/\/pages\/plan\/audience$/u);
-    await expect(sentAudience()?.json()).resolves.toEqual({
-      "allow_comments": true,
-      groups: [],
-      kind: "named",
-      people: ["sara@example.test"],
+    const [request] = savedChanges();
+    expect(request?.url).toMatch(/\/pages\/plan\/access$/u);
+    await expect(request?.json()).resolves.toEqual({
+      add: [{ email: "huda@example.test", role: "comment" }],
+      "change_roles": [
+        { "permission_id": "sara", role: "view", "shown_role": "comment" },
+      ],
+      "open_to_organization": "comment",
+      remove: ["public"],
     });
   });
 
-  it("starts from who can open it now, not from what the list last saw", async () => {
-    answerSavesWith();
-    client.setQueryData<OwnPage>(wikiKeys.page("plan"), {
-      ...PAGE,
-      access: { ...PAGE.access, people: ["removed@example.test"] },
+  it("lets a removal be undone", async () => {
+    answerWith(sharedWith(SARA));
+    openMenu();
+    await openAccess();
+    expect(screen.queryByRole("region")).toBeNull();
+    press("Remove Sara");
+    expect(screen.getByText("Removed when you save")).toBeVisible();
+    press("Keep Sara");
+    press("Save");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(savedChanges()).toHaveLength(0);
+  });
+
+  it("offers no change to access the folder gives", async () => {
+    const fromFolder = { "can_change_role": false, "comes_from_folder": true };
+    answerWith({
+      ...sharedWith({ ...SARA, ...fromFolder }),
+      organization: {
+        ...fromFolder,
+        "permission_id": "everyone",
+        role: "view",
+      },
     });
-    openMenu({
-      ...PAGE,
-      access: { ...PAGE.access, people: ["removed@example.test"] },
-    });
-    choose("Change access");
+    openMenu();
+    await openAccess();
+
+    expect(screen.getAllByText(/Shared through its folder/u)).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Remove Sara" })).toBeNull();
+    expect(
+      screen.getByRole("radio", { name: "Everyone at Sarj" }),
+    ).toBeDisabled();
+  });
+
+  it("shows the role someone was given while the form was open", async () => {
+    answerWith(sharedWith(SARA));
+    openMenu();
+    fireEvent.change(await openAccess(), { target: { value: "omar" } });
+    answerWith(sharedWith(SARA, OMAR), () =>
+      Response.json({}, { status: 412 }),
+    );
+    press("Save");
 
     await expect(
-      screen.findByRole("radio", { name: "Only me" }),
-    ).resolves.toBeChecked();
+      screen.findByRole("combobox", { name: "Role for Omar" }),
+    ).resolves.toHaveTextContent("Editor");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Nothing was saved.*Some of your choices were dropped/u,
+    );
+    expect(screen.queryByText("Added when you save")).toBeNull();
+  });
+
+  it("closes without saving when nothing changed", async () => {
+    answerWith(sharedWith(SARA));
+    openMenu();
+    await openAccess();
     press("Save");
-    await waitFor(() => expect(sentAudience()).toBeDefined());
-    await expect(sentAudience()?.json()).resolves.toEqual({ kind: "only_me" });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(savedChanges()).toHaveLength(0);
+  });
+
+  it("keeps what was typed when Google refuses an address", async () => {
+    answerWith(sharedWith(SARA), () => Response.json({}, { status: 400 }));
+    openMenu();
+    fireEvent.change(await openAccess(), { target: { value: "ghost" } });
+    press("Add");
+    expect(screen.getByText("Added when you save")).toBeVisible();
+    press("Save");
+
+    await expect(screen.findByRole("alert")).resolves.toHaveTextContent(
+      "Google refused",
+    );
+    expect(screen.getByText("ghost@example.test")).toBeVisible();
+  });
+
+  it("shows what Google has after a save stops halfway", async () => {
+    answerWith(sharedWith(SARA));
+    openMenu();
+    fireEvent.change(await openAccess(), { target: { value: "omar, huda" } });
+    answerWith(sharedWith(SARA, { ...OMAR, role: "comment" }), () =>
+      Response.json({}, { status: 502 }),
+    );
+    press("Save");
+
+    await expect(
+      screen.findByRole("combobox", { name: "Role for Omar" }),
+    ).resolves.toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "may be partly updated",
+    );
+    expect(screen.getByText("huda@example.test")).toBeVisible();
+    expect(screen.getAllByText("Added when you save")).toHaveLength(1);
   });
 
   it("stays open while saving, so a failure is never missed", async () => {
     const save = Promise.withResolvers<Response>();
-    answerSavesWith(save.promise);
+    answerWith(sharedWith(SARA), async () => await save.promise);
     openMenu();
-    choose("Change access");
-    await screen.findByRole("radio", { name: "Only me" });
+    await openAccess();
+    press("Remove Sara");
     press("Save");
     await expect(screen.findByText("Saving…")).resolves.toBeVisible();
 
@@ -206,119 +326,45 @@ describe("ArtifactMenu", () => {
     );
   });
 
-  it("saves nothing over a change it has not shown", async () => {
-    backend.mockResolvedValueOnce(
-      Response.json(openTo("sara@example.test", "omar@example.test")),
-    );
-    openMenu();
-    choose("Change access");
-    const people = await screen.findByRole("textbox", { name: "People" });
-    fireEvent.change(people, { target: { value: "sara, omar, huda" } });
-
-    answerWith(openTo("omar@example.test"));
-    press("Save");
-
-    await expect(screen.findByRole("alert")).resolves.toHaveTextContent(
-      "nothing was saved this time. Now it is: omar@example.test, who can comment.",
-    );
-    expect(people).toHaveValue("sara, omar, huda");
-    expect(sentAudience()).toBeUndefined();
-
-    press("Save");
-    await waitFor(() => expect(sentAudience()).toBeDefined());
-    await expect(sentAudience()?.json()).resolves.toMatchObject({
-      people: ["sara@example.test", "omar@example.test", "huda@example.test"],
-    });
-  });
-
-  it("saves nothing when it cannot check who has access", async () => {
-    backend.mockResolvedValueOnce(Response.json(openTo("omar@example.test")));
-    openMenu();
-    choose("Change access");
-    const people = await screen.findByRole("textbox", { name: "People" });
-    fireEvent.change(people, { target: { value: "sara" } });
-
-    backend.mockRejectedValue(new TypeError("offline"));
-    press("Save");
-
-    await expect(screen.findByRole("alert")).resolves.toHaveTextContent(
-      "could not check who can open it now, so nothing was saved",
-    );
-    expect(people).toHaveValue("sara");
-    expect(sentAudience()).toBeUndefined();
-  });
-
   it("keeps the form and its warning when Google stays down after a save", async () => {
     client.setDefaultOptions({ queries: { retry: false } });
-    backend
-      .mockResolvedValueOnce(Response.json(SAVED))
-      .mockResolvedValueOnce(Response.json(SAVED))
-      .mockRejectedValue(new TypeError("offline"));
+    answerWith(sharedWith(SARA));
     openMenu();
-    choose("Change access");
-    await screen.findByRole("radio", { name: "Only me" });
+    await openAccess();
+    backend.mockRejectedValue(new TypeError("offline"));
+    press("Remove Sara");
     press("Save");
 
     await waitFor(() =>
-      expect(client.getQueryState(wikiKeys.page("plan"))?.status).toBe("error"),
+      expect(client.getQueryState(wikiKeys.pageSharing("plan"))?.status).toBe(
+        "error",
+      ),
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
       "may be partly updated",
     );
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
-  it("points to Google Drive when the file was given away while it was open", async () => {
-    backend.mockResolvedValueOnce(Response.json(openTo("omar@example.test")));
+  it("asks Google again each time it opens", async () => {
+    answerWith(sharedWith(SARA));
     openMenu();
-    choose("Change access");
-    await screen.findByRole("textbox", { name: "People" });
+    await openAccess();
+    press("Cancel");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    answerWith({
-      ...SAVED,
-      access: {
-        ...SAVED.access,
-        "can_be_changed": false,
-        "has_other_access": true,
-      },
+    answerWith(sharedWith(OMAR));
+    fireEvent.keyDown(screen.getByRole("button", { name: /Actions for/u }), {
+      key: "Enter",
     });
-    press("Save");
+    await openAccess();
 
-    await expect(
-      screen.findByRole("link", { name: "Open in Google Drive" }),
-    ).resolves.toBeVisible();
-    expect(sentAudience()).toBeUndefined();
-  });
-
-  it("checks access again when a failed save is retried", async () => {
-    answerSavesWith(Promise.resolve(Response.json({}, { status: 429 })));
-    openMenu();
-    choose("Change access");
-    await screen.findByRole("radio", { name: "Only me" });
-    press("Save");
-    await screen.findByRole("alert");
-
-    answerWith(openTo("omar@example.test"));
-    press("Save");
-
-    await expect(
-      screen.findByText(/nothing was saved this time/u),
-    ).resolves.toBeVisible();
-    expect(
-      backend.mock.calls.filter(([{ method }]) => method === "PUT"),
-    ).toHaveLength(1);
+    expect(screen.queryByText("Sara")).toBeNull();
+    expect(screen.getByText("Omar")).toBeVisible();
   });
 
   it("sends the publisher to Google Drive when the wiki cannot change access", async () => {
-    backend.mockResolvedValue(
-      Response.json({
-        ...SAVED,
-        access: {
-          ...SAVED.access,
-          "can_be_changed": false,
-          "has_other_access": true,
-        },
-      }),
-    );
+    answerWith({ "can_be_changed": false });
     openMenu();
     choose("Change access");
 

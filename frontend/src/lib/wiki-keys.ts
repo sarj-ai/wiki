@@ -18,6 +18,7 @@ export const wikiKeys = {
   folderIcons: ["wiki", "folder-icons"] as const,
   page: (pageId: string) => ["wiki", "page", pageId] as const,
   pages: ["wiki", "pages"] as const,
+  pageSharing: (pageId: string) => ["wiki", "page", pageId, "access"] as const,
   preferences: ["wiki", "preferences"] as const,
   skill: (name: string) => ["wiki", "skill", name] as const,
   skills: ["wiki", "skills"] as const,

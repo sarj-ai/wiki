@@ -15,24 +15,33 @@ import pytest
 from app.drive.google_schemas import GooglePermission
 from app.drive.retry import ProviderDeadlineError
 from app.files.errors import DriveUpstreamError
-from app.identifiers import DriveId, FileId, GoogleUserId, UserId
+from app.identifiers import DriveId, DrivePermissionId, FileId, GoogleUserId, UserId
 from app.models.user import User
 from app.pages.drive import GooglePageStore, PageStore
 from app.pages.errors import (
     PageAudienceIncompleteError,
     PageAudienceNotAppliedError,
     PageNotFoundError,
+    PageSharingChangedError,
     PageSharingRejectedError,
     PageSharingUnmanagedError,
 )
 from app.pages.schemas import (
+    InviteeKind,
     NamedAudience,
+    NewGrant,
     OnlyMeAudience,
     OrganizationAudience,
+    OutsideAudience,
     PageAccess,
     PageDetails,
     PageMember,
+    PageOwner,
     PageRole,
+    PageSharing,
+    PersonOrGroupAccess,
+    RoleChange,
+    SharingChanges,
 )
 from tests.support import dependency
 
@@ -106,9 +115,11 @@ class _FakeGoogle:
         self.sharing_requests: list[Mapping[str, object]] = []
         self.sharing_failures: Mapping[str, Exception] = {}
         self.removal_failure: Exception | None = None
+        self.ignores_removals = False
         self.read_failure: Exception | None = None
         self.failing_reads: int | None = None
         self.opens_new_files_to_domain = False
+        self.group_addresses: set[str] = set()
 
     def files(self) -> _FakeFiles:
         return _FakeFiles(self)
@@ -226,7 +237,10 @@ class _FakePermissions:
         def run() -> object:
             self.google.sharing_requests.append({**body, **options})
             self._raise_configured_failure(str(body.get("emailAddress")))
-            self.google.share(FileId(str(options["fileId"])), body)
+            is_group = body.get("emailAddress") in self.google.group_addresses
+            self.google.share(
+                FileId(str(options["fileId"])), {**body, "type": "group"} if is_group else body
+            )
             return {}
 
         return _Call(run)
@@ -255,6 +269,8 @@ class _FakePermissions:
         def run() -> object:
             if self.google.removal_failure is not None:
                 raise self.google.removal_failure
+            if self.google.ignores_removals:
+                return ""
             file_id = FileId(str(options["fileId"]))
             self.google.set_permissions(
                 file_id,
@@ -565,3 +581,336 @@ async def test_reading_many_pages_stays_within_the_google_batch_limit(
     live = await store.read_live([*google.stored, FileId("unreadable")])
 
     assert live.keys() == google.stored.keys()
+
+
+_PUBLIC_LINK = {"type": "anyone", "role": "reader"}
+_EVERYONE_AT_SARJ = {"type": "domain", "role": "commenter", "domain": "sarj.ai"}
+
+
+def _roles(sharing: PageSharing) -> dict[str | None, PageRole]:
+    roles: dict[str | None, PageRole] = {
+        access.email: access.role for access in sharing.people_and_groups
+    }
+    if sharing.organization is not None:
+        roles["everyone at Sarj"] = sharing.organization.role
+    return roles
+
+
+def _role_change(
+    permission_id: str, role: PageRole, *, shown_role: PageRole = PageRole.VIEW
+) -> tuple[RoleChange]:
+    return (
+        RoleChange(
+            permission_id=DrivePermissionId(permission_id), shown_role=shown_role, role=role
+        ),
+    )
+
+
+def _new(*people: str, role: PageRole = PageRole.VIEW) -> tuple[NewGrant, ...]:
+    return tuple(NewGrant(email=f"{person}@sarj.ai", role=role) for person in people)
+
+
+def _from_folder(body: Mapping[str, object], *, inherited_role: str) -> Mapping[str, object]:
+    inherited = {"permissionType": "file", "role": inherited_role, "inherited": True}
+    return {**body, "permissionDetails": [inherited]}
+
+
+@pytest.mark.usefixtures("page")
+async def test_sharing_lists_everything_google_drive_allows(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    expiry = "2027-01-03T09:00:00.000Z"
+    google.share(_PAGE, {**_reader("Sara@sarj.ai"), "displayName": "Sara", "role": "writer"})
+    google.share(_PAGE, {"type": "group", "role": "reader", "emailAddress": "team@sarj.ai"})
+    google.share(_PAGE, {**_EVERYONE_AT_SARJ, "allowFileDiscovery": True})
+    google.share(_PAGE, {**_reader("guest@example.com"), "expirationTime": expiry})
+    google.share(_PAGE, {"type": "domain", "role": "reader", "domain": "example.com"})
+    google.share(_PAGE, _PUBLIC_LINK)
+    google.share(_PAGE, _from_folder(_reader("folder@sarj.ai"), inherited_role="reader"))
+
+    sharing = await store.read_sharing(_PAGE)
+
+    assert sharing.can_be_changed
+    assert sharing.owner == PageOwner(email="owner@sarj.ai", name=None)
+    assert sharing.people_and_groups[0] == PersonOrGroupAccess(
+        permission_id=DrivePermissionId("p1"),
+        role=PageRole.EDIT,
+        kind=InviteeKind.PERSON,
+        name="Sara",
+        email="sara@sarj.ai",
+        is_outside_organization=False,
+        can_change_role=True,
+    )
+    assert [
+        (access.kind, access.email, access.can_change_role) for access in sharing.people_and_groups
+    ] == [
+        (InviteeKind.PERSON, "sara@sarj.ai", True),
+        (InviteeKind.GROUP, "team@sarj.ai", True),
+        (InviteeKind.PERSON, "guest@example.com", False),
+        (InviteeKind.PERSON, "folder@sarj.ai", False),
+    ]
+    _, _, guest, from_folder = sharing.people_and_groups
+    assert guest.is_outside_organization
+    assert guest.expires_at == expiry
+    assert from_folder.comes_from_folder
+    assert not from_folder.is_outside_organization
+    assert sharing.organization is not None
+    assert sharing.organization.is_searchable
+    assert sharing.organization.can_change_role
+    assert [(access.audience, access.domain) for access in sharing.opened_outside] == [
+        (OutsideAudience.DOMAIN, "example.com"),
+        (OutsideAudience.ANYONE_WITH_LINK, None),
+    ]
+
+
+@pytest.mark.usefixtures("page")
+async def test_an_audience_the_admins_made_is_a_group_not_an_outside_domain(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    google.share(
+        _PAGE,
+        {
+            "type": "domain",
+            "role": "reader",
+            "domain": "02xc343.audience.googledomains.com",
+            "displayName": "Sales",
+        },
+    )
+
+    sharing = await store.read_sharing(_PAGE)
+
+    (sales,) = sharing.people_and_groups
+    assert (sales.kind, sales.name, sales.email) == (InviteeKind.GROUP, "Sales", None)
+    assert sales.is_outside_organization is None
+    assert not sales.can_change_role
+    assert sharing.opened_outside == ()
+    assert (await store.read_live([_PAGE]))[_PAGE].access.has_other_access
+
+
+@pytest.mark.usefixtures("page")
+async def test_changing_one_person_leaves_everyone_else_as_they_were(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    for person in ("changed", "removed", "editor"):
+        google.share(_PAGE, {**_reader(f"{person}@sarj.ai"), "role": "writer"})
+    google.share(_PAGE, _reader("guest@example.com"))
+
+    changed = await store.change_sharing(
+        _PAGE,
+        SharingChanges(
+            add=_new("new", role=PageRole.COMMENT),
+            change_roles=_role_change("p1", PageRole.VIEW, shown_role=PageRole.EDIT),
+            remove=(DrivePermissionId("p2"),),
+        ),
+    )
+
+    assert _roles(changed) == {
+        "changed@sarj.ai": PageRole.VIEW,
+        "editor@sarj.ai": PageRole.EDIT,
+        "guest@example.com": PageRole.VIEW,
+        "new@sarj.ai": PageRole.COMMENT,
+    }
+    (request,) = google.sharing_requests
+    assert request["sendNotificationEmail"] is False
+
+
+@pytest.mark.usefixtures("page")
+async def test_google_decides_whether_a_new_address_is_a_group(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    google.group_addresses = {"team@sarj.ai"}
+
+    changed = await store.change_sharing(_PAGE, SharingChanges(add=_new("team", "sara")))
+
+    assert [access.kind for access in changed.people_and_groups] == [
+        InviteeKind.GROUP,
+        InviteeKind.PERSON,
+    ]
+
+
+@pytest.mark.usefixtures("page")
+async def test_opening_to_the_organization_stays_link_only(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    changed = await store.change_sharing(_PAGE, SharingChanges(open_to_organization=PageRole.VIEW))
+
+    assert _roles(changed) == {"everyone at Sarj": PageRole.VIEW}
+    (request,) = google.sharing_requests
+    assert request["allowFileDiscovery"] is False
+
+
+@pytest.mark.usefixtures("page")
+async def test_access_opened_outside_can_be_removed(store: PageStore, google: _FakeGoogle) -> None:
+    google.share(_PAGE, _PUBLIC_LINK)
+    google.share(_PAGE, {"type": "domain", "role": "reader", "domain": "example.com"})
+
+    changed = await store.change_sharing(
+        _PAGE, SharingChanges(remove=(DrivePermissionId("p1"), DrivePermissionId("p2")))
+    )
+
+    assert changed.opened_outside == ()
+
+
+@pytest.mark.usefixtures("page")
+async def test_changes_google_drive_already_has_are_not_sent_again(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    google.share(_PAGE, _reader("sara@sarj.ai"))
+    google.share(_PAGE, _EVERYONE_AT_SARJ)
+
+    changed = await store.change_sharing(
+        _PAGE,
+        SharingChanges(
+            add=_new("sara", "owner"),
+            open_to_organization=PageRole.COMMENT,
+            remove=(DrivePermissionId("gone"),),
+        ),
+    )
+
+    assert _roles(changed) == {"sara@sarj.ai": PageRole.VIEW, "everyone at Sarj": PageRole.COMMENT}
+    assert google.sharing_requests == []
+
+
+@pytest.mark.usefixtures("page")
+@pytest.mark.parametrize(
+    "refused",
+    [
+        SharingChanges(remove=(DrivePermissionId("owner"),)),
+        SharingChanges(remove=(DrivePermissionId("p4"),)),
+        *(
+            SharingChanges(change_roles=_role_change(permission_id, PageRole.EDIT))
+            for permission_id in ("owner", "gone", "p2", "p3", "p4")
+        ),
+        SharingChanges(change_roles=_role_change("p1", PageRole.EDIT, shown_role=PageRole.COMMENT)),
+        SharingChanges(add=_new("sara", role=PageRole.EDIT)),
+        SharingChanges(add=_new("temporary")),
+        SharingChanges(open_to_organization=PageRole.EDIT),
+    ],
+    ids=[
+        "remove-owner",
+        "remove-folder-access",
+        "owner",
+        "gone",
+        "outside-person",
+        "public-link",
+        "folder-access",
+        "role-moved",
+        "added-meanwhile",
+        "added-until-a-date-meanwhile",
+        "opened-meanwhile",
+    ],
+)
+async def test_access_that_is_not_what_the_form_showed_stops_before_anything_changes(
+    store: PageStore, google: _FakeGoogle, refused: SharingChanges
+) -> None:
+    google.share(_PAGE, _reader("sara@sarj.ai"))
+    google.share(_PAGE, _reader("guest@example.com"))
+    google.share(_PAGE, _PUBLIC_LINK)
+    google.share(_PAGE, _from_folder(_reader("folder@sarj.ai"), inherited_role="reader"))
+    google.share(_PAGE, _EVERYONE_AT_SARJ)
+    google.share(_PAGE, _reader("old@sarj.ai"))
+    google.share(
+        _PAGE, {**_reader("temporary@sarj.ai"), "expirationTime": "2027-01-03T09:00:00.000Z"}
+    )
+    before = google.stored[_PAGE]
+    changes = refused.model_copy(
+        update={
+            "add": (*_new("new"), *refused.add),
+            "remove": (DrivePermissionId("p6"), *refused.remove),
+        }
+    )
+
+    with pytest.raises(PageSharingChangedError):
+        await store.change_sharing(_PAGE, changes)
+
+    assert google.stored[_PAGE] == before
+
+
+@pytest.mark.usefixtures("page")
+async def test_opening_by_link_does_not_accept_searchable_access(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    google.share(_PAGE, {**_EVERYONE_AT_SARJ, "allowFileDiscovery": True})
+
+    with pytest.raises(PageSharingChangedError):
+        await store.change_sharing(_PAGE, SharingChanges(open_to_organization=PageRole.COMMENT))
+
+
+@pytest.mark.usefixtures("page")
+async def test_a_deleted_account_does_not_count_as_access(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    google.share(_PAGE, {**_reader("sara@sarj.ai"), "deleted": True})
+
+    changed = await store.change_sharing(_PAGE, SharingChanges(add=_new("sara")))
+
+    assert _roles(changed) == {"sara@sarj.ai": PageRole.VIEW}
+
+
+@pytest.mark.usefixtures("page")
+async def test_someone_who_keeps_access_after_a_removal_is_reported(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    google.share(_PAGE, _reader("sara@sarj.ai"))
+    google.ignores_removals = True
+
+    with pytest.raises(PageAudienceNotAppliedError):
+        await store.change_sharing(_PAGE, SharingChanges(remove=(DrivePermissionId("p1"),)))
+
+
+@pytest.mark.usefixtures("page")
+@pytest.mark.parametrize("status", [HTTPStatus.FORBIDDEN, HTTPStatus.BAD_REQUEST])
+async def test_a_role_google_refuses_is_not_reported_as_unfinished(
+    store: PageStore, google: _FakeGoogle, status: HTTPStatus
+) -> None:
+    google.share(_PAGE, _reader("sara@sarj.ai"))
+    google.sharing_failures = {"sara@sarj.ai": _denied(status)}
+
+    with pytest.raises(PageAudienceNotAppliedError):
+        await store.change_sharing(
+            _PAGE, SharingChanges(change_roles=_role_change("p1", PageRole.EDIT))
+        )
+
+
+@pytest.mark.usefixtures("page")
+@pytest.mark.parametrize(
+    ("failure", "reported"),
+    [
+        (_denied(HTTPStatus.BAD_REQUEST), PageSharingRejectedError),
+        (_denied(HTTPStatus.FORBIDDEN, "sharingRateLimitExceeded"), PageAudienceIncompleteError),
+        (ProviderDeadlineError(), PageAudienceIncompleteError),
+    ],
+    ids=["refused-address", "quota", "out-of-time"],
+)
+async def test_sharing_that_stops_halfway_says_so_and_repeating_it_finishes(
+    store: PageStore,
+    google: _FakeGoogle,
+    failure: Exception,
+    reported: type[Exception],
+) -> None:
+    google.share(_PAGE, _reader("sara@sarj.ai"))
+    changes = SharingChanges(
+        change_roles=_role_change("p1", PageRole.EDIT), add=_new("first", "second")
+    )
+    google.sharing_failures = {"second@sarj.ai": failure}
+
+    with pytest.raises(reported):
+        await store.change_sharing(_PAGE, changes)
+    halfway = {"sara@sarj.ai": PageRole.EDIT, "first@sarj.ai": PageRole.VIEW}
+    assert _roles(await store.read_sharing(_PAGE)) == halfway
+
+    google.sharing_failures = {}
+    finished = await store.change_sharing(_PAGE, changes)
+    assert _roles(finished) == {**halfway, "second@sarj.ai": PageRole.VIEW}
+
+
+@pytest.mark.usefixtures("page")
+async def test_a_publisher_who_gave_the_file_away_cannot_change_its_sharing(
+    store: PageStore, google: _FakeGoogle
+) -> None:
+    google.stored[_PAGE] = replace(google.stored[_PAGE], owned_by_me=False)
+
+    assert await store.read_sharing(_PAGE) == PageSharing(can_be_changed=False)
+    with pytest.raises(PageSharingUnmanagedError):
+        await store.change_sharing(_PAGE, SharingChanges(open_to_organization=PageRole.VIEW))
+    assert google.stored[_PAGE].permissions == (_OWNER,)

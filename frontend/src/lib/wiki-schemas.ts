@@ -20,6 +20,7 @@ import {
   zSortOrderRead,
   zUserProfile,
   zPageDetails,
+  zPageSharing,
   zProposedSkill,
   zSkillCatalog,
   zSkillDetails,
@@ -192,16 +193,9 @@ export const userProfile = zUserProfile.transform(toUserProfile);
 type PageAccessRead = z.infer<typeof zPageDetails>["access"];
 
 function toPageAccess(access: PageAccessRead) {
-  const roles = new Set(
-    [...access.people, ...access.groups].map(({ role }) => role),
-  );
-  if (access.organization) roles.add(access.organization);
   return {
-    allowsComments: !roles.has("view"),
-    canBeChanged: access["can_be_changed"],
     groups: access.groups.map((group) => group.email),
     hasOtherAccess: access["has_other_access"],
-    hasRolesSetInDrive: roles.has("edit") || roles.size > 1,
     organization: access.organization !== null,
     people: access.people.map((person) => person.email),
   };
@@ -211,6 +205,54 @@ export const ownPage = zPageDetails.transform((page) => ({
   access: toPageAccess(page.access),
   id: page["page_id"],
   title: page.title,
+}));
+
+type DriveAccessRead = Pick<
+  z.infer<typeof zPageSharing>["opened_outside"][number],
+  | "comes_from_folder"
+  | "expires_at"
+  | "is_searchable"
+  | "permission_id"
+  | "role"
+>;
+
+function toDriveAccess(access: DriveAccessRead) {
+  return {
+    comesFromFolder: access["comes_from_folder"],
+    expiresAt: access["expires_at"] ?? undefined,
+    id: access["permission_id"],
+    isSearchable: access["is_searchable"],
+    role: access.role,
+  };
+}
+
+export const pageSharing = zPageSharing.transform((sharing) => ({
+  canBeChanged: sharing["can_be_changed"],
+  openedOutside: sharing["opened_outside"].map((access) => ({
+    ...toDriveAccess(access),
+    audience: access.audience,
+    domain: access.domain ?? undefined,
+  })),
+  organization: sharing.organization
+    ? {
+        ...toDriveAccess(sharing.organization),
+        canChangeRole: sharing.organization["can_change_role"],
+      }
+    : undefined,
+  owner: sharing.owner
+    ? {
+        email: sharing.owner.email,
+        name: sharing.owner.name ?? sharing.owner.email,
+      }
+    : undefined,
+  peopleAndGroups: sharing["people_and_groups"].map((access) => ({
+    ...toDriveAccess(access),
+    canChangeRole: access["can_change_role"],
+    email: access.email ?? undefined,
+    isOutsideOrganization: access["is_outside_organization"] ?? undefined,
+    kind: access.kind,
+    name: access.name ?? undefined,
+  })),
 }));
 
 export const visiblePages = zVisiblePages.transform((listed) => ({

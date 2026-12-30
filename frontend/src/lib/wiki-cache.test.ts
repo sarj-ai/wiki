@@ -378,11 +378,8 @@ function cachePlan(): QueryClient {
   const qc = new QueryClient();
   const plan: OwnPage = {
     access: {
-      allowsComments: true,
-      canBeChanged: true,
       groups: [],
       hasOtherAccess: false,
-      hasRolesSetInDrive: false,
       organization: false,
       people: [],
     },

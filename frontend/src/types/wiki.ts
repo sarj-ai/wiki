@@ -13,6 +13,7 @@ import type {
   fileResponse,
   folderIcon,
   ownPage,
+  pageSharing,
   preferences,
   proposedSkill,
   searchResult,
@@ -63,3 +64,11 @@ export type Skill = SkillCatalog["skills"][number];
 export type ProposedSkill = z.output<typeof proposedSkill>;
 export type OwnPage = z.output<typeof ownPage>;
 export type PageAccess = OwnPage["access"];
+export type PageSharing = z.output<typeof pageSharing>;
+export type PersonOrGroupAccess = PageSharing["peopleAndGroups"][number];
+export type OutsideAccess = PageSharing["openedOutside"][number];
+export type PageRole = PersonOrGroupAccess["role"];
+export type DriveAccess = Pick<
+  PersonOrGroupAccess,
+  "comesFromFolder" | "expiresAt" | "id" | "isSearchable" | "role"
+>;
