@@ -43,7 +43,9 @@ _refresh_cookie = APIKeyCookie(
 
 @router.get("/login", include_in_schema=False)
 async def login(
-    _request: Request, configuration: Annotated[Settings, Depends(settings_dep)]
+    configuration: Annotated[Settings, Depends(settings_dep)],
+    *,
+    reconnect: bool = False,
 ) -> RedirectResponse:
     state = secrets.token_urlsafe(32)
     oauth_params: dict[str, str] = {
@@ -52,9 +54,10 @@ async def login(
         "response_type": "code",
         "scope": " ".join(OAUTH_SCOPES),
         "access_type": "offline",
-        "prompt": "consent",
         "state": state,
     }
+    if reconnect:
+        oauth_params["prompt"] = "consent"
     response = RedirectResponse(url=f"{GOOGLE_AUTH_URL}?{urlencode(oauth_params)}")
     response.delete_cookie(key="oauth_state", path="/")
     response.set_cookie(
@@ -114,9 +117,11 @@ async def callback(
 async def logout(
     request: Request,
     auth: Annotated[AuthService, Depends(auth_service_dep)],
+    *,
+    disconnect: bool = True,
 ) -> JSONResponse:
     token = request.cookies.get("refresh_token") or optional_access_token(request)
-    await auth.revoke_session(token)
+    await auth.revoke_session(token, disconnect=disconnect)
     response = JSONResponse(content={"message": "logged out"})
     clear_auth_cookies(response, domain=settings.COOKIE_DOMAIN)
     response.headers["Cache-Control"] = "no-store"

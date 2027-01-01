@@ -76,7 +76,7 @@ class BrowserAuth(AuthService):
         pytest.fail("Unexpected browser refresh")
 
     @override
-    async def revoke_session(self, access_token: str | None) -> None:
+    async def revoke_session(self, access_token: str | None, *, disconnect: bool = True) -> None:
         pytest.fail("Unexpected global logout")
 
 

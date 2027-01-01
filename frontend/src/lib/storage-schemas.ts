@@ -47,6 +47,7 @@ export const SidebarStateCookieSchema = z
   .transform((v) => v === "true");
 
 export const AuthErrorParamSchema = z.enum([
+  "reconnect",
   "domain_restricted",
   "auth_failed",
   "server_error",

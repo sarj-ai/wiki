@@ -250,7 +250,8 @@ export function makeWikiApi(client?: Client) {
     listSortOrders: async (): Promise<SortOrder[]> =>
       call(listSortOrders, {}, SortOrdersSchema),
 
-    logout: async (): Promise<void> => call(logoutRequest, {}),
+    logout: async (disconnect = true): Promise<void> =>
+      call(logoutRequest, { query: { disconnect } }),
 
     moveFile: async (
       fileId: string,

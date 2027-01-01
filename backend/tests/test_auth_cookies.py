@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import parse_qs, urlsplit
+
 from fastapi import Response
 from httpx import ASGITransport, AsyncClient
 
@@ -96,6 +98,9 @@ async def test_oauth_state_cookie_never_carries_domain() -> None:
             response = await client.get("/auth/login", follow_redirects=False)
     finally:
         app.dependency_overrides.pop(settings_dep, None)
+    query = parse_qs(urlsplit(response.headers["location"]).query)
+    assert "prompt" not in query
+    assert query["access_type"] == ["offline"]
     state_cookies = [
         v for k, v in response.headers.multi_items() if k == "set-cookie" and "oauth_state=" in v
     ]
@@ -136,3 +141,14 @@ async def test_oauth_callback_clears_state_cookie_after_failure() -> None:
         "oauth_state=" in cookie and "Max-Age=0" in cookie and "Path=/auth/callback" in cookie
         for cookie in response.headers.get_list("set-cookie")
     )
+
+
+async def test_reconnect_explicitly_requests_consent() -> None:
+    from app.main import app
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/auth/login?reconnect=true", follow_redirects=False)
+    query = parse_qs(urlsplit(response.headers["location"]).query)
+    assert query["prompt"] == ["consent"]
+    assert query["access_type"] == ["offline"]
+    assert query["state"] == [response.cookies["oauth_state"]]

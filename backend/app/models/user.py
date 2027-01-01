@@ -50,6 +50,7 @@ class User(Base):
     display_name: Mapped[str | None] = mapped_column(Text)
     avatar_url: Mapped[str | None] = mapped_column(Text)
     encrypted_access_token: Mapped[str | None] = mapped_column(Text)
+    dormant_google_grant: Mapped[str | None] = mapped_column(Text)
     encrypted_refresh_token: Mapped[str | None] = mapped_column(Text)
     google_access_token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     google_token_generation: Mapped[int] = mapped_column(

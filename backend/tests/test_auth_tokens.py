@@ -260,3 +260,26 @@ async def test_google_revocation_failures_are_observed_after_local_logout(
     assert all(refresh_token not in message for message in messages)
     assert all("synthetic provider detail" not in message for message in messages)
     assert all("synthetic transport failure" not in message for message in messages)
+
+
+async def test_logout_disables_live_grant_without_disconnect() -> None:
+    fixture = _user_and_session()
+    fixture.user.google_token_generation = 1
+    saved = encrypt_text("synthetic-refresh")
+    fixture.user.encrypted_refresh_token = saved
+    fixture.user.encrypted_access_token = encrypt_text("synthetic-access")
+    fixture.user.google_access_token_expires_at = datetime.now(UTC) + timedelta(hours=1)
+    service = _SessionService(fixture.user, fixture.session)
+    token = create_access_token(UserId(fixture.user.id), fixture.session.id)
+    await service.revoke_session(token, disconnect=False)
+    assert fixture.session.revoked_at is not None
+    assert fixture.user.token_version == 1
+    assert fixture.user.google_token_generation == 2
+    assert fixture.user.dormant_google_grant == saved
+    assert fixture.user.encrypted_access_token is None
+    assert fixture.user.encrypted_refresh_token is None
+    assert fixture.user.google_access_token_expires_at is None
+    with pytest.raises(TokenRevokedError):
+        await service.resolve_current_user(token)
+    await service.revoke_session(token)
+    assert fixture.user.dormant_google_grant == saved
