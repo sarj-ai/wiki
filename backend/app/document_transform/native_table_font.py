@@ -29,7 +29,11 @@ from app.document_transform.ir import (
     has_arabic_letter,
     utf16_length,
 )
-from app.document_transform.native_code_source import RESTORED_CODE_FONT, is_unstyled_yaml
+from app.document_transform.native_code_source import (
+    RESTORED_CODE_FONT,
+    lost_code_font_lines,
+    native_code_groups,
+)
 from app.document_transform.native_fonts.context import resolve_native_font_values
 from app.document_transform.native_pasted_tables import (
     CellPosition,
@@ -348,8 +352,10 @@ def plan_table_fonts(
         *_body_targets(document, authored_size_starts, _plan_authored_size_paragraph),
     )
     proof_headings = _heading_targets(document, heading_styles or {})
-    proof_code = _body_targets(document, code_block_starts, _plan_code_block)
-    proof_blanks = _blank_spacer_targets(document)
+    proof_code = _code_block_targets(document, code_block_starts)
+    proof_blanks = _blank_spacer_targets(
+        document, frozenset((target.tab_id, target.body_ordinal) for target in proof_code)
+    )
     projected = _project(document, proof_tables, proof_targets, applied=False)
     _project_lists(projected, proof_lists, applied=False)
     _project_script_paragraphs(projected, proof_paragraphs, applied=False)
@@ -451,14 +457,34 @@ def _body_requests(plan: TableFontPlan) -> list[_Json]:
             requests.append(_script_layout_request(paragraph))
     for heading in plan.headings:
         requests.extend(ruled_heading_requests(heading))
-    for block in plan.code_blocks:
+    for block in _adjacent_restored_code(plan.code_blocks):
         requests.extend(_code_block_requests(block))
     requests.extend(_blank_spacer_request(blank) for blank in plan.blank_spacers)
     return requests
 
 
+def _adjacent_restored_code(targets: tuple[CodeBlockTarget, ...]) -> list[CodeBlockTarget]:
+    merged: list[CodeBlockTarget] = []
+    for target in targets:
+        previous = merged[-1] if merged else None
+        if (
+            previous is not None
+            and previous.restore_font
+            and target.restore_font
+            and (previous.tab_id, previous.end + 1) == (target.tab_id, target.start)
+        ):
+            merged[-1] = previous.model_copy(update={"end": target.end})
+        else:
+            merged.append(target)
+    return merged
+
+
 def _code_block_requests(target: CodeBlockTarget) -> list[_Json]:
-    block: _Json = {"tabId": target.tab_id, "startIndex": target.start, "endIndex": target.end}
+    block: _Json = {
+        "tabId": target.tab_id,
+        "startIndex": target.start,
+        "endIndex": max(target.end, target.start + 1),
+    }
     style: _Json = {
         "keepLinesTogether": True,
         "shading": {"backgroundColor": _rgb_color(target.shade)},
@@ -1809,7 +1835,7 @@ def _paragraph_count(value: JsonValue) -> int:
             return 0
 
 
-def _table_position_known(content: list[JsonValue], ordinal: int) -> bool:
+def _table_position_known(content: Sequence[JsonValue], ordinal: int) -> bool:
     table = obj(content[ordinal])
     start, end = table.get("startIndex"), table.get("endIndex")
     if type(start) is not int or type(end) is not int:
@@ -2110,7 +2136,9 @@ def _planned_color(target: ListFontTarget | ScriptParagraphTarget) -> str | None
     return target.color if isinstance(target, ScriptParagraphTarget) else None
 
 
-def _blank_spacer_targets(document: _Json) -> tuple[BlankSpacerTarget, ...]:
+def _blank_spacer_targets(
+    document: _Json, code_lines: frozenset[tuple[DocsTabId, int]]
+) -> tuple[BlankSpacerTarget, ...]:
     targets: list[BlankSpacerTarget] = []
     for tab_id, tab in _tabs(document).items():
         content = array(obj(tab.get("body", {})).get("content", []))
@@ -2123,7 +2151,7 @@ def _blank_spacer_targets(document: _Json) -> tuple[BlankSpacerTarget, ...]:
                 source_element=deepcopy(obj(content[ordinal])),
             )
             for ordinal in range(1, len(content) - 1)
-            if _imported_blank_spacer(content, ordinal)
+            if (tab_id, ordinal) not in code_lines and _imported_blank_spacer(content, ordinal)
         )
     return tuple(targets)
 
@@ -2239,26 +2267,64 @@ def _project_script_paragraphs(
             raise ValueError
 
 
-def _plan_code_block(
-    _document: _Json, tab_id: DocsTabId, content: list[JsonValue], ordinal: int
-) -> CodeBlockTarget | None:
-    element = obj(content[ordinal])
-    restore_font = is_unstyled_yaml(element)
-    if (
-        not (restore_font or _plain_code_paragraph(obj(element["paragraph"])))
-        or not _table_position_known(content, ordinal)
-        or DOCS_CODE_BLOCK_BOUNDARY in json.dumps(content, ensure_ascii=False)
-    ):
-        return None
-    return CodeBlockTarget(
-        tab_id=tab_id,
-        body_ordinal=ordinal,
-        start=integer(element["startIndex"]),
-        end=integer(element["endIndex"]) - 1,
-        shade=_COLORS.subtle,
-        source_element=deepcopy(element),
-        restore_font=restore_font,
-    )
+def _code_block_targets(
+    document: _Json, starts: frozenset[tuple[DocsTabId, int]]
+) -> tuple[CodeBlockTarget, ...]:
+    if not starts:
+        return ()
+    repaired = _font_loss_by_code_line(document, starts)
+    native_block_tabs = {
+        tab_id
+        for tab_id, tab in _tabs(document).items()
+        if DOCS_CODE_BLOCK_BOUNDARY in json.dumps(tab.get("body", {}), ensure_ascii=False)
+    }
+
+    def plan(
+        _document: _Json, tab_id: DocsTabId, content: Sequence[JsonValue], ordinal: int
+    ) -> CodeBlockTarget | None:
+        element = obj(content[ordinal])
+        paragraph = obj(element["paragraph"])
+        start = integer(element["startIndex"])
+        restore_font = repaired.get((tab_id, start))
+        if restore_font is None:
+            shadeable = _plain_code_paragraph(paragraph)
+        else:
+            shadeable = restore_font or _code_block_layout_unset(
+                obj(paragraph.get("paragraphStyle", {}))
+            )
+        if (
+            not shadeable
+            or tab_id in native_block_tabs
+            or not _table_position_known(content, ordinal)
+        ):
+            return None
+        return CodeBlockTarget(
+            tab_id=tab_id,
+            body_ordinal=ordinal,
+            start=start,
+            end=integer(element["endIndex"]) - 1,
+            shade=_COLORS.subtle,
+            source_element=deepcopy(element),
+            restore_font=bool(restore_font),
+        )
+
+    return _body_targets(document, starts | repaired.keys(), plan)
+
+
+def _font_loss_by_code_line(
+    document: _Json, starts: frozenset[tuple[DocsTabId, int]]
+) -> dict[tuple[DocsTabId, int], bool]:
+    lines: dict[tuple[DocsTabId, int], bool] = {}
+    for group in native_code_groups(document):
+        lost = lost_code_font_lines(group)
+        if not lost:
+            continue
+        block = {
+            (item.tab_id, integer(item.element["startIndex"])): item for item in group.paragraphs
+        }
+        if all(anchor in starts or item.text == "\n" for anchor, item in block.items()):
+            lines.update((anchor, item in lost) for anchor, item in block.items())
+    return lines
 
 
 def _plain_code_paragraph(paragraph: _Json) -> bool:
