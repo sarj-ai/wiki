@@ -8,7 +8,7 @@ import uuid
 import httpx
 import pytest
 
-from app.auth.errors import AuthFailedError
+from app.auth.errors import AuthFailedError, GoogleConsentRequiredError
 from app.auth.service import GoogleAuthService, GoogleIdentity, GoogleTokens
 from app.identifiers import GoogleUserId, UserId
 from app.models.user import User
@@ -45,6 +45,16 @@ class _IdentityAuthService(GoogleAuthService):
         )
         self.subject_user = subject_user
         self.email_user = email_user
+
+    async def returning_login(self, email: str) -> User:
+        return await self._upsert_user(
+            _userinfo(email=email, google_id="same"),
+            GoogleTokens(
+                access_token=secrets.token_urlsafe(),
+                refresh_token=None,
+                expires_at=datetime.now(UTC) + timedelta(hours=1),
+            ),
+        )
 
     @override
     async def _find_identity_users(self, *, google_id: GoogleUserId, email: str) -> list[User]:
@@ -147,3 +157,13 @@ async def test_unverified_or_missing_google_email_fails_auth(
         )
         with pytest.raises(AuthFailedError, match="could not be verified"):
             await service._fetch_userinfo("google-access-token")
+
+
+async def test_missing_google_grant_requires_reconnect_before_commit() -> None:
+    user = _user(email="member@sarj.ai", google_id="same")
+    user.encrypted_refresh_token = None
+    db = _FakeDb()
+    service = _IdentityAuthService(db, subject_user=user, email_user=user)
+    with pytest.raises(GoogleConsentRequiredError):
+        await service.returning_login(user.email)
+    assert db.commits == 0

@@ -51,10 +51,12 @@ export async function getRecentDocumentAliasesAction(
 }
 
 // react-doctor-disable-next-line server-auth-actions -- The backend logout call authenticates the caller before this action clears only that caller's cookies.
-export async function logoutAction(): Promise<ActionResult<null>> {
+export async function logoutAction(
+  disconnect = true,
+): Promise<ActionResult<null>> {
   return resultOf(async () => {
     try {
-      await serverWikiApi.logout();
+      await serverWikiApi.logout(disconnect);
     } finally {
       await clearSessionCookies();
     }

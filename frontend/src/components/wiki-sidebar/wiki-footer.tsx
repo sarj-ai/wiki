@@ -1,7 +1,14 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, LogOut, Moon, Settings, Sun } from "lucide-react";
+import {
+  ChevronsUpDown,
+  Unlink,
+  LogOut,
+  Moon,
+  Settings,
+  Sun,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRef, useState } from "react";
 
@@ -29,11 +36,11 @@ import { usePreferencesDialogOutlet } from "./preferences-dialog-outlet";
 export function WikiFooter() {
   const user = useCurrentUser().data ?? null;
   const queryClient = useQueryClient();
-  const logout = async () => {
+  const logout = async (disconnect = false) => {
     const userId = user?.id ?? null;
     clearAuthenticatedSession(queryClient, userId);
     broadcastSessionClear();
-    await apiLogout();
+    await apiLogout(disconnect);
     window.location.replace("/login");
   };
   const { resolvedTheme, setTheme } = useTheme();
@@ -143,11 +150,21 @@ export function WikiFooter() {
             <DropdownMenuItem
               className="text-destructive focus:text-destructive flex items-center gap-2 text-sm"
               onSelect={() => {
-                void logout();
+                void logout().catch(() => window.location.replace("/login"));
               }}
             >
               <LogOut className="size-4" />
               Log out
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                void logout(true).catch(() =>
+                  window.location.replace("/login"),
+                );
+              }}
+            >
+              <Unlink className="size-4" />
+              Disconnect Google and log out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

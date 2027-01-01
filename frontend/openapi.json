@@ -4660,6 +4660,18 @@
     "/auth/logout": {
       "post": {
         "operationId": "logout",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "disconnect",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Disconnect",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4678,6 +4690,16 @@
               }
             },
             "description": "Session revoked."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Logout",

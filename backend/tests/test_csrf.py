@@ -157,20 +157,28 @@ async def test_auth_cookie_mutations_are_guarded_in_application(
     assert valid.status_code == 200
 
 
-async def test_bearer_logout_without_origin_is_allowed_and_revokes_token() -> None:
+@pytest.mark.parametrize(
+    ("path", "disconnect"),
+    [("/auth/logout", True), ("/auth/logout?disconnect=false", False)],
+)
+async def test_bearer_logout_without_origin_is_allowed_and_revokes_token(
+    path: str, *, disconnect: bool
+) -> None:
     from app.main import app
 
     auth = _auth_service()
     app.dependency_overrides[auth_service_dep] = lambda: auth
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
-            "/auth/logout",
+            path,
             headers={"Authorization": "Bearer server-action-token"},
         )
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
-    recorded_awaits(auth.revoke_session).assert_awaited_once_with("server-action-token")
+    recorded_awaits(auth.revoke_session).assert_awaited_once_with(
+        "server-action-token", disconnect=disconnect
+    )
 
 
 @pytest.mark.parametrize(

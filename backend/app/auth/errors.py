@@ -9,6 +9,10 @@ class AuthFailedError(AuthError):
     redirect_key = "auth_failed"
 
 
+class GoogleConsentRequiredError(AuthFailedError):
+    redirect_key = "reconnect"
+
+
 class DomainRestrictedError(AuthError):
     redirect_key = "domain_restricted"
 

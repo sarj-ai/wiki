@@ -30,7 +30,7 @@ from app.models.wiki import DocumentAlias
 
 
 _BACKEND = Path(__file__).parents[1]
-_HEAD = "0032_published_pages"
+_HEAD = "0033_dormant_google_grant"
 
 
 @runtime_checkable
@@ -86,7 +86,10 @@ def test_seed_revision_preserves_history_without_seeding_or_deleting_aliases() -
     assert scripts.get_heads() == [_HEAD]
     head = scripts.get_revision(_HEAD)
     assert head is not None
-    assert head.down_revision == "0031_model_batches"
+    assert head.down_revision == "0032_published_pages"
+    pages = scripts.get_revision("0032_published_pages")
+    assert pages is not None
+    assert pages.down_revision == "0031_model_batches"
     batches = scripts.get_revision("0031_model_batches")
     assert batches is not None
     assert batches.down_revision == "0030_native_oauth_invariants"
@@ -143,14 +146,14 @@ async def test_fresh_migrations_and_oauth_support_only_the_configured_company_do
             assert "ck_users_email_domain" not in {check["name"] for check in checks}
             await connection.run_sync(_drop_obsolete_check_again)
 
-        def provider(email: str) -> httpx.MockTransport:
+        def provider(email: str, *, returning: bool = False) -> httpx.MockTransport:
             def respond(request: httpx.Request) -> httpx.Response:
                 if str(request.url) == GOOGLE_OAUTH_URL:
                     return httpx.Response(
                         200,
                         json={
                             "access_token": "test-google-access",
-                            "refresh_token": "test-google-refresh",
+                            **({} if returning else {"refresh_token": "test-google-refresh"}),
                             "expires_in": 3600,
                         },
                     )
@@ -173,6 +176,12 @@ async def test_fresh_migrations_and_oauth_support_only_the_configured_company_do
             assert session.user_id == user.id
             assert decode_token(result.jwt_access).sub == user.id
             assert decode_token(result.jwt_refresh).sub == user.id
+            saved = user.encrypted_refresh_token
+            assert saved
+            await auth.revoke_session(result.jwt_refresh, disconnect=False)
+            assert session.revoked_at is not None
+            assert user.encrypted_refresh_token is None
+            assert user.dormant_google_grant == saved
 
         for rejected in (
             "member@sarj.ai",
@@ -187,5 +196,15 @@ async def test_fresh_migrations_and_oauth_support_only_the_configured_company_do
                     "member@example.org"
                 ]
                 assert len(list((await db.execute(select(UserSession))).scalars())) == 1
+
+        async with (
+            sessions() as db,
+            httpx.AsyncClient(transport=provider("member@example.org", returning=True)) as client,
+        ):
+            auth = GoogleAuthService(db, client)
+            second = await auth.exchange_code_for_session("new-code", "new-state", "new-state")
+            returning_user = await auth.resolve_current_user(second.jwt_access)
+            assert returning_user.encrypted_refresh_token == saved
+            assert returning_user.dormant_google_grant is None
     finally:
         await engine.dispose()

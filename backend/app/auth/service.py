@@ -20,6 +20,7 @@ from app.auth.errors import (
     AuthError,
     AuthFailedError,
     DomainRestrictedError,
+    GoogleConsentRequiredError,
     InvalidTokenError,
     TokenRevokedError,
 )
@@ -78,7 +79,9 @@ class AuthService(ABC):
     async def refresh_session(self, refresh_token: str) -> AuthSession: ...
 
     @abstractmethod
-    async def revoke_session(self, access_token: str | None) -> None: ...
+    async def revoke_session(
+        self, access_token: str | None, *, disconnect: bool = True
+    ) -> None: ...
 
     @abstractmethod
     async def resolve_current_user(self, jwt_token: str) -> User: ...
@@ -151,7 +154,7 @@ class GoogleAuthService(AuthService):
         return self._encode_session(user, session.id, refresh_jti)
 
     @override
-    async def revoke_session(self, access_token: str | None) -> None:
+    async def revoke_session(self, access_token: str | None, *, disconnect: bool = True) -> None:
         if access_token is None:
             return
         user: User | None = None
@@ -160,9 +163,15 @@ class GoogleAuthService(AuthService):
             payload = decode_token(access_token)
             session = await self._load_session(payload.sid, for_update=True)
             user = await self._load_user(payload.sub)
-            if session is None or user is None or session.user_id != user.id:
+            if (
+                session is None
+                or user is None
+                or session.user_id != user.id
+                or session.revoked_at is not None
+                or payload.tv != user.token_version
+            ):
                 return
-            await self._revoke_user_session(user, session)
+            await self._revoke_user_session(user, session, disconnect=disconnect)
             revoked = True
         if not revoked:
             logger.warning("logout: session revocation failed; proceeding to clear cookies")
@@ -205,16 +214,21 @@ class GoogleAuthService(AuthService):
         row = (await self._db.execute(statement)).one_or_none()
         return AccessIdentity(session=row[0], user=row[1]) if row is not None else None
 
-    async def _revoke_user_session(self, user: User, session: UserSession) -> None:
+    async def _revoke_user_session(
+        self, user: User, session: UserSession, *, disconnect: bool
+    ) -> None:
         now = datetime.now(UTC)
         refresh_token = (
-            decrypt_text(user.encrypted_refresh_token) if user.encrypted_refresh_token else None
+            decrypt_text(user.encrypted_refresh_token)
+            if disconnect and user.encrypted_refresh_token
+            else None
         )
         session.revoked_at = now
         session.updated_at = now
         user.token_version += 1
         user.google_token_generation += 1
         user.encrypted_access_token = None
+        user.dormant_google_grant = None if disconnect else user.encrypted_refresh_token
         user.encrypted_refresh_token = None
         user.google_access_token_expires_at = None
         user.google_refresh_lease_owner = None
@@ -295,6 +309,10 @@ class GoogleAuthService(AuthService):
         user = await self._resolve_identity_user(google_id=info.google_id, email=info.email)
         encrypted_access = encrypt_text(tokens.access_token)
         encrypted_refresh = encrypt_text(tokens.refresh_token) if tokens.refresh_token else None
+        if encrypted_refresh is None and user is not None:
+            encrypted_refresh = user.encrypted_refresh_token or user.dormant_google_grant
+        if not encrypted_refresh:
+            raise GoogleConsentRequiredError
         if user is None:
             user = User(
                 email=info.email,
@@ -312,8 +330,8 @@ class GoogleAuthService(AuthService):
             user.avatar_url = info.avatar_url
             user.encrypted_access_token = encrypted_access
             user.google_access_token_expires_at = tokens.expires_at
-            if encrypted_refresh is not None:
-                user.encrypted_refresh_token = encrypted_refresh
+            user.encrypted_refresh_token = encrypted_refresh
+            user.dormant_google_grant = None
             user.google_token_generation = (user.google_token_generation or 0) + 1
             user.google_refresh_lease_owner = None
             user.google_refresh_lease_until = None

@@ -214,8 +214,8 @@ async def test_google_token_invariants_preserve_refresh_and_reject_contradiction
         await asyncio.to_thread(_upgrade, dsn, "0026_retire_oauth_proxy")
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         async with sessions.begin() as db:
-            db.add(
-                User(
+            await db.execute(
+                insert(User).values(
                     id=owner,
                     email="credential@example.com",
                     google_id="credential",
@@ -291,8 +291,10 @@ async def test_review_migration_preserves_expired_execution_and_refuses_lossy_do
             mode=TransformMode.FORMAT,
         )
         async with sessions() as session:
-            session.add(
-                User(id=owner, email=f"qa-{owner}@sarj.ai", google_id=GoogleUserId(str(owner)))
+            await session.execute(
+                insert(User).values(
+                    id=owner, email=f"qa-{owner}@sarj.ai", google_id=GoogleUserId(str(owner))
+                )
             )
             await session.commit()
             service = PostgresTaskService(db=session)
@@ -360,8 +362,10 @@ async def test_downgrade_refuses_active_work_and_new_checkpoint_formats(blocker:
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         owner = UserId(uuid.uuid7())
         async with sessions() as session:
-            session.add(
-                User(id=owner, email=f"qa-{owner}@sarj.ai", google_id=GoogleUserId(str(owner)))
+            await session.execute(
+                insert(User).values(
+                    id=owner, email=f"qa-{owner}@sarj.ai", google_id=GoogleUserId(str(owner))
+                )
             )
             await session.commit()
             service = PostgresTaskService(db=session)
