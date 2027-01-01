@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, NamedTuple, Self, override
+from typing import Any, NamedTuple, Self, TypedDict, Unpack, override
 import uuid
 
 from googleapiclient.errors import HttpError
@@ -14,6 +14,7 @@ from app.aliases.errors import AliasNotFoundError
 from app.aliases.service import PostgresAliasService
 from app.drive.pagination import PageToken
 from app.drive.schemas import (
+    MIME_FOLDER,
     DriveNode,
     DrivePermissionsPage,
     DriveSummary,
@@ -144,10 +145,13 @@ async def test_http_errors_map_to_drive_upstream(
 
 async def test_create_success_returns_file_response(monkeypatch: pytest.MonkeyPatch) -> None:
     class _FakeFiles:
-        def create(self, **_: Any) -> Self:
+        def get(self, **request: Unpack[_ParentLookup]) -> _Reply:
+            return _create_destination(folder_id=request["fileId"], drive_id=DriveId("d1"))
+
+        def create(self, **_request: Unpack[_GoogleCreateRequest]) -> Self:
             return self
 
-        def execute(self) -> dict[str, Any]:
+        def execute(self) -> dict[str, JsonValue]:
             return {
                 "id": "new-id",
                 "name": "Doc",
@@ -367,28 +371,32 @@ async def test_get_accessible_many_resolves_membership_as_one_batch(
 
 
 async def test_create_does_not_retry_ambiguous_5xx(monkeypatch: pytest.MonkeyPatch) -> None:
-    attempts = {"create": 0}
-
     class _FakeFiles:
-        def create(self, **_: Any) -> Self:
+        def __init__(self) -> None:
+            self.attempts = 0
+
+        def files(self) -> Self:
             return self
 
-        def execute(self) -> dict[str, Any]:
-            attempts["create"] += 1
+        def get(self, **request: Unpack[_ParentLookup]) -> _Reply:
+            return _create_destination(folder_id=request["fileId"], drive_id=DriveId("d1"))
+
+        def create(self, **_request: Unpack[_GoogleCreateRequest]) -> Self:
+            return self
+
+        def execute(self) -> dict[str, JsonValue]:
+            self.attempts += 1
             raise _make_http_error(500)
 
-    class _FakeClient:
-        def files(self) -> _FakeFiles:
-            return _FakeFiles()
-
-    _patch_client(monkeypatch, _FakeClient())
+    fake_files = _FakeFiles()
+    _patch_client(monkeypatch, fake_files)
     with pytest.raises(DriveUpstreamError):
         await _svc("d1").create(
             parent_folder_id=FileId("p"),
             name="Doc",
             mime_type="application/vnd.google-apps.document",
         )
-    assert attempts["create"] == 1
+    assert fake_files.attempts == 1
 
 
 async def test_task_recovery_uses_user_corpus_for_my_drive(
@@ -1020,3 +1028,106 @@ async def test_get_rejects_non_member_shared_drive(
     _patch_client(monkeypatch, _FakeClient())
     with pytest.raises(FileNotInScopeError):
         await _svc("other-drive").get(FileId("foreign-file"))
+
+
+@pytest.mark.parametrize(
+    ("drive_id", "mime_type", "can_add_children"),
+    [
+        (DriveId("outside-drive"), MIME_FOLDER, True),
+        (DriveId("d1"), "application/vnd.google-apps.document", True),
+        (DriveId("d1"), MIME_FOLDER, False),
+    ],
+    ids=["outside-wiki", "not-a-folder", "cannot-add-children"],
+)
+async def test_create_rejects_unavailable_destination_before_writing(
+    monkeypatch: pytest.MonkeyPatch, drive_id: DriveId, mime_type: str, can_add_children: bool
+) -> None:
+    class _FakeFiles:
+        def files(self) -> Self:
+            return self
+
+        def get(self, **request: Unpack[_ParentLookup]) -> _Reply:
+            return _create_destination(
+                folder_id=request["fileId"],
+                drive_id=drive_id,
+                mime_type=mime_type,
+                can_add_children=can_add_children,
+            )
+
+        def create(self, **_request: Unpack[_GoogleCreateRequest]) -> _Reply:
+            msg = "The destination check must happen before the Google create call"
+            raise AssertionError(msg)
+
+    _patch_client(monkeypatch, _FakeFiles())
+
+    with pytest.raises(FileNotInScopeError):
+        await _svc("d1").create(
+            parent_folder_id=FileId("p"),
+            name="Doc",
+            mime_type="application/vnd.google-apps.document",
+        )
+
+
+async def test_create_accepts_the_my_drive_root_alias(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _PersonalDrive(GoogleDriveService):
+        @override
+        async def list_drives(self) -> list[DriveSummary]:
+            return [DriveSummary(id=DriveId("my-root"), name="My Drive", is_personal=True)]
+
+    class _FakeFiles:
+        def files(self) -> Self:
+            return self
+
+        def get(self, **request: Unpack[_ParentLookup]) -> _Reply:
+            assert request["fileId"] == FileId("my-root")
+            return _create_destination(folder_id=FileId("my-root"), drive_id=None)
+
+        def create(self, **request: Unpack[_GoogleCreateRequest]) -> _Reply:
+            assert request["body"]["parents"] == ["my-root"]
+            return _Reply(
+                {
+                    "id": "new-file",
+                    "name": "Doc",
+                    "mimeType": "application/vnd.google-apps.document",
+                    "parents": ["my-root"],
+                }
+            )
+
+    _patch_client(monkeypatch, _FakeFiles())
+    user = _user()
+    service = GoogleFilesService(user=user, drive=_PersonalDrive(user))
+
+    result = await service.create(FileId("root"), "Doc", "application/vnd.google-apps.document")
+
+    assert result.drive_id == DriveId("my-root")
+    assert result.parent_folder_id == FileId("my-root")
+
+
+class _ParentLookup(TypedDict):
+    fileId: FileId
+    fields: str
+    supportsAllDrives: bool
+
+
+class _GoogleCreateRequest(TypedDict):
+    body: dict[str, JsonValue]
+    fields: str
+    supportsAllDrives: bool
+
+
+def _create_destination(
+    *,
+    folder_id: FileId,
+    drive_id: DriveId | None,
+    mime_type: str = MIME_FOLDER,
+    can_add_children: bool = True,
+) -> _Reply:
+    return _Reply(
+        {
+            "id": folder_id,
+            "name": "Destination",
+            "mimeType": mime_type,
+            "driveId": drive_id,
+            "capabilities": {"canAddChildren": can_add_children},
+        }
+    )

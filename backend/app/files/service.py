@@ -37,7 +37,7 @@ from app.files.errors import (
     UnsupportedMimeError,
 )
 from app.files.schemas import DeleteResult, FileResponse, MoveResult
-from app.identifiers import DriveId, FileId, TaskId
+from app.identifiers import DriveId, FileId, TaskId, root_folder_id
 from app.models.user import User
 
 
@@ -203,11 +203,7 @@ class GoogleFilesService(FilesService):
 
     @override
     async def create(self, parent_folder_id: FileId, name: str, mime_type: str) -> FileResponse:
-        if mime_type not in NAVIGATOR_SUPPORTED_MIME_TYPES:
-            msg = f"Unsupported mimeType: {mime_type}"
-            raise UnsupportedMimeError(msg)
-        result = await asyncio.to_thread(self._create_sync, parent_folder_id, name, mime_type)
-        return await self._normalize_member_drive(result)
+        return await self._create_in_folder(parent_folder_id, name, mime_type)
 
     @override
     async def create_tracked(
@@ -217,16 +213,33 @@ class GoogleFilesService(FilesService):
         mime_type: str,
         task_id: TaskId,
     ) -> FileResponse:
+        return await self._create_in_folder(parent_folder_id, name, mime_type, task_id=task_id)
+
+    async def _create_in_folder(
+        self,
+        parent_folder_id: FileId,
+        name: str,
+        mime_type: str,
+        *,
+        task_id: TaskId | None = None,
+    ) -> FileResponse:
         if mime_type not in NAVIGATOR_SUPPORTED_MIME_TYPES:
             msg = f"Unsupported mimeType: {mime_type}"
             raise UnsupportedMimeError(msg)
+        if task_id is None and parent_folder_id == "root":
+            drives = await self._drive.list_drives()
+            personal_drive = next((drive for drive in drives if drive.is_personal), None)
+            if personal_drive is None:
+                msg = "Destination does not accept new files"
+                raise FileNotInScopeError(msg)
+            parent_folder_id = root_folder_id(personal_drive.id)
         destination = await self.get(parent_folder_id)
         if destination.mime_type != MIME_FOLDER or not destination.can_add_children:
             msg = "Destination does not accept new files"
             raise FileNotInScopeError(msg)
         result = await asyncio.to_thread(
             self._create_sync,
-            parent_folder_id,
+            destination.id,
             name,
             mime_type,
             task_id,
