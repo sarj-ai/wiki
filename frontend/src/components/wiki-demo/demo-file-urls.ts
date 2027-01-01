@@ -27,7 +27,6 @@ const PUBLIC_FILE_ALIASES: ReadonlyMap<string, string> = new Map([
   ["1sOpAx9F5lZsZhzxK7ciM5CKog45UQ0M-Pne8zE0DGBo", DEFAULT_DEMO_ID],
   ["1NQ3WcuEHQ8IvzbK7A8ZSV5e5eKL4n25aW83oBEvUR1c", DEFAULT_DEMO_ID],
   ["12M9C0VB90yj2zoaowlshi7papBMfoFhJlroYr4lTDKQ", "ai-draft"],
-  ["1BDbrvpKtmGG57TzGNnCxIChxztmfssUwJNxA44SwSVI", "latency-workbook"],
   ["1OABiTptZ9hM6NOoa5FCLR8OoTEVg7VU6EdE0JTZIt4I", "ai-draft"],
 ]);
 
