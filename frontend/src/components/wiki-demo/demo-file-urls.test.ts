@@ -109,10 +109,6 @@ describe("public sample document links", () => {
       "/demo?file=product-roadmap-after",
     ],
     ["12M9C0VB90yj2zoaowlshi7papBMfoFhJlroYr4lTDKQ", "/demo?file=ai-draft"],
-    [
-      "1BDbrvpKtmGG57TzGNnCxIChxztmfssUwJNxA44SwSVI",
-      "/demo?file=latency-workbook",
-    ],
     ["1OABiTptZ9hM6NOoa5FCLR8OoTEVg7VU6EdE0JTZIt4I", "/demo?file=ai-draft"],
   ])("preserves the published public link /d/%s", (id, expected) => {
     expect(demoHrefForDocumentPath(`/d/${id}`)).toBe(expected);
@@ -133,6 +129,8 @@ describe("public sample document links", () => {
 
   it.each([
     "/d/private-document",
+    "/d/1BDbrvpKtmGG57TzGNnCxIChxztmfssUwJNxA44SwSVI",
+    "/d/1YdtEf6kXaO5t9-hg9BD4o7QExJsikqfmhoiTSDP0oP0",
     "/d/public-document/edit",
     "/d/%70ublic-document",
     "/go/public-document",
@@ -143,21 +141,13 @@ describe("public sample document links", () => {
 });
 
 describe("public sample download URL boundary", () => {
-  it("uses native Docs and Sheets with their Office exports", () => {
+  it("uses the native Docs preview and Office export for the draft", () => {
     const draft = demoFileFor("ai-draft");
-    const workbook = demoFileFor("latency-workbook");
     expect(demoPreviewUrl(draft)).toBe(
       "https://docs.google.com/document/d/1ld4ojYAI6fZwS0NTqkz6DVNx12Mdypsv8kWhA6zVco8/preview",
     );
     expect(demoDownloadUrl(draft)).toBe(
       "https://docs.google.com/document/d/1ld4ojYAI6fZwS0NTqkz6DVNx12Mdypsv8kWhA6zVco8/export?format=docx&tab=t.0",
-    );
-    expect(demoPreviewUrl(workbook)).toBe(
-      "https://docs.google.com/spreadsheets/d/1YdtEf6kXaO5t9-hg9BD4o7QExJsikqfmhoiTSDP0oP0/preview#gid=1206284419",
-    );
-    expect(demoViewUrl(workbook)).toBe(workbook.previewUrl);
-    expect(demoDownloadUrl(workbook)).toBe(
-      "https://docs.google.com/spreadsheets/d/1YdtEf6kXaO5t9-hg9BD4o7QExJsikqfmhoiTSDP0oP0/export?format=xlsx",
     );
   });
 
