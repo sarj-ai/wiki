@@ -141,7 +141,8 @@ def _body_groups(paragraphs: tuple[NativeCodeSourceParagraph, ...]) -> list[Nati
     cursor = 0
     while cursor < len(paragraphs):
         item = paragraphs[cursor]
-        if fence := _fence(item.text):
+        soft_fence = _closes_itself(item.text)
+        if not soft_fence and (fence := _fence(item.text)):
             closing = _closing_fence(paragraphs, cursor, fence.group("marker"))
             stop = closing if closing is not None else len(paragraphs)
             groups.append(
@@ -158,7 +159,9 @@ def _body_groups(paragraphs: tuple[NativeCodeSourceParagraph, ...]) -> list[Nati
             groups.append(NativeCodeSourceGroup(paragraphs[cursor:stop]))
             cursor = stop
         else:
-            if is_unstyled_yaml(item.element):
+            if soft_fence:
+                groups.append(NativeCodeSourceGroup((item,), fenced=True))
+            elif is_unstyled_yaml(item.element):
                 groups.append(NativeCodeSourceGroup((item,), language="yaml", lost_monospace=True))
             cursor += 1
     return groups
@@ -176,6 +179,25 @@ def is_unstyled_yaml(element: NativeCodeRecord) -> bool:
         and _unshaded_left_to_right(code_object(style))
         and all(_plain_prose_run(part) for part in code_array(paragraph["elements"]))
         and is_indented_yaml(text.removesuffix("\n").replace("\v", "\n"))
+    )
+
+
+def lost_code_font_lines(group: NativeCodeSourceGroup) -> tuple[NativeCodeSourceParagraph, ...]:
+    if group.lost_monospace:
+        return group.paragraphs
+    if not (group.fenced and group.complete and all(map(_plain_fence_line, group.paragraphs))):
+        return ()
+    return tuple(item for item in group.paragraphs if not _mono(item))
+
+
+def _plain_fence_line(item: NativeCodeSourceParagraph) -> bool:
+    if not native_code_eligible(item, fenced=True):
+        return False
+    paragraph = code_object(item.element["paragraph"])
+    return _unshaded_left_to_right(code_object(paragraph.get("paragraphStyle", {}))) and (
+        item.text == "\n"
+        or _mono(item)
+        or all(_plain_prose_run(part) for part in code_array(paragraph["elements"]))
     )
 
 
@@ -224,8 +246,25 @@ def _closing_fence(
     )
 
 
+def _closes_itself(text: str | None) -> bool:
+    opening, *body = (text or "").removesuffix("\n").split("\v")
+    fence = _fence(f"{opening}\n")
+    return fence is not None and len(body) == next(
+        (
+            count
+            for count, line in enumerate(body, start=1)
+            if _closes(f"{line}\n", fence.group("marker"))
+        ),
+        None,
+    )
+
+
 def _is_closing(item: NativeCodeSourceParagraph, marker: str) -> bool:
-    found = _fence(item.text)
+    return _closes(item.text, marker)
+
+
+def _closes(text: str | None, marker: str) -> bool:
+    found = _fence(text)
     return bool(
         found
         and not found.group("hint").strip(" \t")
@@ -337,7 +376,9 @@ def _safe_part(value: JsonValue, *, fenced: bool) -> bool:
         return False
     if text == "\n":
         return not font or is_code_font_family(font) or font.casefold() in _FENCED_PROSE_FONTS
-    return is_code_font_family(font) or (fenced and font.casefold() in _FENCED_PROSE_FONTS)
+    return is_code_font_family(font) or (
+        fenced and (not font or font.casefold() in _FENCED_PROSE_FONTS)
+    )
 
 
 def _text_style_safe(value: JsonValue) -> bool:
