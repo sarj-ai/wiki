@@ -1739,8 +1739,8 @@
   "backend/tests/test_files_service.py": {
     "SARJ442": 2,
     "SARJ445": 1,
-    "SARJ447": 20,
-    "SARJ477": 25,
+    "SARJ447": 18,
+    "SARJ477": 23,
     "SARJ578": 1,
     "SARJ753": 1
   },
