@@ -1,4 +1,4 @@
-import { MIME_DOC, MIME_SHEET } from "@/types/wiki";
+import { MIME_DOC } from "@/types/wiki";
 
 export interface DemoFile {
   description: string;
@@ -70,24 +70,6 @@ function documentFile(
   };
 }
 
-const WORKBOOK_BASE =
-  "https://docs.google.com/spreadsheets/d/1YdtEf6kXaO5t9-hg9BD4o7QExJsikqfmhoiTSDP0oP0";
-const WORKBOOK_PREVIEW = `${WORKBOOK_BASE}/preview#gid=1206284419`;
-
-const WORKBOOK_FILE: DemoFile = {
-  description: "Google SRE latency and bandwidth reference numbers.",
-  downloadFilename: "numbers-workbook.xlsx",
-  downloadUrl: `${WORKBOOK_BASE}/export?format=xlsx`,
-  format: "Spreadsheet",
-  id: "latency-workbook",
-  keywords:
-    "numbers programmer latency workbook spreadsheet formulas units conversions comparison calculations Google SRE reference",
-  mimeType: MIME_SHEET,
-  name: "Numbers All Programmers Should Know",
-  previewUrl: WORKBOOK_PREVIEW,
-  viewUrl: WORKBOOK_PREVIEW,
-};
-
 export const DEMO_SIDEBAR_ROWS: readonly DemoRow[] = [
   examplePair(
     "product-roadmap",
@@ -110,11 +92,6 @@ export const DEMO_SIDEBAR_ROWS: readonly DemoRow[] = [
     { documentId: "1Td0Q34jIMlEBxZc9jmy-Z47DIsbwcqoFSyxpVdaTMeM" },
     { documentId: "17dJW5T2whk9p2aqhUiNl2j3PGG-aMizOPNmossqYvxc" },
   ),
-  {
-    description: "Latency and bandwidth reference sheet",
-    files: [WORKBOOK_FILE],
-    name: WORKBOOK_FILE.name,
-  },
 ];
 
 export const DEMO_FILES: readonly DemoFile[] = DEMO_SIDEBAR_ROWS.flatMap(

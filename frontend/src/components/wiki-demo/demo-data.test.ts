@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MIME_DOC, MIME_SHEET } from "@/types/wiki";
+import { MIME_DOC } from "@/types/wiki";
 
 import {
   DEMO_FILES,
@@ -17,9 +17,8 @@ describe("public demo file selection", () => {
       "product-roadmap-before",
       "marketing-plan-before",
       "api-launch-before",
-      "latency-workbook",
     ]);
-    expect(demoFileFor("latency-workbook").mimeType).toBe(MIME_SHEET);
+    expect(demoFileFor("latency-workbook").id).toBe("product-roadmap-after");
   });
 
   it("uses every id and Google document once", () => {

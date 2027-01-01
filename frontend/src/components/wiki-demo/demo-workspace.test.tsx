@@ -250,7 +250,7 @@ describe("public read-only Wiki demo", () => {
   );
 
   it("offers no version switch for a single file", async () => {
-    ROUTING.search = "file=latency-workbook";
+    ROUTING.search = "file=ai-draft";
     await mount();
     expect(
       screen.queryByRole("navigation", { name: "Compare versions" }),
@@ -274,7 +274,7 @@ describe("public read-only Wiki demo", () => {
   it("starts each newly selected sample in preview mode", async () => {
     await mount();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    ROUTING.search = "file=latency-workbook";
+    ROUTING.search = "file=marketing-plan-after";
     view?.rerender(<DemoWorkspace />);
     expect(screen.getByRole("button", { name: "Preview" })).toHaveAttribute(
       "aria-pressed",
@@ -282,7 +282,7 @@ describe("public read-only Wiki demo", () => {
     );
     expect(screen.getByTitle(/read-only preview/)).toHaveAttribute(
       "src",
-      demoFileFor("latency-workbook").previewUrl,
+      demoFileFor("marketing-plan-after").previewUrl,
     );
     ROUTING.search = "file=ai-draft";
     view?.rerender(<DemoWorkspace />);
@@ -320,12 +320,12 @@ describe("public read-only Wiki demo", () => {
     const input = within(dialog).getByRole("combobox", {
       name: "Search Drive",
     });
-    fireEvent.change(input, { target: { value: "spreadsheet" } });
+    fireEvent.change(input, { target: { value: "Marketing plan (after)" } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     const result = within(dialog).getByRole("option", {
-      name: /Numbers All Programmers Should Know/u,
+      name: /Marketing plan \(after\)/u,
     });
     expect(result).toBeVisible();
     expect(within(dialog).getAllByRole("option")[0]).toBe(result);
@@ -336,7 +336,7 @@ describe("public read-only Wiki demo", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(ROUTING.push).toHaveBeenCalledExactlyOnceWith(
-      demoHref(demoFileFor("latency-workbook")),
+      demoHref(demoFileFor("marketing-plan-after")),
     );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(HTTP).not.toHaveBeenCalled();
