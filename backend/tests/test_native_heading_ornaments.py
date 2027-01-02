@@ -37,6 +37,7 @@ class _Line(NamedTuple):
     runs: tuple[str | _Run, ...]
     style: str = "HEADING_2"
     ornament: str = ""
+    trailing: str = ""
     direction: str = "LEFT_TO_RIGHT"
 
 
@@ -54,6 +55,7 @@ _LINES = (
     _Line(("Fixed",), "HEADING_3", ornament="🐛\u00a0"),
     _Line(("Fixed",), "HEADING_3", ornament="🐛 "),
     _Line(("Done 👍🏽",), "NORMAL_TEXT"),
+    _Line((_Run("Opening day", _BOLD),), trailing=" 🎉"),
 )
 
 
@@ -64,6 +66,7 @@ def _document(lines: Sequence[_Line] = _LINES, *, removed: bool = False) -> _Jso
         first, *rest = (run if isinstance(run, _Run) else _Run(run, {}) for run in line.runs)
         if not removed:
             first = first._replace(text=line.ornament + first.text)
+            rest = [*rest, _Run(line.trailing, {})] if line.trailing else rest
         start = index
         parts: list[JsonValue] = []
         for text, style in (first, *rest, _Run("\n", {})):
@@ -169,7 +172,14 @@ def plan() -> HeadingOrnamentPlan:
 
 
 async def test_only_the_ornaments_are_deleted(plan: HeadingOrnamentPlan) -> None:
-    assert _removed_text(_document(), plan) == ["🏥 ", "⭐️ ", "🚀 ", "🐛\u00a0", "🐛 "]
+    assert _removed_text(_document(), plan) == [
+        "🏥 ",
+        "⭐️ ",
+        "🚀 ",
+        "🐛\u00a0",
+        "🐛 ",
+        " 🎉",
+    ]
     gateway = _Docs(_document(), _document(removed=True))
     completed = await gateway.provider.apply(_FILE, plan, _OPERATION)
     assert completed.completed_revision_id == "after"
@@ -293,17 +303,23 @@ _PAIR = (
         "🛑 Risks",
         "🔒 Security fixes",
         "⭐ Option B",
-        "🚀 Riyadh",
-        "🐛🐛 Bugs",
-        "👩‍🚀 Launch crew",
+        "🏆 Vendor B",
+        "🥇 Vendor A",
+        "🐛 Login fails",
+        "📉 Churn",
+        "🔴 Payments",
+        "Payments 🔴",
+        "Phase 1️⃣",
+        "3️⃣ options",
+        "🎉 2027",
+        "🚀 – Launch",
+        "Launch – 👩‍🚀",
         "👍🏽 Benefits",
         "1. 🚀 Launch",
-        "🚀Launch",
         "🚀\ufe0e Launch",
         '"🚀 Launch" explained',
         "Launch 🚀 plan",
         "🚀",
-        "💰 100 budget",
         "$ Pricing",
         "→ Next steps",
         "—  Results",
@@ -358,8 +374,84 @@ def test_symbols_with_a_role_stay(lines: tuple[_Line, ...]) -> None:
     assert _removed_text(source, planned) == ["🎯 ", "📅 "]
 
 
-def test_a_single_ornament_stays() -> None:
-    assert plan_heading_ornaments(_document(_PAIR[:1])) is None
+def _headings_after_format(*headings: str) -> list[str]:
+    source = _document(tuple(_Line((heading,)) for heading in headings))
+    if (planned := plan_heading_ornaments(source)) is None:
+        return list(headings)
+    units = (" " + "".join(f"{heading}\n" for heading in headings)).encode("utf-16-le")
+    for start, end in reversed(planned.deletions):
+        units = units[: 2 * start] + units[2 * end :]
+    after = units.decode("utf-16-le")[1:].splitlines()
+    assert plan_heading_ornaments(_document(tuple(_Line((line,)) for line in after))) is None
+    return after
+
+
+def test_emoji_at_a_heading_edge_go_as_whole_clusters(subtests: pytest.Subtests) -> None:
+    for heading, expected in [
+        ("🚀 Riyadh", "Riyadh"),
+        ("🚀Launch", "Launch"),
+        ("Launch 🚀", "Launch"),
+        ("Launch 🚀 ", "Launch"),
+        ("🎉 Launch 🎉", "Launch"),
+        ("🚀 🔥 Launch", "Launch"),
+        ("🐛🐛 Bugs", "Bugs"),
+        ("💰 100 budget", "100 budget"),
+        ("👩‍🚀 Launch crew", "Launch crew"),
+        ("Launch crew 👨🏽‍👩🏽‍👧🏽", "Launch crew"),
+        ("👋🏽 Welcome", "Welcome"),
+        ("✍🏽 Notes", "Notes"),
+        ("⚙️ Setup", "Setup"),
+        ("❤️‍🔥 Favourites", "Favourites"),
+        ("🇸🇦 Saudi Arabia", "Saudi Arabia"),
+        ("🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scotland", "Scotland"),
+        ("1️⃣ First step", "First step"),
+        ("#️⃣ Hashtags", "Hashtags"),
+        ("🚀 🔴 Payments", "🔴 Payments"),
+        ("🚀 الإطلاق 🎉", "الإطلاق"),
+        ("🚀", "🚀"),
+        ("🚀 🎯", "🚀 🎯"),
+        ("⚙ Setup", "⚙ Setup"),
+    ]:
+        with subtests.test(heading=heading, expected=expected):
+            assert _headings_after_format(heading) == [expected]
+
+
+def test_emoji_that_tell_headings_apart_stay(subtests: pytest.Subtests) -> None:
+    for case, headings, expected in [
+        ("numbers in order", ("1️⃣ Plan", "2️⃣ Build", "3️⃣ Ship"), ("Plan", "Build", "Ship")),
+        ("numbers from two", ("2️⃣ Build", "3️⃣ Ship"), None),
+        ("number used again", ("1️⃣ Plan", "2️⃣ Build", "Repeat 2️⃣"), None),
+        ("same on every heading", ("🔹 Scope", "🔹 Owners"), ("Scope", "Owners")),
+        ("same on some headings", ("🔹 Scope", "🔹 Owners", "Dates"), None),
+        ("only the symbol differs", ("🇸🇦 Pricing", "🇦🇪 Pricing"), None),
+        ("symbol marks one of two", ("🎯 Goals", "Goals"), None),
+    ]:
+        with subtests.test(case):
+            assert _headings_after_format(*headings) == list(expected or headings)
+
+
+def test_a_heading_with_a_suggestion_stays() -> None:
+    source = _document(_PAIR)
+    _run(source, 0)["suggestedDeletionIds"] = ["s.1"]
+    planned = plan_heading_ornaments(source)
+    assert planned is not None
+    assert _removed_text(source, planned) == ["📅 "]
+
+
+@pytest.mark.parametrize("joined", [True, False])
+async def test_runs_around_a_removed_emoji_may_be_joined(*, joined: bool) -> None:
+    source = _document((_Line(("Launch",), trailing=" 🚀"),))
+    planned = plan_heading_ornaments(source)
+    assert planned is not None
+    after = _document((_Line(("Launch",)),), removed=True)
+    if joined:
+        parts = array(_paragraph(after, 0)["elements"])
+        parts[:] = [
+            {"startIndex": 1, "endIndex": 8, "textRun": {"content": "Launch\n", "textStyle": {}}}
+        ]
+    gateway = _Docs(source, after)
+    completed = await gateway.provider.apply(_FILE, planned, _OPERATION)
+    assert completed.completed_revision_id == "after"
 
 
 @pytest.mark.parametrize("obstacle", ["contents", "named_range", "tabs", "suggestion"])
@@ -378,5 +470,6 @@ def test_unsupported_documents_stay(
             second["tabProperties"] = {"tabId": "t.1"}
             array(source["tabs"]).append(second)
         case "suggestion":
-            _run(source, 0)["suggestedDeletionIds"] = ["s.1"]
+            for ordinal in range(len(_PAIR)):
+                _run(source, ordinal)["suggestedDeletionIds"] = ["s.1"]
     assert plan_heading_ornaments(source) is None
