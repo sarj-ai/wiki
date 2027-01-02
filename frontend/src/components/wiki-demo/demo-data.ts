@@ -22,10 +22,28 @@ interface DemoRow {
   name: string;
 }
 
+interface ExampleOrigin {
+  readonly after: string;
+  readonly before: string;
+  readonly keywords: string;
+}
+
+const PASTED_DRAFT = {
+  after: "The same words after Sarj Wiki's Format.",
+  before: "Raw AI output, pasted into a Google Doc.",
+  keywords: "raw markdown",
+} as const satisfies ExampleOrigin;
+const DRIVE_IMPORT = {
+  after: "A copy of that document after Sarj Wiki's Format.",
+  before: "Google Drive's own import of a Markdown file.",
+  keywords: "google drive markdown import",
+} as const satisfies ExampleOrigin;
+
 function examplePair(
   id: string,
   name: string,
   description: string,
+  origin: ExampleOrigin,
   before: { documentId: string },
   after: { documentId: string },
 ): DemoRow {
@@ -33,14 +51,14 @@ function examplePair(
     description,
     files: [
       documentFile(before.documentId, {
-        description: "Raw AI output, pasted into a Google Doc.",
+        description: origin.before,
         downloadFilename: `${id}-before.docx`,
         id: `${id}-before`,
-        keywords: `before raw markdown ${description}`,
+        keywords: `before ${origin.keywords} ${description}`,
         name: `${name} (before)`,
       }),
       documentFile(after.documentId, {
-        description: "The same words after Sarj Wiki's Format.",
+        description: origin.after,
         downloadFilename: `${id}-after.docx`,
         id: `${id}-after`,
         keywords: `after format ${description}`,
@@ -75,13 +93,23 @@ export const DEMO_SIDEBAR_ROWS: readonly DemoRow[] = [
     "product-roadmap",
     "Product roadmap",
     "Status, key results and risks",
+    PASTED_DRAFT,
     { documentId: "1IPUelkfApw14OeYZS-f0iVOI2zc9yMB7CHToIHGZnSk" },
     { documentId: "1VtO3HyEoJEi7w6T-vgdfCphcF7m68I3oHGHdw-C3yB8" },
+  ),
+  examplePair(
+    "launch-decision",
+    "Launch decision",
+    "Recommendation, readiness and tasks",
+    DRIVE_IMPORT,
+    { documentId: "1oKh6hs9KBBwl8bk6D6xhGE8UsnOT2kGjo3Wg3DETdfs" },
+    { documentId: "12UYLm90FSNrCAsutZmSZJgFYA1exC-ta9GCMN2B_YEg" },
   ),
   examplePair(
     "marketing-plan",
     "Marketing plan",
     "Targets, budget and campaigns",
+    PASTED_DRAFT,
     { documentId: "1LM-DuR-qgyRG2giGq_0b8B5ZoiEyJ7-FwrE8fQK_Z9U" },
     { documentId: "1M9QjS5lvd1kVy02MALgSdyUQhUhmzdb_0ogbFdW0xbs" },
   ),
@@ -89,6 +117,7 @@ export const DEMO_SIDEBAR_ROWS: readonly DemoRow[] = [
     "api-launch",
     "API launch guide",
     "Code, events and error fixes",
+    PASTED_DRAFT,
     { documentId: "1Td0Q34jIMlEBxZc9jmy-Z47DIsbwcqoFSyxpVdaTMeM" },
     { documentId: "17dJW5T2whk9p2aqhUiNl2j3PGG-aMizOPNmossqYvxc" },
   ),

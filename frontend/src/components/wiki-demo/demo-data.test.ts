@@ -11,10 +11,11 @@ import {
 } from "./demo-data";
 
 describe("public demo file selection", () => {
-  it("opens the formatted roadmap and lists the spreadsheet last", () => {
+  it("opens the formatted roadmap and lists it first", () => {
     expect(demoFileFor(null).id).toBe("product-roadmap-after");
     expect(DEMO_SIDEBAR_ROWS.map(({ files }) => files[0].id)).toEqual([
       "product-roadmap-before",
+      "launch-decision-before",
       "marketing-plan-before",
       "api-launch-before",
     ]);
@@ -26,6 +27,15 @@ describe("public demo file selection", () => {
     const documents = DEMO_FILES.map(({ viewUrl }) => viewUrl);
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(documents).size).toBe(documents.length);
+  });
+
+  it("says how each before document was made", () => {
+    expect(demoFileFor("launch-decision-before").description).toBe(
+      "Google Drive's own import of a Markdown file.",
+    );
+    expect(demoFileFor("product-roadmap-before").description).toBe(
+      "Raw AI output, pasted into a Google Doc.",
+    );
   });
 
   it("lists the draft before the finished document in every example", () => {
