@@ -215,9 +215,9 @@ async function waitForTask(
         return current;
       case "pending":
       case "running":
-        // eslint-disable-next-line no-await-in-loop -- Wait before issuing the next status request.
+        // eslint-disable-next-line @sarj/no-independent-await-in-loop -- Wait before issuing the next status request.
         await abortableDelay(pollIntervalMs, pollSignal);
-        // eslint-disable-next-line no-await-in-loop -- Each poll depends on the preceding task status.
+        // eslint-disable-next-line @sarj/no-independent-await-in-loop -- Each poll depends on the preceding task status.
         current = await SmartCreateApi.getTask(current.id, pollSignal);
     }
   }
