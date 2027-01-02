@@ -40,8 +40,6 @@ describe("public read-only Wiki demo", () => {
   beforeEach(() => {
     view = undefined;
     ROUTING.search = "";
-    ROUTING.push.mockClear();
-    COOKIE_WRITE.mockClear();
     HTTP.mockReset();
     vi.useFakeTimers();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

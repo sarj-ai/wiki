@@ -9,12 +9,19 @@ export async function runWithErrorToast(
 ): Promise<void> {
   try {
     await fn();
-  } catch (err) {
-    if (isAbortError(err)) return;
-    toast.error(
-      isErrorFallback(fallback) ? fallback(err) : toErrorMessage(err, fallback),
-    );
+  } catch (error) {
+    showErrorToast(error, fallback);
   }
+}
+
+export function showErrorToast(
+  err: unknown,
+  fallback: ((err: unknown) => string) | string,
+): void {
+  if (isAbortError(err)) return;
+  toast.error(
+    isErrorFallback(fallback) ? fallback(err) : toErrorMessage(err, fallback),
+  );
 }
 
 function isErrorFallback(

@@ -147,13 +147,13 @@ async def test_search_uses_documented_completeness_and_retains_owned_personal_sc
     assert {result.id for result in results} == {"owned", "document-0", "document-1", "document-2"}
     assert next(result for result in results if result.id == "owned").drive_id == "my-root"
     all_drives = [call for call in transport.calls if call["corpora"] == "allDrives"]
-    assert len(all_drives) == 1
-    assert all_drives[0]["fields"].startswith("incompleteSearch,")
-    assert all_drives[0]["pageSize"] == "50"
+    [all_drives_call] = all_drives
+    assert all_drives_call["fields"].startswith("incompleteSearch,")
+    assert all_drives_call["pageSize"] == "50"
     personal = [call for call in transport.calls if call["corpora"] == "user"]
-    assert len(personal) == 1
-    assert personal[0]["pageSize"] == "20"
-    assert "'me' in owners" in personal[0]["q"]
+    [personal_call] = personal
+    assert personal_call["pageSize"] == "20"
+    assert "'me' in owners" in personal_call["q"]
     shared = [call for call in transport.calls if call["corpora"] == "drive"]
     assert len(shared) == (3 if incomplete else 0)
     assert all(call["pageSize"] == "20" for call in shared)

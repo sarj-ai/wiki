@@ -24,7 +24,6 @@ const HEADERS = {
   "idempotency-key": KEY,
 };
 beforeEach(() => {
-  vi.clearAllMocks();
   MOCKS.create.mockResolvedValue({ ok: true, data: '{"id":"task"}' });
   MOCKS.upload.mockResolvedValue({ ok: true, data: '{"upload_id":"signed"}' });
   FETCH_MOCK.mockReset();

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { documentShortLink } from "@/lib/document-short-link";
 import type { DocumentTransformResult } from "@/lib/document-transform-types";
+import { type CountedNoun, nounForCount } from "@/lib/noun-for-count";
 
 const VISIBLE_FINDINGS = 3;
 
@@ -43,12 +44,12 @@ export function DocumentPolishReceipt({
       <FindingList
         details={informationalFindings}
         label="Preserved safely"
-        noun="coverage note"
+        noun={{ one: "coverage note", other: "coverage notes" }}
       />
       <FindingList
         details={reviewFindings}
         label="Review notes"
-        noun="review note"
+        noun={{ one: "review note", other: "review notes" }}
       />
       {alias ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -143,9 +144,9 @@ function FindingList({
   label,
   noun,
 }: {
-  details: string[];
-  label: string;
-  noun: string;
+  readonly details: readonly string[];
+  readonly label: string;
+  readonly noun: CountedNoun;
 }) {
   if (details.length === 0) return null;
   const remaining = details.slice(VISIBLE_FINDINGS);
@@ -160,8 +161,7 @@ function FindingList({
       {remaining.length > 0 ? (
         <details>
           <summary className="cursor-pointer rounded-sm underline focus-visible:outline-2">
-            Show {remaining.length} more {noun}
-            {remaining.length === 1 ? "" : "s"}
+            Show {remaining.length} more {nounForCount(remaining.length, noun)}
           </summary>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             {remaining.map((detail) => (

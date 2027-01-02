@@ -1,9 +1,12 @@
 import { StrictMode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NamePromptDialog } from "./name-prompt-dialog";
+
+vi.mock("sonner", () => ({ toast: { error: vi.fn<typeof toast.error>() } }));
 
 function submit(times = 1) {
   const form = document.querySelector("form");
@@ -27,7 +30,6 @@ describe("name prompt work ownership", () => {
 
   beforeEach(() => {
     confirm.mockReset();
-    change.mockClear();
     frames = new Map();
     nextFrame = 0;
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
@@ -90,6 +92,20 @@ describe("name prompt work ownership", () => {
     await Promise.resolve();
     expect(change).not.toHaveBeenCalled();
     expect(document.querySelector("input")).toHaveValue("Second");
+  });
+
+  it("keeps the prompt and its text when a confirmation is rejected", async () => {
+    const shown = Promise.withResolvers<unknown>();
+    vi.mocked(toast.error).mockImplementation((message) => {
+      shown.resolve(message);
+      return "failure";
+    });
+    confirm.mockRejectedValue(new Error("Connection lost"));
+    render();
+    submit();
+    await expect(shown.promise).resolves.toBe("Connection lost");
+    expect(change).not.toHaveBeenCalled();
+    expect(document.querySelector("input")).toHaveValue("  First  ");
   });
 
   it("still closes the same open prompt when a successful mutation refreshes its default name", async () => {

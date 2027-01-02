@@ -73,7 +73,6 @@ vi.mock("@/app/actions/smart-create-actions", () => ({
 }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   FETCH_MOCK.mockReset();
   vi.stubGlobal("fetch", FETCH_MOCK);
 });

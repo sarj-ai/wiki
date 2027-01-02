@@ -496,9 +496,9 @@ async def test_provider_refresh_keeps_owner_lock_and_pending_writes_without_stal
         assert refreshed.token == "storage-audit-refreshed-token"
         assert refreshes == 1
         snapshots = [sql for sql in queries.sql if sql.startswith("SELECT")]
-        assert len(snapshots) == 1
-        assert "users.email" not in snapshots[0]
-        assert "users.google_refresh_lease_until" in snapshots[0]
+        [snapshot] = snapshots
+        assert "users.email" not in snapshot
+        assert "users.google_refresh_lease_until" in snapshot
         state = inspect(user)
         assert state is not None
         assert state.attrs.display_name.history.has_changes()

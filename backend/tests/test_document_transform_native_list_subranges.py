@@ -49,7 +49,6 @@ def test_native_list_subranges_tile_text_without_splitting_surrogates(
     block = replace(_block(text), kind=kind)
     requests = _requests(block)
     styles = [request["updateTextStyle"] for request in requests if "updateTextStyle" in request]
-    assert len(styles) == 2
     first, second = styles
     split = 11 + utf16_length(text[: len(text) // 2])
     assert first["range"] == {"startIndex": 11, "endIndex": split, "tabId": "tab"}

@@ -355,8 +355,7 @@ async def test_update_keeps_the_link_the_title_and_the_audience(
 
     updated = await store.replace_content(_PAGE, title=None, html="<p>two</p>")
 
-    assert updated.page_id == _PAGE
-    assert updated.title == "Plan"
+    assert updated.model_dump(include={"page_id", "title"}) == {"page_id": _PAGE, "title": "Plan"}
     assert updated.access.people == _commenters("reader@sarj.ai")
     assert google.stored[_PAGE].content == b"<p>two</p>"
 

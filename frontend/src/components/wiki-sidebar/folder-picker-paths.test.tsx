@@ -18,7 +18,6 @@ describe("destination path admission", () => {
   const close = vi.fn();
 
   beforeEach(() => {
-    vi.clearAllMocks();
     client = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },
     });

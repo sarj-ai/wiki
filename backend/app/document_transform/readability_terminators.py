@@ -1,8 +1,8 @@
 from pydantic import JsonValue
 
+from app.document_transform.native_payload import canonical_style
 from app.document_transform.readability_json import (
     array,
-    canonical_style,
     effective_text_style,
     integer,
     obj,

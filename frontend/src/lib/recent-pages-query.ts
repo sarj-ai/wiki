@@ -1,4 +1,8 @@
-import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import {
+  type QueryCacheNotifyEvent,
+  type QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
 import { z } from "zod";
 
 import { captureMutationSession } from "@/lib/mutation-session";
@@ -130,13 +134,7 @@ export function subscribeRecentPagesInvalidation(
         pruneRecentPages(scope, event.query.queryHash);
       return;
     }
-    if (
-      isFileAuthorityChange(
-        event.type,
-        key,
-        event.type === "updated" ? event.action.type : "",
-      )
-    ) {
+    if (isFileAuthorityChange(event, key)) {
       const affected = queryClient
         .getQueryCache()
         .findAll({ queryKey })
@@ -171,18 +169,17 @@ export function subscribeRecentPagesInvalidation(
 }
 
 function isFileAuthorityChange(
-  type: string,
+  event: QueryCacheNotifyEvent,
   key: readonly unknown[],
-  action: string,
 ): boolean {
   return (
     key[0] === "wiki" &&
     key[1] === "file" &&
-    (type === "removed" ||
-      (type === "updated" &&
-        (action === "success" ||
-          action === "invalidate" ||
-          action === "error")))
+    (event.type === "removed" ||
+      (event.type === "updated" &&
+        (event.action.type === "success" ||
+          event.action.type === "invalidate" ||
+          event.action.type === "error")))
   );
 }
 

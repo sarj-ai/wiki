@@ -60,6 +60,7 @@ import {
   clearMarkdownRecovery,
   type MarkdownRecoveryBundle,
 } from "@/lib/markdown-transform-recovery";
+import { nounForCount } from "@/lib/noun-for-count";
 import { preservedInPlaceOutcome } from "@/lib/preserved-in-place-outcome";
 import type { SmartDestination } from "@/lib/smart-create-types";
 import { transformProgressMessage } from "@/lib/transform-progress-message";
@@ -1005,7 +1006,7 @@ export function DocumentPolishDialog({
                 <p className="text-muted-foreground text-sm">
                   {completedResult.mode === "format"
                     ? "Formatting-only mode leaves wording unchanged."
-                    : `${completedResult.appliedPatchCount} writing edit${completedResult.appliedPatchCount === 1 ? "" : "s"} applied.`}
+                    : `${completedResult.appliedPatchCount} writing ${nounForCount(completedResult.appliedPatchCount, { one: "edit", other: "edits" })} applied.`}
                   {completedResult.validation.protectedContentPreserved
                     ? " Protected content checks passed."
                     : " Review protected content before using this result."}

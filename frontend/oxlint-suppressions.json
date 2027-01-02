@@ -58,11 +58,6 @@
       "count": 1
     }
   },
-  "src/app/login/page.tsx": {
-    "@sarj/require-camelcase-properties": {
-      "count": 3
-    }
-  },
   "src/components/browser-session-boundary.test.tsx": {
     "@sarj/no-test-comments": {
       "count": 1
@@ -431,9 +426,6 @@
   "src/lib/document-transform-api.ts": {
     "@sarj/no-excessive-cognitive-complexity": {
       "count": 1
-    },
-    "@sarj/no-frontend-comments": {
-      "count": 3
     }
   },
   "src/lib/last-doc.test.ts": {
@@ -534,9 +526,6 @@
     }
   },
   "src/lib/smart-create-client.ts": {
-    "@sarj/no-frontend-comments": {
-      "count": 2
-    },
     "@sarj/sole-export-matches-filename": {
       "count": 1
     }

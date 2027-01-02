@@ -1,6 +1,6 @@
 from bisect import bisect_right
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import JsonValue
 
@@ -17,6 +17,10 @@ from app.document_transform.native_quote_spans import (
 from app.document_transform.quotations import quoted_block_ids
 from app.document_transform.readability_json import array, integer, obj
 from app.identifiers import DocsTabId
+
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,7 +151,7 @@ def _merged_ranges(ranges: list[NativeInlineRange]) -> tuple[NativeInlineRange, 
 
 
 def _protect_candidate(
-    candidate: DetectedNativeSpan, ranges: tuple[NativeInlineRange, ...], starts: list[int]
+    candidate: DetectedNativeSpan, ranges: tuple[NativeInlineRange, ...], starts: Sequence[int]
 ) -> DetectedNativeSpan:
     index = bisect_right(starts, candidate.end - 1) - 1
     if index >= 0 and ranges[index].end > candidate.start:

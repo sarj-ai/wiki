@@ -159,7 +159,6 @@ describe("admitted Move ownership above the responsive sidebar", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     animationStyle = null;
-    vi.clearAllMocks();
     READS.drives.mockResolvedValue(DRIVES);
     READS.folders.mockResolvedValue(SOURCE);
     initialWidth = window.innerWidth;

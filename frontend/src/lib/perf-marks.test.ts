@@ -16,7 +16,6 @@ describe("navigation performance samples", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.useFakeTimers();
-    DELIVERY.mockClear();
     frames = [];
     window.localStorage.removeItem("sarj-perf");
     sampleId = SAMPLED_ID;

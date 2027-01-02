@@ -102,9 +102,9 @@ def test_annotations_do_not_mask_later_filler_or_change_real_quoted_bytes(annota
 
     assert rewrite_constraints(source).quotations == (quotation,)
     candidates = scan_unslop_candidates(document)
-    assert len(candidates) == 1
-    assert candidates[0].code == "passive_voice"
-    assert candidates[0].start == source.index("was measured")
+    [candidate] = candidates
+    assert candidate.code == "passive_voice"
+    assert candidate.start == source.index("was measured")
     accepted = validate_patches(
         document,
         [TextPatch(block_id=block.id, expected_sha256=block.sha256, replacement=replacement)],
@@ -121,10 +121,10 @@ def test_native_quote_offsets_after_annotations_preserve_utf16_boundaries(annota
     text = f"🧪 Reading: {annotation}; {quotation} Tail."
     ranges = native_inline_protected_ranges(text)
 
-    assert len(ranges) == 1
-    assert ranges[0].reason == "protected_quotation"
-    assert ranges[0].start == utf16_length(text[: text.index(quotation)])
-    assert ranges[0].end == utf16_length(text[: text.index(quotation) + len(quotation)])
+    [protected] = ranges
+    assert protected.reason == "protected_quotation"
+    assert protected.start == utf16_length(text[: text.index(quotation)])
+    assert protected.end == utf16_length(text[: text.index(quotation) + len(quotation)])
 
 
 @pytest.mark.parametrize("annotation", ['12 inches (12")', "3 feet (3')"])

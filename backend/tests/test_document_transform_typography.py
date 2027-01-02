@@ -447,9 +447,9 @@ def test_numeric_microsecond_context_cannot_be_borrowed_from_an_adjacent_run() -
 
     assert block.text == prefix + "µs."
     assert not block.editable
-    assert len(block.font_style_ranges) == 1
-    assert block.font_style_ranges[0].start_index == 1
-    assert block.font_style_ranges[0].end_index == 1 + utf16_length(prefix)
+    [style_range] = block.font_style_ranges
+    assert style_range.start_index == 1
+    assert style_range.end_index == 1 + utf16_length(prefix)
 
 
 def test_suggested_runs_are_preserved_and_footnote_markers_take_only_the_family() -> None:
