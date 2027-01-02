@@ -19,6 +19,7 @@ name: CI Quality
       - "backend/app/**"
       - "backend/tests/**"
       - "backend/pyproject.toml"
+      - "backend/scripts/prepare-runtime.sh"
       - "backend/uv.lock"
       - "backend/uv.toml"
       - "frontend/**"

@@ -2247,9 +2247,6 @@
     "SARJ445": 11,
     "SARJ477": 2
   },
-  "scripts/github/test_deploy_cache_contract.py": {
-    "SARJ447": 4
-  },
   "scripts/github/test_frontend_rollback.py": {
     "SARJ445": 12,
     "SARJ477": 1
