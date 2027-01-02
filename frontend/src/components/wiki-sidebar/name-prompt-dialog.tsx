@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { showErrorToast } from "@/lib/mutation-toast";
 
 export function NamePromptDialog({
   confirmLabel = "Create",
@@ -56,6 +57,8 @@ export function NamePromptDialog({
       try {
         await onConfirm(trimmed);
         if (promptOwner.current === owner) onOpenChange(false);
+      } catch (error) {
+        showErrorToast(error, "Could not confirm the change");
       } finally {
         owner.submitted = false;
       }

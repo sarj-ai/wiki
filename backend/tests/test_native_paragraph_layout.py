@@ -23,6 +23,7 @@ from app.document_transform.native_paragraph_layout import (
     paragraph_layout_requests_safe,
     verify_paragraph_layout,
 )
+from app.document_transform.readability_json import obj
 from app.document_transform.schemas import (
     DocumentTransformRequest,
     DriveFileSource,
@@ -202,15 +203,14 @@ def test_title_subtitle_status_layout_and_ordinary_body_are_distinct() -> None:
     proof = capture_paragraph_layout(document, original, original)
     assert len(proof) == 4
     scoped = apply_paragraph_layout(original, proof)
-    requests = build_copy_mutations(
+    requests: list[dict[str, JsonValue]] = build_copy_mutations(
         scoped, scoped, profile=SarjBrandProfile(), headers=(), logo_uri=""
     )
-    paragraph_requests = [
-        item["updateParagraphStyle"] for item in requests if "updateParagraphStyle" in item
+    [paragraph_request] = [
+        obj(item["updateParagraphStyle"]) for item in requests if "updateParagraphStyle" in item
     ]
-    assert len(paragraph_requests) == 1
-    assert paragraph_requests[0]["range"]["startIndex"] == 41
-    assert paragraph_requests[0]["paragraphStyle"]["alignment"] == "JUSTIFIED"
+    assert obj(paragraph_request["range"])["startIndex"] == 41
+    assert obj(paragraph_request["paragraphStyle"])["alignment"] == "JUSTIFIED"
     assert verify_paragraph_layout(document, proof)
     assert not paragraph_layout_requests_safe(
         [{"updateParagraphStyle": {"range": {"startIndex": 1, "endIndex": 50, "tabId": "tab-a"}}}],

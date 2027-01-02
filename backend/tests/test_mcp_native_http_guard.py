@@ -327,9 +327,9 @@ async def test_hosted_public_registration_accepts_exact_callback_origin_metadata
         )
     assert response.status_code == 201, response.text
     assert response.json().get("client_secret") is None
-    assert len(provider.clients) == 1
-    assert str(provider.clients[0].client_uri).rstrip("/") == "https://claude.ai"
-    assert provider.clients[0].grant_types == ["authorization_code", "refresh_token"]
+    [registered] = provider.clients
+    assert str(registered.client_uri).rstrip("/") == "https://claude.ai"
+    assert registered.grant_types == ["authorization_code", "refresh_token"]
 
 
 @pytest.mark.parametrize(

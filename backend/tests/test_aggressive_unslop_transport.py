@@ -276,8 +276,7 @@ async def test_sdk_reviews_each_feature_function_in_full_reordered_context(
             await client.aio.aclose()
     assert decision.approved == (frozenset({block.id}) if approved else frozenset())
     assert set(decision.rejected) == (set() if approved else {block.id})
-    assert len(received) == 1
-    payload = received[0]
+    [payload] = received
     assert len(payload.sentence_audits) == 3
     assert [audit.source_kind for audit in payload.sentence_audits] == [
         "sentence",
@@ -520,8 +519,7 @@ def _assert_source_audits(
 ) -> None:
     assert {audit.source_sentence for audit in payload.sentence_audits} == sentences
     assert len(payload.sentence_audits) == len(sentences)
-    assert len(payload.document_contexts) == 1
-    context = payload.document_contexts[0]
+    [context] = payload.document_contexts
     assert context.source_block == source
     assert context.proposed_block == proposed
     assert all(audit.context_id == context.context_id for audit in payload.sentence_audits)
@@ -1928,8 +1926,7 @@ def _assert_document_budget_audits(
                 for block in blocks
                 if audit.block_id == block.id or audit.block_id.startswith(block.id + "-")
             ]
-            assert len(family) == 1
-            block = family[0]
+            [block] = family
             context = contexts[audit.context_id]
             assert context.source_block == block.text
             assert context.proposed_block == replacements[block.id]

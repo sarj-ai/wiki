@@ -36,8 +36,7 @@ def test_native_header_rows_control_typography_shading_and_numeric_alignment(
 
     targets = plan_readable_tables(document)
 
-    assert len(targets) == 1
-    target = targets[0]
+    [target] = targets
     assert target.header
     assert target.header_rows == headers
     assert target.numeric == ({1} if numeric else set())

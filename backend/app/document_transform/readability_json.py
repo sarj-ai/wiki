@@ -7,10 +7,7 @@ from typing import Literal
 from pydantic import JsonValue
 
 from app.document_transform.ir import MAX_DOC_TABS, utf16_length
-from app.document_transform.native_payload import (
-    canonical_style as canonical_style,
-    stable_native_payload,
-)
+from app.document_transform.native_payload import stable_native_payload
 from app.identifiers import DocsTabId
 
 

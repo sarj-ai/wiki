@@ -501,8 +501,7 @@ async def test_short_flagged_prose_still_requires_bound_semantic_review(*, appro
     assert len(harness.call.configurations) == 2
     assert harness.call.configurations[-1].system_instruction == UNSLOP_REVIEW_INSTRUCTION
     payload = _ReviewInput.model_validate_json(harness.call.prompts[-1])
-    assert len(payload.document_contexts) == 1
-    context = payload.document_contexts[0]
+    [context] = payload.document_contexts
     assert context.source_block == source
     assert context.proposed_block == replacement
     assert all(pair.context_id == context.context_id for pair in payload.sentence_audits)
@@ -838,8 +837,7 @@ async def test_sparse_proposals_share_a_review_batch_without_unchanged_prose() -
     payload = _ReviewInput.model_validate_json(harness.call.prompts[0])
     submitted = payload.sentence_audits
     assert len(submitted) == 6
-    assert len(payload.document_contexts) == 1
-    context = payload.document_contexts[0]
+    [context] = payload.document_contexts
     assert context.source_block == paragraph
     assert context.proposed_block == REPLACEMENT
     assert all(
@@ -951,8 +949,7 @@ async def test_every_source_sentence_must_pass_before_its_paragraph_is_accepted(
         "Its song belongs within a breeding season, a territory and an annual journey.",
         provenance,
     }
-    assert len(payload.document_contexts) == 1
-    context = payload.document_contexts[0]
+    [context] = payload.document_contexts
     assert context.source_block == source
     assert context.proposed_block == patch.replacement
     assert all(pair.context_id == context.context_id for pair in submitted)
@@ -1394,9 +1391,9 @@ async def test_short_heading_uses_trusted_role_and_bound_safety_path(
     supplied = _RewriteInputs.model_validate_json(
         next(line for line in harness.call.prompts[0].splitlines() if line.startswith("["))
     ).root
-    assert len(supplied) == 1
-    assert supplied[0].kind is BlockKind.HEADING
-    assert supplied[0].sha256 == block.sha256
+    [supplied_block] = supplied
+    assert supplied_block.kind is BlockKind.HEADING
+    assert supplied_block.sha256 == block.sha256
     harness.call.response = types.GenerateContentResponse(
         parsed=PatchReviewEnvelope(
             reviews=[
@@ -1638,10 +1635,10 @@ async def test_numeric_concision_target_and_failure_feedback_remain_source_bound
     rejected = _RejectedInputs.model_validate_json(arrays[1]).root[0]
     assert current == initial
     assert rejected.proposed == source
-    assert len(rejected.review_feedback) == 1
-    assert "proposal 59 words" in rejected.review_feedback[0]
-    assert "maximum 23" in rejected.review_feedback[0]
-    assert "Local block targets are advisory" in rejected.review_feedback[0]
+    [feedback] = rejected.review_feedback
+    assert "proposal 59 words" in feedback
+    assert "maximum 23" in feedback
+    assert "Local block targets are advisory" in feedback
 
 
 async def test_repair_feedback_preserves_an_empty_original_force_counter() -> None:

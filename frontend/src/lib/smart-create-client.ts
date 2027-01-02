@@ -32,6 +32,7 @@ import type {
   SmartFileType,
   TerminalSmartCreateTask,
 } from "@/lib/smart-create-types";
+import { successiveStates } from "@/lib/successive-states";
 import { toFileResponse } from "@/lib/wiki-schemas";
 
 const SourceSchema = z.discriminatedUnion("kind", [
@@ -204,8 +205,11 @@ async function waitForTask(
   const owner = captureBrowserSession();
   const pollSignal =
     signal === undefined ? owner : AbortSignal.any([owner, signal]);
-  let current = task;
-  for (;;) {
+  const states = successiveStates(task, async (current) => {
+    await abortableDelay(pollIntervalMs, pollSignal);
+    return await SmartCreateApi.getTask(current.id, pollSignal);
+  });
+  for await (const current of states) {
     pollSignal.throwIfAborted();
     switch (current.status) {
       case "cancelled":
@@ -215,12 +219,10 @@ async function waitForTask(
         return current;
       case "pending":
       case "running":
-        // eslint-disable-next-line no-await-in-loop -- Wait before issuing the next status request.
-        await abortableDelay(pollIntervalMs, pollSignal);
-        // eslint-disable-next-line no-await-in-loop -- Each poll depends on the preceding task status.
-        current = await SmartCreateApi.getTask(current.id, pollSignal);
+        break;
     }
   }
+  throw new Error("Smart Create polling ended before the task finished");
 }
 
 function parseTask(task: z.infer<typeof TaskSchema>): SmartCreateTask {

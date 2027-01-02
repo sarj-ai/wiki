@@ -456,7 +456,6 @@ async def test_template_child_read_filters_and_projects_without_losing_paginatio
     assert all(node.parent_id == "templates" for node in nodes)
     assert nodes[1].description == "Product requirements"
     assert nodes[1].modified_time == "2026-10-10T00:00:00Z"
-    assert len(provider.list_requests) == 2
     first, second = provider.list_requests
     assert first["fields"] == "nextPageToken,files(id,name,mimeType,modifiedTime,description)"
     assert first["q"] == (

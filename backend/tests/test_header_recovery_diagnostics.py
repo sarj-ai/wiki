@@ -52,8 +52,7 @@ async def test_recovery_diagnostics_preserve_decision_and_exclude_payload(change
     finally:
         logger.remove(sink)
     assert (result is not None) is (change == "none")
-    assert len(records) == 1
-    checks = records[0]
+    [checks] = records
     assert checks["header_recovery_reason"] == expected
     assert "SECRET" not in str(checks)
     assert str(session.operation) not in str(checks)

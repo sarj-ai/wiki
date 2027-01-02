@@ -13,7 +13,7 @@ import {
 import { useDeferredDialog } from "@/hooks/use-deferred-dialog";
 import { useIsClient } from "@/hooks/use-is-client";
 import { useSetDocIcon, useSetFolderIcon } from "@/hooks/use-wiki-mutations";
-import { runWithErrorToast } from "@/lib/mutation-toast";
+import { showErrorToast } from "@/lib/mutation-toast";
 
 export interface IconTarget {
   id: string;
@@ -104,9 +104,7 @@ function DocIconPicker({
   return (
     <EmojiPickerContent
       onChange={async (icon) => {
-        await runWithErrorToast(async () => {
-          await mutation.mutateAsync({ driveId: fileId, icon });
-        }, "Failed to update icon");
+        await mutation.mutateAsync({ driveId: fileId, icon });
       }}
       value={value}
     />
@@ -124,9 +122,7 @@ function FolderIconPicker({
   return (
     <EmojiPickerContent
       onChange={async (icon) => {
-        await runWithErrorToast(async () => {
-          await mutation.mutateAsync({ folderDriveId: folderId, icon });
-        }, "Failed to update icon");
+        await mutation.mutateAsync({ folderDriveId: folderId, icon });
       }}
       value={value}
     />
@@ -148,7 +144,11 @@ function EmojiPickerContent({
   const handleChange = (next: null | string) => {
     if (pending) return;
     startChange(async () => {
-      await onChange(next);
+      try {
+        await onChange(next);
+      } catch (error) {
+        showErrorToast(error, "Failed to update icon");
+      }
     });
   };
 

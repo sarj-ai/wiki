@@ -977,8 +977,7 @@ def test_inline_code_inherits_role_size_and_keeps_link_treatment(
         for run in root.findall(f".//{W}r")
         if "".join(node.text or "" for node in run.findall(f"{W}t")) == "lookup"
     ]
-    assert len(runs) == 1
-    run = runs[0]
+    [run] = runs
     font_size = run.find(f"{W}rPr/{W}sz")
     fonts = run.find(f"{W}rPr/{W}rFonts")
     assert font_size is not None

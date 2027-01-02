@@ -130,9 +130,9 @@ async def test_lookup_is_owner_kind_key_retention_scoped_and_read_only(
     else:
         with pytest.raises(TaskNotFoundError):
             await service.get_admission(UserId(owner), kind, key)
-    assert len(database.statements) == 1
-    assert list(database.statements[0].selected_columns.keys()) == ["id", "status"]
-    assert database.statements[0].is_select
+    [statement] = database.statements
+    assert list(statement.selected_columns.keys()) == ["id", "status"]
+    assert statement.is_select
 
 
 @pytest.mark.parametrize("kind", list(TaskKind))

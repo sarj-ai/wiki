@@ -18,7 +18,6 @@ describe("responsive sidebar ownership", () => {
 
   beforeEach(() => {
     viewport.mobile = true;
-    COOKIE_WRITE.mockClear();
     vi.useFakeTimers();
     vi.stubGlobal("cookieStore", { set: COOKIE_WRITE });
     host = document.createElement("div");

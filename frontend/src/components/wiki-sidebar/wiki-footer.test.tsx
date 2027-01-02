@@ -61,7 +61,6 @@ describe("account menu preferences transition", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.clearAllMocks();
     viewport.mobile = false;
     client = new QueryClient({
       defaultOptions: { queries: { gcTime: Infinity, staleTime: Infinity } },

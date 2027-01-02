@@ -15,6 +15,7 @@ import {
   DocumentTransformTerminalError,
 } from "@/lib/document-transform-types";
 import { preservedInPlaceOutcome } from "@/lib/preserved-in-place-outcome";
+import { successiveStates } from "@/lib/successive-states";
 import { TransformModeSchema } from "@/lib/transform-mode-schema";
 
 const OutputStrategySchema = z.enum(["copy", "in_place"]);
@@ -311,10 +312,27 @@ async function waitForTask(
   const owner = captureBrowserSession();
   const pollSignal =
     signal === undefined ? owner : AbortSignal.any([owner, signal]);
-  let current = task;
   let transientFailures = 0;
   let activePolls = 0;
-  for (;;) {
+  const states = successiveStates(task, async (current) => {
+    await abortableDelay(pollIntervalMs, pollSignal);
+    try {
+      const next = await DOCUMENT_TRANSFORM_API.getTask(current.id, pollSignal);
+      transientFailures = 0;
+      return next;
+    } catch (error: unknown) {
+      if (
+        !isTransientPollError(error) ||
+        transientFailures >= MAX_TRANSIENT_POLL_FAILURES
+      ) {
+        throw error;
+      }
+      transientFailures += 1;
+      await abortableDelay(pollIntervalMs * 2 ** transientFailures, pollSignal);
+      return current;
+    }
+  });
+  for await (const current of states) {
     pollSignal.throwIfAborted();
     onProgress?.(current);
     switch (current.status) {
@@ -375,31 +393,9 @@ async function waitForTask(
           }
           activePolls += 1;
         }
-        // eslint-disable-next-line no-await-in-loop -- Polling must wait before issuing the next status request.
-        await abortableDelay(pollIntervalMs, pollSignal);
-        try {
-          // eslint-disable-next-line no-await-in-loop -- Each poll depends on the preceding task status.
-          current = await DOCUMENT_TRANSFORM_API.getTask(
-            current.id,
-            pollSignal,
-          );
-          transientFailures = 0;
-        } catch (error: unknown) {
-          if (
-            !isTransientPollError(error) ||
-            transientFailures >= MAX_TRANSIENT_POLL_FAILURES
-          ) {
-            throw error;
-          }
-          transientFailures += 1;
-          // eslint-disable-next-line no-await-in-loop -- Backoff must finish before the next attempt.
-          await abortableDelay(
-            pollIntervalMs * 2 ** transientFailures,
-            pollSignal,
-          );
-        }
     }
   }
+  throw new Error("Document polish polling ended before the task finished");
 }
 
 function taskFailureDetail(

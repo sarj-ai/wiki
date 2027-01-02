@@ -54,7 +54,6 @@ describe("native public read-only preview lifecycle", () => {
     hydratedRoot = undefined;
     hydrationContainer = undefined;
     HTTP.mockReset();
-    RELOAD.mockClear();
     vi.useFakeTimers();
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("fetch", HTTP);

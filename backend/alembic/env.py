@@ -1,21 +1,13 @@
 import asyncio
+from importlib import import_module
+from pkgutil import iter_modules
 from typing import TYPE_CHECKING
 
 from alembic import context
 
+from app import models
 from app.database import Base, build_engine, close_connector
 from app.database_config import database_settings
-from app.models import (
-    auth_session as auth_session,
-    mcp_grant as mcp_grant,
-    mcp_oauth as mcp_oauth,
-    model_batch as model_batch,
-    published_page as published_page,
-    task as task,
-    task_replay_key as task_replay_key,
-    user as user,
-    wiki as wiki,
-)
 
 
 if TYPE_CHECKING:
@@ -23,6 +15,8 @@ if TYPE_CHECKING:
 
 config = context.config
 
+for module in iter_modules(models.__path__):
+    import_module(f"{models.__name__}.{module.name}")
 target_metadata = Base.metadata
 
 

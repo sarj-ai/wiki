@@ -82,9 +82,9 @@ def test_native_metadata_fence_requires_an_empty_matching_close() -> None:
     assert all(block.kind is BlockKind.CODE for block in document.blocks[:-1])
     assert model_editable_blocks(document) == (document.blocks[-1],)
     groups = native_code_groups(source)
-    assert len(groups) == 1
-    assert groups[0].complete
-    assert len(groups[0].paragraphs) == 6
+    [group] = groups
+    assert group.complete
+    assert len(group.paragraphs) == 6
 
 
 def test_unclosed_metadata_fence_is_protected_without_syntax_mutations() -> None:

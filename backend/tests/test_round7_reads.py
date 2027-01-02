@@ -322,9 +322,9 @@ async def test_recent_aliases_keep_inventory_for_accessible_metadata(
     async with database.sessions() as db:
         service = PostgresAliasService(db=db, files=dependency(files), drive=dependency(drive))
         result = await service.resolve_recent([alias, alias, "absent-alias"])
-        assert len(result) == 1
-        assert result[0].alias == alias
-        assert result[0].drive_name == (None if drive_id is None else "Fixture drive")
+        [resolved] = result
+        assert resolved.alias == alias
+        assert resolved.drive_name == (None if drive_id is None else "Fixture drive")
         assert drive.calls == 1
         assert files.bulk_calls == [[file_id]]
         assert not db.in_transaction()

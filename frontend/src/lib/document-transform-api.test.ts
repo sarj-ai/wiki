@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 // @vitest-environment happy-dom
 
 import type { ActionResult } from "@/lib/action-result";
@@ -137,9 +137,6 @@ describe("documentTransformApi", () => {
       unverifiedOutputId: "known-copy",
       code: "output_verification_failed",
     });
-  });
-  beforeEach(() => {
-    vi.clearAllMocks();
   });
 
   it("parses the server-gated in-place capability", async () => {
