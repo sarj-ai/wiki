@@ -2985,9 +2985,9 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "ruff", specifier = ">=0.17.6" },
-    { name = "sarj-iac-lint", specifier = "==0.176.0" },
-    { name = "sarj-python-lint", specifier = "==1.759.0" },
-    { name = "sarj-sql-lint", specifier = "==0.107.0" },
+    { name = "sarj-iac-lint", specifier = "==0.198.0" },
+    { name = "sarj-python-lint", specifier = "==1.850.0" },
+    { name = "sarj-sql-lint", specifier = "==0.120.0" },
     { name = "ty", specifier = ">=1.1.0" },
     { name = "types-defusedxml", specifier = ">=0.7.0.20260504" },
     { name = "types-httplib2", specifier = ">=0.32.1.20261122" },
@@ -2999,20 +2999,20 @@ dev = [
 
 [[package]]
 name = "sarj-iac-lint"
-version = "0.176.0"
+version = "0.198.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "sarj-rule-contracts" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3e/79/a9587160ee11ca7cd256489cb910f4fc6ab3f57510b939a88e487b4a6050/sarj_iac_lint-0.176.0.tar.gz", hash = "sha256:32d4d5e423f590937db4dcc6931f6cba8434e663059b5110bf93c59f9ed5a16c", size = 248675, upload-time = "2026-12-28T02:42:03.664Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/73/35dfd1e1e0be654c03ad27b9274d79ddf5f8b977e3bf446b1af1119f2e47/sarj_iac_lint-0.198.0.tar.gz", hash = "sha256:c8ccb6d2f319f20c19f674a5be4a0cd894dc00628a0170db14eaf9680577bace", size = 285313, upload-time = "2027-01-02T07:20:22.542Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/23/e9/fa07d17841b9ee00087bcb07a3938bfef3db16345ee9b19fb2be0edab52c/sarj_iac_lint-0.176.0-py3-none-any.whl", hash = "sha256:6ebb0ea7d5e659b1cf99510e2705490307d79e872bf859829daef384bbb911d3", size = 352370, upload-time = "2026-12-28T02:42:02.288Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/b0/66862f37157211c60d551839745ebe94ecaa1780cb0127310e88e6c06110/sarj_iac_lint-0.198.0-py3-none-any.whl", hash = "sha256:e7623be84b0f85dc6bfc27b1e9210d905c0ab56d9bd7b542db159a6d4010fedc", size = 394123, upload-time = "2027-01-02T07:20:20.882Z" },
 ]
 
 [[package]]
 name = "sarj-python-lint"
-version = "1.759.0"
+version = "1.850.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "packaging" },
@@ -3022,32 +3022,32 @@ dependencies = [
     { name = "sqlglot" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9d/47/7f35369cb2b961e7c73840c6748f4a6ba536e0ff43bdae041239fb291a07/sarj_python_lint-1.759.0.tar.gz", hash = "sha256:d41378d48ed23e14871c16e7457e96700719851be67ccf9fbfe210806be372ff", size = 2466498, upload-time = "2026-12-28T16:43:56.496Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c2/82/ba39cc0315eec0c31203e34bc9c6f12d52ec957072acfdf74523317d4a6b/sarj_python_lint-1.850.0.tar.gz", hash = "sha256:b1b9ffa80b967427fc8bdcc3df4f15604b84dcd884e14976e0b6da53d0b018e7", size = 3002017, upload-time = "2027-01-02T09:05:04.352Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/de/eb/617a6324f3c1ec96755d188e2ee6ac3cc134baac5f41ae95b4b0454c7649/sarj_python_lint-1.759.0-py3-none-any.whl", hash = "sha256:7f3f21624ab81b7777564bb7ab6b15854f09d84e896b2bbfbbdd46c02d83f607", size = 3005713, upload-time = "2026-12-28T16:43:53.866Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/c8/dbc6c9479a718b984b31feee10ef91bba4da8693464bf408c8772f86cb9a/sarj_python_lint-1.850.0-py3-none-any.whl", hash = "sha256:f54a67d7ca0b45932957a786ba89880c4454a727802b1ce24066d6ae36869030", size = 3632804, upload-time = "2027-01-02T09:05:02.135Z" },
 ]
 
 [[package]]
 name = "sarj-rule-contracts"
-version = "0.14.0"
+version = "0.15.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/dd/a2/cfbf0d5a10ec6c2328c37946bf7dad83885b955c2f984e9d6f2c1e78736d/sarj_rule_contracts-0.14.0.tar.gz", hash = "sha256:5007e9ebf7f3b057655d9541f6073a0da15b2fbadc5eb5516a15771e9e40cef6", size = 11337, upload-time = "2026-12-26T01:04:48.242Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9d/e0/d84cc142a1c190539e6bb319b3311b3f7b653e396b79ff34a5c20c53ce9e/sarj_rule_contracts-0.15.0.tar.gz", hash = "sha256:f46e32f82119e9acc6a6178d4d234dca57e81069ec8f04a4f19563407196bf50", size = 11359, upload-time = "2027-01-01T19:33:56.526Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/18/67/336c0c7ebf819c9faf42fd0d9ef4e5000b90f4490c62d6e6314ffbf763f2/sarj_rule_contracts-0.14.0-py3-none-any.whl", hash = "sha256:b0ae26a0a0318f762d1db9cb8d6355836e8daae0677d0240d6be8156a3b30c11", size = 14247, upload-time = "2026-12-26T01:04:47.191Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/7d/1996f46a0eb6f71a5bbde029f9bb206ffa0a659af718fc0b69e45c7ad014/sarj_rule_contracts-0.15.0-py3-none-any.whl", hash = "sha256:f1086900064db124c8feed87d60f26b32ca9426bbea1d018bfc01487304983c6", size = 14267, upload-time = "2027-01-01T19:33:55.348Z" },
 ]
 
 [[package]]
 name = "sarj-sql-lint"
-version = "0.107.0"
+version = "0.120.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "sarj-rule-contracts" },
     { name = "sqlglot" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6d/07/ac3bc973e90f8ee14c265e3bc8020375442dbacf0aa6a83712acaea25317/sarj_sql_lint-0.107.0.tar.gz", hash = "sha256:1545167917311df353aed2898a8ced2b2f69b948474ba4a84719d91cb91a9a25", size = 174519, upload-time = "2026-12-28T14:41:03.58Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fd/14/c0cf5348156019091b621e70008df8098b5aef50fa8e49a2cb595534af4b/sarj_sql_lint-0.120.0.tar.gz", hash = "sha256:a1fc9957e90e5f6e2352dba7b83ceee70d982023e1bc204c53e8554bac38f830", size = 211243, upload-time = "2027-01-02T08:59:01.948Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6c/d2/c1f17f8229339f074334a09a6a06bd0e7388104326943bd6cd593c400202/sarj_sql_lint-0.107.0-py3-none-any.whl", hash = "sha256:9482772ce4fc93c9e8f13240c0d1c7b8b3b38583e30f66d0f614871754b8fcd6", size = 236181, upload-time = "2026-12-28T14:41:02.344Z" },
+    { url = "https://files.pythonhosted.org/packages/02/1b/12c2b862e9307f092ad8c485cfba833a0bac01e05c2e8f50eaaa8e285b53/sarj_sql_lint-0.120.0-py3-none-any.whl", hash = "sha256:ae372fec7fd2150380dcdbd399e205dce74fef2db3f9051e78b5fcfe6fec580a", size = 278480, upload-time = "2027-01-02T08:59:00.205Z" },
 ]
 
 [[package]]

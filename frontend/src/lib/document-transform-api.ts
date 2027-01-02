@@ -375,10 +375,10 @@ async function waitForTask(
           }
           activePolls += 1;
         }
-        // eslint-disable-next-line no-await-in-loop -- Polling must wait before issuing the next status request.
+        // eslint-disable-next-line @sarj/no-independent-await-in-loop -- Polling must wait before issuing the next status request.
         await abortableDelay(pollIntervalMs, pollSignal);
         try {
-          // eslint-disable-next-line no-await-in-loop -- Each poll depends on the preceding task status.
+          // eslint-disable-next-line @sarj/no-independent-await-in-loop -- Each poll depends on the preceding task status.
           current = await DOCUMENT_TRANSFORM_API.getTask(
             current.id,
             pollSignal,
@@ -392,7 +392,7 @@ async function waitForTask(
             throw error;
           }
           transientFailures += 1;
-          // eslint-disable-next-line no-await-in-loop -- Backoff must finish before the next attempt.
+          // eslint-disable-next-line @sarj/no-independent-await-in-loop -- Backoff must finish before the next attempt.
           await abortableDelay(
             pollIntervalMs * 2 ** transientFailures,
             pollSignal,
