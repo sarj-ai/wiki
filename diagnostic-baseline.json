@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "provenance": {
     "bundleVersion": "9.986.0",
-    "consumerBaseSha": "e173ac9b11d1c6e161d42a56c8c37c2ff1ca70c7",
+    "consumerBaseSha": "873b8c5567f41977c146faf6450c6873d6b60d19",
     "catalogDigest": "e64536239f8642bab0b2f4da4be7012aade425774bc496a45d337277be41f43c"
   },
   "diagnostics": [
@@ -10427,7 +10427,7 @@
       "source": "sarj-python-lint",
       "ruleId": "no-any-mapping-types",
       "path": "backend/tests/test_files_service.py",
-      "count": 20
+      "count": 18
     },
     {
       "fingerprint": "9ebf89bf78c574d6fb69d14b6d83fa0f0e110df75f9f906c97e91c48aaa24405",
@@ -10924,7 +10924,7 @@
       "source": "sarj-python-lint",
       "ruleId": "no-broad-keyword-capture",
       "path": "backend/tests/test_files_service.py",
-      "count": 15
+      "count": 13
     },
     {
       "fingerprint": "50fe6e4d17eb529a702a0d5605388d98d44d498656e6461f4edeb52ef1c5be73",
