@@ -54,6 +54,7 @@ from tests.native_table_style_support import (
     bold_cells,
     cell_with_runs,
     code_block_closer_document,
+    fenced_code_document,
     imported_spacer_document,
     inline_code_document,
     manual_title_document,
@@ -984,6 +985,35 @@ async def test_format_restores_yaml_once_and_leaves_its_text_alone() -> None:
     }
     closing = run_style(paragraph_parts(prose)[0])
     assert obj(closing["weightedFontFamily"])["fontFamily"] == "Nunito"
+
+    again = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    assert (again.changed, again.needs_review, len(gateway.writes)) == (False, False, 1)
+
+
+async def test_format_sets_fenced_code_once_and_keeps_formatting_what_follows() -> None:
+    lines = ("```toml", "[queue]", "", "  wait = 35", "```", "~~~\vrun --now\v~~~")
+    source = fenced_code_document(imported_document, lines)
+    document = deepcopy(source)
+    gateway = _TableStyleGateway(document)
+    store = _CheckpointStore([])
+
+    result = await _in_place_executor(gateway, store).execute(
+        operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT
+    )
+    assert (result.changed, result.needs_review) == (True, False)
+    assert any("set in Courier New" in finding.detail for finding in result.findings)
+    *code, closing = map(obj, body_content(document)[-len(lines) - 1 :])
+    assert [paragraph_text(line) for line in code] == [f"{line}\n" for line in lines]
+    assert {
+        str(obj(run_style(part)["weightedFontFamily"])["fontFamily"])
+        for line in code
+        for part in paragraph_parts(line)
+    } == {"Courier New"}
+    assert obj(run_style(paragraph_parts(closing)[0])["weightedFontFamily"])["fontFamily"] == (
+        "Nunito"
+    )
 
     again = await _in_place_executor(gateway, store).execute(
         operation_id=uuid.uuid7(), request=_IN_PLACE_FORMAT

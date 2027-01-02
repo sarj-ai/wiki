@@ -6,8 +6,6 @@ from importlib.metadata import version
 import re
 from typing import TYPE_CHECKING
 
-from pydantic import ConfigDict, RootModel
-
 from app.document_transform.brand_manifest import CURRENT_BRAND_MANIFEST
 from app.document_transform.code_syntax import CodeToken, format_code
 from app.document_transform.native_code_source import (
@@ -20,7 +18,7 @@ from app.document_transform.native_code_source import (
     code_json,
     code_parents,
     code_units,
-    is_unstyled_yaml,
+    lost_code_font_lines,
     native_code_eligible,
     native_code_groups,
 )
@@ -35,10 +33,6 @@ from app.identifiers import DocsTabId
 
 if TYPE_CHECKING:
     from app.document_transform.ir import DocumentIR, TextBlock
-
-
-class _SourceElement(RootModel[NativeCodeRecord]):
-    model_config = ConfigDict(frozen=True)
 
 
 type _BlockPairs = dict[tuple[DocsTabId, int], tuple[TextBlock, TextBlock]]
@@ -64,10 +58,7 @@ class NativeCodeParagraph:
     source_json: str
     expected_json: str
     colors: tuple[NativeCodeColor, ...]
-
-    @property
-    def restores_font(self) -> bool:
-        return is_unstyled_yaml(_SourceElement.model_validate_json(self.source_json).root)
+    restores_font: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,15 +157,20 @@ def _plan_group(
     if "".join(token.text for token in syntax.tokens) != lexical_text:
         msg = "Code syntax did not preserve the source"
         raise ValueError(msg)
+    lost_font = lost_code_font_lines(group)
     language = group.language if group.lost_monospace else syntax.language
-    if language is None:
+    if language is None and not lost_font:
         return []
     colors = _token_colors(syntax.tokens, code_index(body[0].element["startIndex"])) if body else ()
     result = []
     for paragraph in group.paragraphs:
         start = code_index(paragraph.element["startIndex"])
         delta = _preceding_delta(original, transformed, paragraph.tab_id, start)
-        result.append(_plan_paragraph(paragraph, blocks, colors, language, delta))
+        result.append(
+            _plan_paragraph(
+                paragraph, blocks, colors, language, delta, restores_font=paragraph in lost_font
+            )
+        )
     return result
 
 
@@ -182,8 +178,10 @@ def _plan_paragraph(
     paragraph: NativeCodeSourceParagraph,
     blocks: _BlockPairs,
     colors: tuple[NativeCodeColor, ...],
-    language: str,
+    language: str | None,
     delta: int,
+    *,
+    restores_font: bool,
 ) -> NativeCodeParagraph:
     start, end = (
         code_index(paragraph.element["startIndex"]),
@@ -198,7 +196,7 @@ def _plan_paragraph(
         paragraph.element,
         selected,
         delta=delta,
-        restore_font=is_unstyled_yaml(paragraph.element),
+        restore_font=restores_font,
     )
     return NativeCodeParagraph(
         paragraph.tab_id,
@@ -212,6 +210,7 @@ def _plan_paragraph(
         code_json(paragraph.element),
         code_json(expected),
         selected,
+        restores_font,
     )
 
 

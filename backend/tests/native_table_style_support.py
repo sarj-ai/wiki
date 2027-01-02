@@ -674,6 +674,17 @@ def plain_yaml_document(
     )
 
 
+def fenced_code_document(
+    build: Callable[[tuple[tuple[str, ...], ...]], Json], lines: tuple[str, ...]
+) -> Json:
+    document = build((("Item", "Total"), ("Platform fee", "144,000")))
+    for text in ("Copy this as written.", *lines, "Ask the platform team first."):
+        document = with_body_paragraph(document, (BodyRun(text),), rtl=False)
+        for part in paragraph_parts(obj(body_content(document)[-1])):
+            text_run(part)["textStyle"] = {}
+    return document
+
+
 MANUAL_TITLE = "Weekly status: Voice platform"
 MANUAL_TITLE_STYLE: Json = {"bold": True, "fontSize": {"magnitude": 20, "unit": "PT"}}
 
