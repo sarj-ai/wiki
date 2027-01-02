@@ -439,7 +439,7 @@ async def test_callback_identity_race_cannot_create_or_take_over_two_accounts(
         async def _exchange_google_code(self, code: str) -> GoogleTokens:
             return GoogleTokens(
                 access_token="synthetic-access",
-                refresh_token=None,
+                refresh_token="synthetic-refresh",
                 expires_at=datetime.now(UTC) + timedelta(hours=1),
             )
 
