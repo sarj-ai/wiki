@@ -186,8 +186,7 @@ async def test_real_postgres_grant_and_oauth_state_share_one_transaction(
     else:
         with pytest.raises(RuntimeError, match="abort exchange"):
             await exchange()
-    assert len(replacements) == 1
-    replacement_id = replacements[0]
+    [replacement_id] = replacements
     async with sessions() as reader:
         saved = await reader.get(McpGrant, replacement_id)
         if commit:

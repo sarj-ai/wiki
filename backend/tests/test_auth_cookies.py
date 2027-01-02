@@ -99,6 +99,14 @@ async def test_oauth_state_cookie_never_carries_domain() -> None:
     finally:
         app.dependency_overrides.pop(settings_dep, None)
     query = parse_qs(urlsplit(response.headers["location"]).query)
+    assert query["include_granted_scopes"] == ["false"]
+    assert set(query["scope"][0].split()) == {
+        "openid",
+        "email",
+        "profile",
+        "https://www.googleapis.com/auth/drive.file",
+        "https://www.googleapis.com/auth/drive.readonly",
+    }
     assert "prompt" not in query
     assert query["access_type"] == ["offline"]
     state_cookies = [

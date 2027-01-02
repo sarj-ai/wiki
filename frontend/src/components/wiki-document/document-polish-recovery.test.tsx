@@ -31,7 +31,6 @@ let host: HTMLDivElement;
 const Restore = vi.fn();
 
 beforeEach(() => {
-  vi.clearAllMocks();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

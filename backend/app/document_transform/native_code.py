@@ -21,7 +21,6 @@ from app.document_transform.native_code_source import (
     lost_code_font_lines,
     native_code_eligible,
     native_code_groups,
-    protect_native_code as protect_native_code,
 )
 from app.document_transform.native_code_styles import (
     project_native_code_styles as _project,

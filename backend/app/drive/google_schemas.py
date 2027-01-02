@@ -35,6 +35,7 @@ class GoogleFile(_GoogleModel):
     modified_time: str | None = Field(default=None, alias="modifiedTime")
     version: str | None = None
     description: str | None = None
+    is_app_authorized: StrictBool = Field(default=False, alias="isAppAuthorized")
     trashed: StrictBool = False
     shortcut_details: GoogleShortcutDetails | None = Field(default=None, alias="shortcutDetails")
     capabilities: GoogleFileCapabilities = Field(default=_EMPTY_CAPABILITIES)

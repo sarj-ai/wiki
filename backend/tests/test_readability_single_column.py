@@ -48,8 +48,7 @@ def test_single_column_tables_receive_the_same_source_bound_layout(
 
     targets = plan_readable_tables(document)
 
-    assert len(targets) == 1
-    target = targets[0]
+    [target] = targets
     assert target.widths == (9360,)
     assert target.numeric == ({0} if numeric else set())
     assert target.header is bool(headers)

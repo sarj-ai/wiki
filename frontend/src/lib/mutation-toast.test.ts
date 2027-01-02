@@ -1,13 +1,11 @@
 import { toast } from "sonner";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { runWithErrorToast } from "./mutation-toast";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 describe("mutation cancellation feedback", () => {
-  beforeEach(() => vi.mocked(toast.error).mockClear());
-
   it("quietly settles a retired mutation without evaluating its error formatter", async () => {
     const fallback = vi.fn(() => "Formatted error");
     await runWithErrorToast(async () => {

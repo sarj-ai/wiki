@@ -68,6 +68,7 @@ class Settings(DatabaseSettings):
 
     SECRET_KEY: Annotated[SecretStr, Field(min_length=32)]
     GOOGLE_CLIENT_ID: NonEmptyStr
+    DRIVE_PICKER_KEY: SecretStr | None = None
     GOOGLE_CLIENT_SECRET: Annotated[SecretStr, Field(min_length=1)]
     GOOGLE_REDIRECT_URI: HttpUrl = HttpUrl("http://localhost:8000/auth/callback")
     FERNET_KEY: SecretStr

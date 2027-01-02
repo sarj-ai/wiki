@@ -12,7 +12,7 @@
     "sarj-noqa:SARJ020": 2,
     "sarj-noqa:SARJ071": 1,
     "sarj-noqa:SARJ093": 21,
-    "sarj-noqa:SARJ428": 2,
+    "sarj-noqa:SARJ428": 1,
     "sarj-noqa:SARJ429": 10,
     "sarj-noqa:SARJ470": 8,
     "sarj-noqa:SARJ542": 16,
@@ -20,7 +20,7 @@
     "type-ignore:no-untyped-call": 2
   },
   "packages": {
-    "backend": 78
+    "backend": 77
   },
   "excluded_subtrees": [],
   "files": {
@@ -139,7 +139,7 @@
         "noqa:TID251": 1
       },
       "backend/tests/test_sidebar_cache.py": {
-        "sarj-noqa:SARJ428": 2
+        "sarj-noqa:SARJ428": 1
       },
       "backend/tests/test_storage_simplification_postgres.py": {
         "noqa:TID251": 1,

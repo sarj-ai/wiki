@@ -49,7 +49,7 @@ from app.document_transform.model_planning import (
 from app.document_transform.models import PatchGenerator
 from app.document_transform.naming import polish_alias_candidates
 from app.document_transform.presentation_executor import PresentationTransformExecutor
-from app.document_transform.runner import DocumentTransformRunner as DocumentTransformRunner
+from app.document_transform.runner import DocumentTransformRunner
 from app.document_transform.schemas import (
     DocumentTransformCheckpoint,
     DocumentTransformRequest,

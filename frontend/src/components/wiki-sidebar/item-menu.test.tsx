@@ -40,7 +40,6 @@ describe("file action menu preparation", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.clearAllMocks();
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);

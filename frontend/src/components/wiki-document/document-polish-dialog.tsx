@@ -15,6 +15,7 @@ import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ensureDocumentAliasAction } from "@/app/actions/wiki-actions";
+import { useDriveWriteAuthorization } from "@/components/drive-write-authorization";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -59,13 +60,19 @@ import {
   clearMarkdownRecovery,
   type MarkdownRecoveryBundle,
 } from "@/lib/markdown-transform-recovery";
+import { nounForCount } from "@/lib/noun-for-count";
 import { preservedInPlaceOutcome } from "@/lib/preserved-in-place-outcome";
 import type { SmartDestination } from "@/lib/smart-create-types";
 import { transformProgressMessage } from "@/lib/transform-progress-message";
 import { cn } from "@/lib/utils";
 import { injectNewFileIntoCaches } from "@/lib/wiki-cache";
 import { wikiKeys } from "@/lib/wiki-keys";
-import { MIME_DOCX, MIME_PPTX, MIME_SLIDE } from "@/types/wiki";
+import {
+  type FileDetail,
+  MIME_DOCX,
+  MIME_PPTX,
+  MIME_SLIDE,
+} from "@/types/wiki";
 
 import { DocumentPolishReceipt } from "./document-polish-receipt";
 import { DocumentPolishRecovery } from "./document-polish-recovery";
@@ -126,6 +133,7 @@ export type DocumentPolishSource =
       kind: "drive_file";
       mimeType: string;
       name: string;
+      parentFolderId?: FileDetail["parentFolderId"];
       refreshExpectedModifiedTime: () => Promise<string>;
     }
   | {
@@ -146,6 +154,7 @@ export function DocumentPolishDialog({
   open,
   source,
 }: DocumentPolishDialogProps) {
+  const authorize = useDriveWriteAuthorization();
   const queryClient = useQueryClient();
   const owner = useBrowserUserId();
   const saveDescriptionId = useId();
@@ -521,6 +530,43 @@ export function DocumentPolishDialog({
     };
     abortRef.current?.abort();
     abortRef.current = controller;
+    if (authorize && !unresolved) {
+      try {
+        if (transformSource.kind === "drive_file") {
+          const parentFolderId =
+            source.kind === "drive_file" && effectiveOutputStrategy === "copy"
+              ? source.parentFolderId
+              : undefined;
+          await authorize(
+            [
+              { fileId: transformSource.fileId, name: transformSource.name },
+              parentFolderId ? { fileId: parentFolderId } : undefined,
+            ],
+            controller.signal,
+          );
+        } else {
+          await authorize(
+            [{ fileId: transformSource.destinationFolderId }],
+            controller.signal,
+          );
+        }
+      } catch (error: unknown) {
+        if (isCurrent()) {
+          const message = errorMessage(
+            error,
+            "Couldn’t confirm Google Drive access.",
+          );
+          sendPolish({ type: "retryable", message });
+          toast.error(message);
+        }
+        finishSubmission();
+        return;
+      }
+    }
+    if (!isCurrent()) {
+      finishSubmission();
+      return;
+    }
     if (!unresolved) {
       if (
         transformSource.kind === "drive_file" &&
@@ -960,7 +1006,7 @@ export function DocumentPolishDialog({
                 <p className="text-muted-foreground text-sm">
                   {completedResult.mode === "format"
                     ? "Formatting-only mode leaves wording unchanged."
-                    : `${completedResult.appliedPatchCount} writing edit${completedResult.appliedPatchCount === 1 ? "" : "s"} applied.`}
+                    : `${completedResult.appliedPatchCount} writing ${nounForCount(completedResult.appliedPatchCount, { one: "edit", other: "edits" })} applied.`}
                   {completedResult.validation.protectedContentPreserved
                     ? " Protected content checks passed."
                     : " Review protected content before using this result."}

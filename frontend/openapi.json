@@ -922,6 +922,32 @@
           }
         ]
       },
+      "DriveAccess": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/DriveAuthorized"
+          },
+          {
+            "$ref": "#/components/schemas/PickerRequired"
+          }
+        ],
+        "title": "DriveAccess"
+      },
+      "DriveAuthorized": {
+        "additionalProperties": false,
+        "properties": {
+          "authorized": {
+            "const": true,
+            "title": "Authorized",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "authorized"
+        ],
+        "title": "DriveAuthorized",
+        "type": "object"
+      },
       "DriveFileSource": {
         "additionalProperties": false,
         "properties": {
@@ -2688,6 +2714,41 @@
           "can_change_role"
         ],
         "title": "PersonOrGroupAccess",
+        "type": "object"
+      },
+      "PickerRequired": {
+        "additionalProperties": false,
+        "properties": {
+          "app_id": {
+            "title": "App Id",
+            "type": "string"
+          },
+          "authorized": {
+            "const": false,
+            "title": "Authorized",
+            "type": "boolean"
+          },
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "developer_key": {
+            "title": "Developer Key",
+            "type": "string"
+          },
+          "login_hint": {
+            "title": "Login Hint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorized",
+          "app_id",
+          "client_id",
+          "developer_key",
+          "login_hint"
+        ],
+        "title": "PickerRequired",
         "type": "object"
       },
       "PreferencesRead": {
@@ -4654,6 +4715,69 @@
         "summary": "Resolve Alias",
         "tags": [
           "aliases"
+        ]
+      }
+    },
+    "/auth/drive-access": {
+      "get": {
+        "operationId": "get_drive_access",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]+$",
+              "title": "File Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveAccess"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication is required or the session is invalid."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Drive Access",
+        "tags": [
+          "auth"
         ]
       }
     },

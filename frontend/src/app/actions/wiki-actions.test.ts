@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const MOCKS = vi.hoisted(() => ({ renameFile: vi.fn() }));
 
@@ -23,10 +23,6 @@ import { ServerApiError } from "@/lib/server-api";
 import { renameFileAction } from "./wiki-actions";
 
 describe("Wiki Server Action errors", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("uses stable copy for a perimeter rate limit", async () => {
     MOCKS.renameFile.mockRejectedValue(new ServerApiError(429));
 

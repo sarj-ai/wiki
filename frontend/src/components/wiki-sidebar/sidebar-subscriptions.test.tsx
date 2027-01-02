@@ -73,7 +73,6 @@ describe("sidebar subscriptions", () => {
   let root: Root;
 
   beforeEach(() => {
-    vi.clearAllMocks();
     ICON_READ.mockResolvedValue([]);
     DRIVES_READ.mockResolvedValue([]);
     PATHNAME.mockReturnValue("/");

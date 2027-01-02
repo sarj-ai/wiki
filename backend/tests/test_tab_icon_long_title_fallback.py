@@ -12,8 +12,7 @@ def test_unsafe_candidate_keeps_title_but_adds_native_icon(heading: str, icon: s
     document = _document(heading)
     tabs = (replace(_tabs("Tab 1")[0], icon_emoji=icon),)
     plan = plan_tab_names(document, tabs)
-    assert len(plan.renames) == 1
-    rename = plan.renames[0]
+    [rename] = plan.renames
     assert rename.title == "Tab 1"
     assert rename.request() == {
         "updateDocumentTabProperties": {

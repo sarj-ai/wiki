@@ -4,9 +4,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from app.document_transform.ir import utf16_length
+from app.document_transform.native_payload import canonical_style
 from app.document_transform.readability_json import (
     bodies,
-    canonical_style,
     content,
     effective_text_style,
     obj,

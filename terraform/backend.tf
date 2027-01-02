@@ -124,6 +124,16 @@ resource "google_cloud_run_v2_service" "backend_dammam" {
       }
 
       env {
+        name = "DRIVE_PICKER_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = "sarj-docs-google-picker-key"
+            version = "1"
+          }
+        }
+      }
+
+      env {
         name = "CACHE_FERNET_KEY"
         value_source {
           secret_key_ref {

@@ -51,7 +51,6 @@ describe("drive access request feedback", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.clearAllMocks();
     access = { data: undefined, isError: false, isPending: true };
     container = document.createElement("div");
     document.body.append(container);

@@ -128,7 +128,11 @@ export function ItemMenuActions({
 
   const handleDuplicate = async (name: string) => {
     await runWithErrorToast(async () => {
-      const file = await copyFile.mutateAsync({ fileId, name });
+      const file = await copyFile.mutateAsync({
+        fileId,
+        name,
+        parentFolderId,
+      });
 
       if (file.mimeType === MIME_FORM) {
         window.open(

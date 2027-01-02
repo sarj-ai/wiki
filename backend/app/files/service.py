@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from googleapiclient._apis.drive.v3.schemas import File
 
 _FIELDS = (
-    "id,name,mimeType,parents,driveId,modifiedTime,description,trashed,"
+    "id,name,mimeType,parents,driveId,modifiedTime,description,trashed,isAppAuthorized,"
     "capabilities(canEdit,canAddChildren)"
 )
 _VIEW_FIELDS = f"{_FIELDS},appProperties"
@@ -855,6 +855,7 @@ def _file_response(file: GoogleFile) -> FileResponse:
         drive_id=file.drive_id,
         modified_time=file.modified_time,
         version=file.version,
+        is_app_authorized=file.is_app_authorized,
         can_edit=file.capabilities.can_edit,
         can_add_children=file.capabilities.can_add_children,
         description=file.description,

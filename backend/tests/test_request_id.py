@@ -89,19 +89,19 @@ async def test_generates_request_id_and_logs_safe_completion_fields() -> None:
     request_id = _response_request_id(result.messages)
     assert len(request_id) == 12
     assert request_id.isalnum()
-    assert len(result.records) == 1
-    assert result.records[0]["extra"]["request_method"] == "GET"
-    assert result.records[0]["extra"]["request_route"] == "/health"
-    assert result.records[0]["extra"]["status_code"] == 204
-    assert result.records[0]["extra"]["auth_ms"] == 2.5
-    assert result.records[0]["extra"]["db_query_count"] == 1
-    assert result.records[0]["extra"]["duration_ms"] >= 0
-    assert "secret" not in str(result.records[0]["extra"])
+    [record] = result.records
+    assert record["extra"]["request_method"] == "GET"
+    assert record["extra"]["request_route"] == "/health"
+    assert record["extra"]["status_code"] == 204
+    assert record["extra"]["auth_ms"] == 2.5
+    assert record["extra"]["db_query_count"] == 1
+    assert record["extra"]["duration_ms"] >= 0
+    assert "secret" not in str(record["extra"])
     start = next(message for message in result.messages if message["type"] == "http.response.start")
     timing = dict(start["headers"])[b"server-timing"]
     assert timing.startswith(b"app;dur=")
     assert b"auth;dur=2.5" in timing
-    assert result.records[0]["extra"]["response_bytes"] == 0
+    assert record["extra"]["response_bytes"] == 0
 
 
 @pytest.mark.asyncio

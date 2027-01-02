@@ -65,7 +65,6 @@ describe("unused sidebar controls", () => {
   let root: Root;
 
   beforeEach(() => {
-    vi.clearAllMocks();
     OBSERVERS.folderRead.mockResolvedValue([]);
     Object.defineProperty(navigator, "connection", {
       configurable: true,

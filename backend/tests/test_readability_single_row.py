@@ -27,8 +27,7 @@ def test_body_only_tables_classify_every_row_without_inventing_a_header(
 
     targets = plan_readable_tables(document)
 
-    assert len(targets) == 1
-    target = targets[0]
+    [target] = targets
     assert not target.header
     assert target.numeric == numeric
     assert target.widths == table_column_widths(rows, total=9360, header_rows=0)

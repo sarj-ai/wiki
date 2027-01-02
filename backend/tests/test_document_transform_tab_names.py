@@ -242,13 +242,13 @@ def test_later_bold_body_prose_and_long_or_protected_leads_are_not_tab_titles():
 def test_original_title_fallback_preserves_unicode_and_bounds(title: str):
     document = _notes(title)
     plan = plan_tab_names(document, _tabs("Tab 1"))
-    assert len(plan.renames) == 1
-    assert utf16_length(plan.renames[0].title) <= MAX_TAB_TITLE_UNITS
-    assert "\u202e" not in plan.renames[0].title
+    [rename] = plan.renames
+    assert utf16_length(rename.title) <= MAX_TAB_TITLE_UNITS
+    assert "\u202e" not in rename.title
     assert (
         plan_tab_names(
             document,
-            (replace(_tabs(plan.renames[0].title)[0], icon_emoji=plan.renames[0].icon_emoji),),
+            (replace(_tabs(rename.title)[0], icon_emoji=rename.icon_emoji),),
         ).renames
         == ()
     )

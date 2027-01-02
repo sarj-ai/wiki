@@ -13,11 +13,11 @@ from app.document_transform.ir import (
     parse_google_document,
     utf16_length,
 )
+from app.document_transform.native_payload import canonical_style
 from app.document_transform.quotations import quoted_block_ids
 from app.document_transform.readability_json import (
     array,
     bodies,
-    canonical_style,
     content,
     effective_paragraph_style,
     effective_text_style,

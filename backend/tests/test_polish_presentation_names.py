@@ -98,8 +98,7 @@ def test_generic_icon_upgrades_once_without_replacing_custom_icon(existing: str 
     if existing == "💎":
         assert not plan.renames
         return
-    assert len(plan.renames) == 1
-    rename = plan.renames[0]
+    [rename] = plan.renames
     assert rename.title == tabs[0].title
     assert rename.icon_emoji == "🚨"
     assert rename.request()["updateDocumentTabProperties"]["fields"] == "iconEmoji"

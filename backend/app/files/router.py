@@ -159,7 +159,15 @@ async def read_file(
     tree = cached.tree if cached else None
     breadcrumb = build_breadcrumb(tree, file.drive_id, drive_name, file.parent_folder_id)
     return FileDetail(
-        **file.model_dump(),
+        id=file.id,
+        name=file.name,
+        mime_type=file.mime_type,
+        parent_folder_id=file.parent_folder_id,
+        drive_id=file.drive_id,
+        modified_time=file.modified_time,
+        can_edit=file.can_edit,
+        can_add_children=file.can_add_children,
+        description=file.description,
         drive_name=drive_name,
         breadcrumb=breadcrumb,
     )

@@ -9,6 +9,7 @@ NonEmptyStr = Annotated[str, StringConstraints(min_length=1)]
 
 # NewType prevents cross-resource swaps without changing runtime values; opaque Google IDs remain validated at boundaries.
 FileId = NewType("FileId", str)
+PickerClientId = NewType("PickerClientId", str)
 DriveId = NewType("DriveId", str)
 GoogleUserId = NewType("GoogleUserId", str)
 UserId = NewType("UserId", uuid.UUID)

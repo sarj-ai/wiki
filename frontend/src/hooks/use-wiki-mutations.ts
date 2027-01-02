@@ -14,6 +14,7 @@ import {
   setFolderIconAction,
   setPreferencesAction,
 } from "@/app/actions/wiki-actions";
+import { useDriveWriteAuthorization } from "@/components/drive-write-authorization";
 import { useSessionMutation } from "@/hooks/use-session-mutation";
 import { wikiKeys } from "@/hooks/use-wiki-tree";
 import { runAction } from "@/lib/action-client";
@@ -33,6 +34,7 @@ import type {
   DocIcon,
   DriveTree,
   FileDetail,
+  FileResponse,
   FolderIcon,
   Preferences,
   SortOrder,
@@ -47,10 +49,16 @@ interface PreferencesMutationContext {
 }
 
 export function useCreateFile() {
+  const authorize = useDriveWriteAuthorization();
   const qc = useQueryClient();
   return useSessionMutation({
-    mutationFn: async (input: CreateFileInput, _context, session) =>
-      await runAction(async () => await createFileAction(input), session),
+    mutationFn: async (input: CreateFileInput, _context, session) => {
+      await authorize?.([{ fileId: input.parentFolderId }], session);
+      return await runAction(
+        async () => await createFileAction(input),
+        session,
+      );
+    },
     onSuccess: (file) => {
       injectNewFileIntoCaches(qc, file);
     },
@@ -58,6 +66,7 @@ export function useCreateFile() {
 }
 
 export function useRenameFile() {
+  const authorize = useDriveWriteAuthorization();
   const invalidate = useInvalidateTrees();
   const qc = useQueryClient();
   return useSessionMutation({
@@ -65,7 +74,13 @@ export function useRenameFile() {
       { fileId, name }: { fileId: string; name: string },
       _context,
       session,
-    ) => runAction(async () => await renameFileAction(fileId, name), session),
+    ) => {
+      await authorize?.([{ fileId }], session);
+      return await runAction(
+        async () => await renameFileAction(fileId, name),
+        session,
+      );
+    },
     onSuccess: (file) => {
       injectNewFileIntoCaches(qc, file);
       qc.setQueryData<FileDetail>(wikiKeys.file(file.id), (previous) =>
@@ -80,6 +95,7 @@ export function useRenameFile() {
 }
 
 export function useMoveFile() {
+  const authorize = useDriveWriteAuthorization();
   const qc = useQueryClient();
   return useSessionMutation({
     mutationFn: async (
@@ -98,6 +114,7 @@ export function useMoveFile() {
       _context,
       session,
     ) => {
+      await authorize?.([{ fileId }, { fileId: newParentFolderId }], session);
       const result = await runAction(
         async () => await moveFileAction(fileId, newParentFolderId),
         session,
@@ -144,13 +161,32 @@ export function useMoveFile() {
 }
 
 export function useCopyFile() {
+  const authorize = useDriveWriteAuthorization();
   const qc = useQueryClient();
   return useSessionMutation({
     mutationFn: async (
-      { fileId, name }: { fileId: string; name: string },
+      {
+        fileId,
+        name,
+        parentFolderId,
+      }: Pick<FileResponse, "parentFolderId"> & {
+        fileId: string;
+        name: string;
+      },
       _context,
       session,
-    ) => runAction(async () => await copyFileAction(fileId, name), session),
+    ) => {
+      await authorize?.(
+        parentFolderId === undefined
+          ? [{ fileId }]
+          : [{ fileId }, { fileId: parentFolderId }],
+        session,
+      );
+      return await runAction(
+        async () => await copyFileAction(fileId, name),
+        session,
+      );
+    },
     onSuccess: (file) => {
       injectNewFileIntoCaches(qc, file);
     },
@@ -177,21 +213,24 @@ export function useRefreshDrive() {
 }
 
 export function useDeleteFile() {
+  const authorize = useDriveWriteAuthorization();
   const qc = useQueryClient();
   return useSessionMutation({
     mutationFn: async (
       {
-        driveId: _driveId,
         fileId,
-        parentFolderId: _parentFolderId,
-      }: {
-        fileId: string;
-        driveId: string | undefined;
-        parentFolderId: string | undefined;
+      }: Pick<FileResponse, "driveId" | "parentFolderId"> & {
+        fileId: FileResponse["id"];
       },
       _context,
       session,
-    ) => runAction(async () => await deleteFileAction(fileId), session),
+    ) => {
+      await authorize?.([{ fileId }], session);
+      return await runAction(
+        async () => await deleteFileAction(fileId),
+        session,
+      );
+    },
     onSuccess: (_void, { driveId, fileId, parentFolderId }) => {
       removeFileFromCaches(qc, fileId, parentFolderId, driveId);
     },

@@ -38,7 +38,6 @@ import {
 
 describe("Smart Create edge actions", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     mocks.createBindingAvailable = true;
     mocks.cookies.mockResolvedValue({ get: () => ({ value: "access-token" }) });
     mocks.headers.mockResolvedValue(

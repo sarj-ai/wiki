@@ -1369,10 +1369,10 @@ async def test_resolver_marks_forbidden_target_inaccessible(
     _stub_probes(monkeypatch, svc, {"eng-locked": ShortcutProbe(accessible=False)})
 
     tree = await svc.walk_drive_folders(DriveId("sales"))
-    assert len(tree.folders) == 1
-    assert tree.folders[0].shortcut_inaccessible is True
-    assert tree.folders[0].shortcut_target_drive_id is None
-    assert tree.folders[0].shortcut_target_drive_name is None
+    [folder] = tree.folders
+    assert folder.shortcut_inaccessible is True
+    assert folder.shortcut_target_drive_id is None
+    assert folder.shortcut_target_drive_name is None
 
 
 async def test_resolver_prunes_deleted_or_trashed_targets(

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from enum import StrEnum
 import secrets
 import time
 from typing import Annotated, Literal
@@ -12,13 +13,22 @@ from fastapi.security import APIKeyCookie
 from app.auth.dependencies import auth_service_dep, get_current_user, optional_access_token
 from app.auth.errors import AuthError
 from app.auth.jwt import ACCESS_TOKEN_EXPIRE_MINUTES, REFRESH_TOKEN_EXPIRE_DAYS
-from app.auth.schemas import UserProfile
+from app.auth.schemas import (
+    DriveAccess,
+    DriveAuthorized,
+    PickerProjectNumber,
+    PickerRequired,
+    UserProfile,
+)
 from app.auth.service import (
     OAUTH_SCOPES,
     AuthService,
     AuthSession,
 )
 from app.config import Settings, settings, settings_dep
+from app.files.dependencies import files_service_dep
+from app.files.service import FilesService
+from app.identifiers import FileId, PickerClientId
 from app.models.user import User
 from app.openapi import authentication_responses
 
@@ -54,6 +64,7 @@ async def login(
         "response_type": "code",
         "scope": " ".join(OAUTH_SCOPES),
         "access_type": "offline",
+        "include_granted_scopes": "false",
         "state": state,
     }
     if reconnect:
@@ -155,6 +166,52 @@ async def refresh(
     set_auth_cookies(response, session, domain=settings.COOKIE_DOMAIN)
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+class PickerError(StrEnum):
+    UNAVAILABLE = "drive_picker_unavailable"
+
+
+@router.get(
+    "/drive-access",
+    response_model=DriveAccess,
+    status_code=status.HTTP_200_OK,
+    operation_id="get_drive_access",
+    responses=authentication_responses(),
+)
+async def get_drive_access(
+    file_id: Annotated[FileId, Query(min_length=1, max_length=256, pattern=r"^[a-zA-Z0-9_-]+$")],
+    response: Response,
+    current_user: Annotated[User, Depends(get_current_user)],
+    files: Annotated[FilesService, Depends(files_service_dep)],
+    configuration: Annotated[Settings, Depends(settings_dep)],
+) -> DriveAccess:
+    response.headers["Cache-Control"] = "private, no-store"
+    if (
+        not current_user.scoped_drive_grant
+        or file_id == "root"
+        or (await files.get(file_id)).is_app_authorized
+    ):
+        return DriveAccess(DriveAuthorized(authorized=True))
+    key = configuration.DRIVE_PICKER_KEY
+    client = configuration.GOOGLE_CLIENT_ID.strip()
+    project_number = client.partition("-")[0]
+    if (
+        key is None
+        or not key.get_secret_value()
+        or not project_number.isdecimal()
+        or not client.endswith(".apps.googleusercontent.com")
+    ):
+        raise HTTPException(status_code=503, detail=PickerError.UNAVAILABLE)
+    return DriveAccess(
+        PickerRequired(
+            authorized=False,
+            app_id=PickerProjectNumber(project_number),
+            client_id=PickerClientId(client),
+            developer_key=key.get_secret_value(),
+            login_hint=current_user.email,
+        )
+    )
 
 
 @router.get(

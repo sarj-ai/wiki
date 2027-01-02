@@ -8,7 +8,6 @@ from app.document_transform.ir import BlockKind, parse_google_document, utf16_le
 from app.document_transform.native_code import (
     plan_native_code_styles,
     project_native_code_styles,
-    protect_native_code,
     verify_native_code_styles,
 )
 from app.document_transform.native_code_source import (
@@ -17,6 +16,7 @@ from app.document_transform.native_code_source import (
     code_index,
     code_object,
     code_string,
+    protect_native_code,
 )
 from app.document_transform.native_fonts.proof import verify_native_unstyled_text
 from app.document_transform.safety import validate_patches

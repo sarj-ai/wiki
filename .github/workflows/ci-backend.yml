@@ -68,20 +68,15 @@ jobs:
       - name: Ruff format check
         run: uv run ruff format --check .
 
-      - name: Identify Mypy cache toolchain
-        id: mypy-toolchain
-        run: |
-          uv run python -c 'import importlib.metadata, platform; print("python=" + platform.python_version()); print("mypy=" + importlib.metadata.version("mypy"))' >>"$GITHUB_OUTPUT"
-
       - name: Restore Mypy incremental data
         id: mypy-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: backend/.mypy_cache
-          key: mypy-v1-${{ runner.os }}-${{ runner.arch }}-py${{ steps.mypy-toolchain.outputs.python }}-mypy${{ steps.mypy-toolchain.outputs.mypy }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml', 'backend/.python-version', 'backend/uv.toml', 'backend/mypy.ini', 'backend/.mypy.ini', 'backend/setup.cfg', '.sarj-standards.toml', '.github/workflows/ci-backend.yml') }}-${{ github.sha }}
+          key: mypy-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml', 'backend/.python-version', 'backend/uv.toml', 'backend/mypy.ini', 'backend/.mypy.ini', 'backend/setup.cfg', '.sarj-standards.toml', '.github/workflows/ci-backend.yml') }}-${{ github.sha }}
           restore-keys: |
-            mypy-v1-${{ runner.os }}-${{ runner.arch }}-py${{ steps.mypy-toolchain.outputs.python }}-mypy${{ steps.mypy-toolchain.outputs.mypy }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml', 'backend/.python-version', 'backend/uv.toml', 'backend/mypy.ini', 'backend/.mypy.ini', 'backend/setup.cfg', '.sarj-standards.toml', '.github/workflows/ci-backend.yml') }}-
-            mypy-v1-${{ runner.os }}-${{ runner.arch }}-py${{ steps.mypy-toolchain.outputs.python }}-mypy${{ steps.mypy-toolchain.outputs.mypy }}-
+            mypy-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml', 'backend/.python-version', 'backend/uv.toml', 'backend/mypy.ini', 'backend/.mypy.ini', 'backend/setup.cfg', '.sarj-standards.toml', '.github/workflows/ci-backend.yml') }}-
+            mypy-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Mypy strict
         run: uv run mypy app
@@ -183,23 +178,9 @@ jobs:
         run: uv sync --group dev --locked
 
       - name: Create a fresh configured-domain auth database
-        run: |
-          uv run --locked python - <<'PYTHON'
-          import asyncio
-
-          import asyncpg
-
-          async def main() -> None:
-              connection = await asyncpg.connect(
-                  host="127.0.0.1", user="postgres", database="wiki_polish29_qa"
-              )
-              try:
-                  await connection.execute("CREATE DATABASE wiki_auth_migration_qa_ci")
-              finally:
-                  await connection.close()
-
-          asyncio.run(main())
-          PYTHON
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: docker exec "$POSTGRES_CONTAINER" createdb --username postgres wiki_auth_migration_qa_ci
 
       - name: Exercise configured-domain auth through actual fresh migrations
         env:

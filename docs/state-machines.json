@@ -750,7 +750,8 @@
         "UTF-16 source offsets",
         "Ambiguous meridiem, dates, timezone or unsupported place insertion remain refused",
         "Only a resolved date reaches provider request construction",
-        "Protected quotations and code transition to BlockedNativeSpan, discarding resolved mutation data."
+        "Protected quotations and code transition to BlockedNativeSpan, discarding resolved mutation data.",
+        "Both dates of a range convert together or both stay as source text."
       ],
       "recovery": "Pure parsing results. No external side effects; retained nullable read-only projections expose derived absence without permitting contradictory construction.",
       "decision": "convert",

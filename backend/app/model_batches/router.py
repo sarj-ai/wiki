@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated, assert_never
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, Security, status
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -85,7 +85,7 @@ class ModelBatchesRouter:
             prefix="/internal/model-batches",
             tags=["internal-model-batches"],
             include_in_schema=False,
-            dependencies=[Depends(require_model_batch_event)],
+            dependencies=[Security(require_model_batch_event)],
         )
         router.add_api_route(
             "/events",

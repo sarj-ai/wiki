@@ -10,6 +10,7 @@ import {
   ensureFileAlias,
   getBootstrap as getBootstrapRequest,
   getCurrentUser,
+  getDriveAccess as getDriveAccessRequest,
   getDriveTree,
   getFileAlias,
   getSearchSnippet,
@@ -35,6 +36,7 @@ import {
   writePreferences,
 } from "@/lib/generated/sdk.gen";
 import type { SharingChanges, SkillProposal } from "@/lib/generated/types.gen";
+import { zDriveAccess } from "@/lib/generated/zod.gen";
 import {
   bootstrapRead,
   docIcon,
@@ -90,6 +92,7 @@ export interface PreferencesInput {
   showNonDocFiles?: boolean;
 }
 
+export type DriveAccess = z.output<typeof zDriveAccess>;
 export type UserProfile = z.output<typeof userProfile>;
 export type Bootstrap = z.output<typeof bootstrapRead>;
 
@@ -151,6 +154,13 @@ export function makeWikiApi(client?: Client) {
 
     deleteFile: async (fileId: string): Promise<void> =>
       call(deleteFileRequest, { path: { file_id: fileId } }),
+
+    getDriveAccess: async (fileId: string): Promise<DriveAccess> =>
+      call(
+        getDriveAccessRequest,
+        { query: { "file_id": fileId } },
+        zDriveAccess,
+      ),
 
     driveSearch: async (
       query: string,
