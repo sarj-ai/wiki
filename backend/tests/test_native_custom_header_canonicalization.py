@@ -184,7 +184,10 @@ async def _verify_header_preservation(
         protected_structure_sha256=inspection.protected_structure_sha256,
         verify_brand=False,
         custom_furniture=inspection.custom_furniture,
-        custom_header_titles=inspection.custom_header_title_targets,
+        custom_header_titles=(
+            *inspection.custom_header_titles_present,
+            *inspection.custom_header_title_targets,
+        ),
     )
 
 
@@ -196,6 +199,7 @@ async def test_reopened_native_header_recognizes_the_inserted_title_without_dupl
     initial = await native_header_gateway.inspect_in_place(snapshot=_snapshot(before), title=title)
     reopened = await native_header_gateway.inspect_in_place(snapshot=_snapshot(after), title=title)
     assert initial.custom_furniture
+    assert not initial.custom_header_title_targets
     assert reopened.custom_furniture == initial.custom_furniture
     assert len(reopened.custom_header_titles_present) == 1
     assert not reopened.custom_header_title_targets

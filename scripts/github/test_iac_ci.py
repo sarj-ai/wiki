@@ -4,45 +4,17 @@ from pathlib import Path
 import sys
 import tomllib
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, RootModel
+from pydantic import BaseModel, JsonValue, RootModel
 import pytest
-import yaml
 
 from scripts.github.release_gate import ReleaseBlockedError, command_output
+from scripts.github.workflow_documents import load_workflow
 from scripts.wiki import REPOSITORY_STANDARDS
 
 
 ROOT = Path(__file__).resolve().parents[2]
 _CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 _PLATFORM_PREFIX = "terraform-providers-${{ runner.os }}-${{ runner.arch }}-"
-
-
-class _Entry(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    name: str = ""
-    uses: str = ""
-    condition: str | bool | None = Field(default=None, alias="if")
-    env: dict[str, str] = {}
-    inputs: dict[str, str | bool | int] = Field(default={}, alias="with")
-    continue_on_error: str | bool | None = Field(default=None, alias="continue-on-error")
-
-
-class _Step(_Entry):
-    id: str = ""
-    run: str = ""
-    shell: str = ""
-    working_directory: str | None = Field(default=None, alias="working-directory")
-
-
-class _Job(_Entry):
-    model_config = ConfigDict(extra="ignore")
-
-    steps: list[_Step] = []
-
-
-class _Workflow(BaseModel):
-    jobs: dict[str, _Job]
 
 
 class _Manifest(BaseModel):
@@ -62,17 +34,12 @@ class _Package(BaseModel):
     scripts: dict[str, str]
 
 
-def _workflow(name: str) -> _Workflow:
-    path = ROOT / ".github/workflows" / f"{name}.yml"
-    return _Workflow.model_validate(yaml.safe_load(path.read_text()))
-
-
 def _manifest() -> _Manifest:
     return _Manifest.model_validate(tomllib.loads((ROOT / ".sarj-standards.toml").read_text()))
 
 
 def test_shared_release_preserves_all_qualification_and_pins_original_repository_id() -> None:
-    workflow = _workflow("release-main")
+    workflow = load_workflow("release-main")
     jobs = workflow.jobs
 
     assert jobs["standards-receipt"].condition == "github.repository_id == '1183627122'"
@@ -93,20 +60,20 @@ def test_cold_quality_checks_initialize_locked_local_providers_after_tool_setup(
         "npm --prefix frontend run typegen",
         standards_initialize,
     ]
-    iac = _workflow("ci-iac")
+    iac = load_workflow("ci-iac")
     provider_setup = next(
         step
         for step in iac.jobs["required"].steps
         if step.uses.startswith("hashicorp/setup-terraform@")
     )
-    quality = _workflow("ci-quality")
+    quality = load_workflow("ci-quality")
     quality_steps = quality.jobs["repository-quality"].steps
     quality_init = next(step for step in quality_steps if step.run == initialize)
     pre_commit = next(step for step in quality_steps if step.name == "Run pre-commit")
     assert quality_steps.index(provider_setup) < quality_steps.index(quality_init)
     assert quality_steps.index(quality_init) < quality_steps.index(pre_commit)
 
-    standards = _workflow("standards")
+    standards = load_workflow("standards")
     standards_steps = standards.jobs["standards"].steps
     tools = next(
         step for step in standards_steps if step.run.endswith("code-standards setup --tools-only")
@@ -125,7 +92,7 @@ def test_cold_quality_checks_initialize_locked_local_providers_after_tool_setup(
 
 
 def test_iac_validation_uses_locked_provider_cache_without_weakening_gates() -> None:
-    workflow = _workflow("ci-iac")
+    workflow = load_workflow("ci-iac")
     jobs = workflow.jobs
     job = jobs["required"]
     cache_directory = job.env["TF_PLUGIN_CACHE_DIR"]
@@ -168,7 +135,7 @@ def test_iac_validation_uses_locked_provider_cache_without_weakening_gates() -> 
 def test_iac_summary_preserves_content_and_stops_after_a_failed_write(
     scenario: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    workflow = _workflow("ci-iac")
+    workflow = load_workflow("ci-iac")
     steps = workflow.jobs["required"].steps
     header = next(step for step in steps if step.id == "trivy_summary_header")
     report = next(step for step in steps if step.id == "trivy_summary_report")
@@ -218,12 +185,14 @@ def test_iac_summary_preserves_content_and_stops_after_a_failed_write(
 def test_pull_request_size_executes_event_refs_report_and_fail_fast(
     scenario: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    workflow = _workflow("pr-size-check")
+    workflow = load_workflow("pr-size-check")
     measure = next(
         step for step in workflow.jobs["size"].steps if step.name == "Measure pull-request size"
     )
     summaries = [
-        step for step in workflow.jobs["size"].steps if step.name.endswith(" size summary")
+        step
+        for step in workflow.jobs["size"].steps
+        if step.name is not None and step.name.endswith(" size summary")
     ]
     assert [step.name for step in summaries] == [
         "Open pull-request size summary",
@@ -354,7 +323,7 @@ else:
     ],
 )
 def test_root_lint_ci_has_complete_comparison_history(workflow: str, job_name: str) -> None:
-    document = _workflow(f"{workflow}")
+    document = load_workflow(workflow)
     steps = document.jobs[job_name].steps
     checkout = next(step for step in steps if step.uses.startswith("actions/checkout@"))
     assert checkout.inputs["fetch-depth"] == 0
@@ -372,7 +341,7 @@ def test_root_lint_ci_has_complete_comparison_history(workflow: str, job_name: s
 def test_direct_root_lint_ci_attests_native_tools_before_analysis(
     workflow: str, job_name: str, gate_name: str
 ) -> None:
-    document = _workflow(f"{workflow}")
+    document = load_workflow(workflow)
     steps = document.jobs[job_name].steps
     bootstrap = next(
         step for step in steps if step.name == "Install the pinned native tool bootstrap"
@@ -413,7 +382,7 @@ def test_direct_root_lint_ci_attests_native_tools_before_analysis(
 @pytest.mark.parametrize("workflow", ["ci-iac", "ci-quality"])
 def test_ci_terraform_matches_repository_pin(workflow: str) -> None:
     manifest = _ToolVersions.model_validate(tomllib.loads((ROOT / ".mise.toml").read_text()))
-    document = _workflow(f"{workflow}")
+    document = load_workflow(workflow)
     job = "required" if workflow == "ci-iac" else "repository-quality"
     setup = next(
         step

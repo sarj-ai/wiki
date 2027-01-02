@@ -18,6 +18,7 @@ import typer
 type JsonValue = str | int | bool | list[JsonValue] | dict[str, JsonValue] | None
 type JsonObject = dict[str, JsonValue]
 type Fetch = Callable[[str], JsonObject]
+JSON_PARSER: Callable[[str], JsonValue] = json.loads
 REPOSITORY = "sarj-ai/wiki"
 REPOSITORY_ID = 1183627122
 GITHUB_ACTIONS_APP_ID = 15368
@@ -37,6 +38,7 @@ BACKEND_RELEASE_PATHS = (
     "backend/alembic/**",
     "backend/app/**",
     "backend/pyproject.toml",
+    "backend/scripts/prepare-runtime.sh",
     "backend/uv.lock",
     "backend/uv.toml",
     ".github/workflows/deploy-backend.yml",
@@ -394,8 +396,7 @@ def release_components(fetch: Fetch, sha: str) -> dict[str, bool]:
 
 
 def read_json(raw: str) -> JsonObject:
-    value: JsonValue = json.loads(raw)
-    return object_value(value)
+    return object_value(JSON_PARSER(raw))
 
 
 def command_output(command: list[str]) -> str:
