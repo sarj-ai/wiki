@@ -180,7 +180,7 @@ class TableRunRange(BaseModel):
     family: Literal["Tajawal"] | None = None
 
 
-class TableFontTarget(BaseModel):
+class _TableParagraph(BaseModel):
     """One table paragraph whose visible text receives planned text styles."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -192,13 +192,24 @@ class TableFontTarget(BaseModel):
     paragraph: NonNegativeInt = Field(strict=True)
     start: NonNegativeInt = Field(strict=True)
     end: NonNegativeInt = Field(strict=True)
-    font: bool = Field(strict=True)
-    weight: int | None = Field(default=None, ge=100, le=900, multiple_of=100, strict=True)
     header: bool = Field(strict=True)
     runs: tuple[TableRunRange, ...] = Field(max_length=_MAX_RUNS)
     residual_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     line_spacing: bool = Field(default=False, strict=True)
     align_end: bool = Field(default=False, strict=True)
+
+
+class TableFontParagraph(_TableParagraph):
+    font: Literal[True] = True
+    weight: int = Field(ge=100, le=900, multiple_of=100, strict=True)
+
+
+class TableKeptFontParagraph(_TableParagraph):
+    font: Literal[False] = False
+    weight: None = None
+
+
+type TableFontTarget = TableFontParagraph | TableKeptFontParagraph
 
 
 @dataclass(frozen=True, slots=True)
@@ -1222,7 +1233,7 @@ def _target(
     line_spacing: bool,
     align_end: bool = False,
 ) -> TableFontTarget:
-    target = TableFontTarget(
+    kept = TableKeptFontParagraph(
         tab_id=table.tab_id,
         body_ordinal=table.body_ordinal,
         row=located.row,
@@ -1230,13 +1241,18 @@ def _target(
         paragraph=located.ordinal,
         start=integer(located.element["startIndex"]),
         end=integer(located.element["endIndex"]) - 1,
-        font=weight is not None,
-        weight=weight,
         header=header,
         runs=runs,
         residual_sha256="0" * 64,
         line_spacing=line_spacing,
         align_end=align_end,
+    )
+    target: TableFontTarget = (
+        kept
+        if weight is None
+        else TableFontParagraph.model_validate(
+            {**kept.model_dump(exclude={"font"}), "weight": weight}
+        )
     )
     return target.model_copy(
         update={"residual_sha256": _residual_sha256(located.element, target, applied=False)}

@@ -52,6 +52,7 @@ export const DocViewerHost = () => {
   const [rect, setRect] = useState<null | SlotRect>(null);
 
   const mounted: ActiveDoc[] = [];
+  const mountedIds = new Set<string>();
   const prewarmCount = prewarm === null ? 0 : 1;
   const count = pool.length + prewarmCount + warm.length;
   for (let index = 0; index < count; index += 1) {
@@ -64,7 +65,8 @@ export const DocViewerHost = () => {
       (entry.mimeType === MIME_HTML && entry.fileId !== active?.fileId)
     )
       continue;
-    if (mounted.some((existing) => existing.fileId === entry.fileId)) continue;
+    if (mountedIds.has(entry.fileId)) continue;
+    mountedIds.add(entry.fileId);
     mounted.push(entry);
     if (mounted.length >= MAX_MOUNTED) break;
   }

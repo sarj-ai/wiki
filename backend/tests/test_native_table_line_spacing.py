@@ -1,11 +1,11 @@
 from collections.abc import Callable
 
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 import pytest
 
 from app.document_transform.native_table_font import (
     TABLE_LINE_SPACING_PERCENT,
-    TableFontTarget,
+    TableFontPlan,
     plan_table_fonts,
     project_table_fonts,
     table_font_proof_matches,
@@ -130,9 +130,20 @@ def test_source_spacing_changed_after_planning_is_rejected() -> None:
 
 def test_checkpointed_table_paragraph_targets_still_load_without_line_spacing() -> None:
     plan = plan_table_fonts(imported_document())
-    dumped = plan.targets[0].model_dump(mode="json")
-    dumped.pop("line_spacing")
-    assert not TableFontTarget.model_validate(dumped).line_spacing
+    dumped: Json = plan.model_dump(mode="json")
+    obj(array(dumped["targets"])[0]).pop("line_spacing")
+    assert not TableFontPlan.model_validate(dumped).targets[0].line_spacing
+
+
+def test_checkpointed_table_font_agrees_with_its_weight() -> None:
+    plan = plan_table_fonts(imported_document())
+    dumped: Json = plan.model_dump(mode="json")
+    assert TableFontPlan.model_validate(dumped) == plan
+    target = obj(array(dumped["targets"])[0])
+    assert target["font"] is True
+    target["font"] = False
+    with pytest.raises(ValidationError):
+        TableFontPlan.model_validate(dumped)
 
 
 def _grid(rows: int, columns: int) -> tuple[tuple[str, ...], ...]:
