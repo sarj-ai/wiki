@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import Enum, auto
 from http import HTTPStatus
+from itertools import pairwise
 from typing import Annotated, Literal
 import uuid
 
@@ -19,15 +20,19 @@ from app.document_transform.errors import (
 )
 from app.document_transform.ir import parse_google_document, utf16_length
 from app.document_transform.native_chips.detection import (
+    SHARED_DATE_RANGE,
     BlockedNativeSpan,
     DetectedNativeSpan,
     LocatedNativePlaceSpan,
     NativeChipContext,
     NativeDateProperties,
     NativeDateValue,
+    borrows_year,
+    dates_are_joined,
     detect_address_spans,
     detect_date_spans,
     native_chip_context,
+    starts_partial_range,
 )
 from app.document_transform.native_chips.nodes import native_chip_node
 from app.document_transform.native_chips.protection import (
@@ -50,11 +55,12 @@ from app.document_transform.readability_json import (
 from app.identifiers import DocsNamedRangeId, DocsRevisionId, DocsTabId, FileId
 
 
-type _PlannerVersion = Literal[1, 2, 3, 4, 5]
+type _PlannerVersion = Literal[1, 2, 3, 4, 5, 6]
 _INLINE_CODE_PLANNER_VERSION: Literal[3] = 3
 _SHORT_NAME_PLANNER_VERSION: Literal[4] = 4
 _CHIP_YEAR_PLANNER_VERSION: Literal[5] = 5
-_CURRENT_CHIP_PLANNER_VERSION = _CHIP_YEAR_PLANNER_VERSION
+_WHOLE_RANGE_PLANNER_VERSION: Literal[6] = 6
+_CURRENT_CHIP_PLANNER_VERSION = _WHOLE_RANGE_PLANNER_VERSION
 _MAX_CHIPS = 100
 _MAX_MARKER_NAME = 128
 _CHIP_STYLE_FIELDS = frozenset(
@@ -171,28 +177,27 @@ def plan_native_chips(
         str(native_chip_node(document).title),
         context_text,
         full_names_only=planner_version != _SHORT_NAME_PLANNER_VERSION,
+        allow_split_ranges=planner_version
+        not in {_SHORT_NAME_PLANNER_VERSION, _WHOLE_RANGE_PLANNER_VERSION},
     )
-    spans: list[NativeChipSpan] = []
-    skipped: list[NativeChipSkip] = []
-    for item in paragraphs:
-        for candidate in _paragraph_candidates(
-            item, context=context, protected=protected, planner_version=planner_version
-        ):
-            conversion = _candidate_conversion(item.tab_id, tabs[item.tab_id], item.node, candidate)
-            if isinstance(conversion, NativeChipSkip):
-                skipped.append(conversion)
-            elif len(spans) >= _MAX_CHIPS:
-                skipped.append(
-                    NativeChipSkip(
-                        tab_id=item.tab_id,
-                        start=integer(item.node["startIndex"]) + candidate.start,
-                        end=integer(item.node["startIndex"]) + candidate.end,
-                        kind=candidate.kind,
-                        reason="conversion_limit",
+    conversions = tuple(
+        _within_chip_limit(
+            unit
+            for item in paragraphs
+            for unit in _conversion_units(
+                item,
+                tuple(
+                    _candidate_conversion(item.tab_id, tabs[item.tab_id], item.node, candidate)
+                    for candidate in _paragraph_candidates(
+                        item, context=context, protected=protected, planner_version=planner_version
                     )
-                )
-            else:
-                spans.append(conversion)
+                ),
+                planner_version=planner_version,
+            )
+        )
+    )
+    spans = [value for value in conversions if isinstance(value, NativeChipSpan)]
+    skipped = [value for value in conversions if isinstance(value, NativeChipSkip)]
     if not spans and not skipped:
         return None
     first_tab = next(iter(tabs))
@@ -210,6 +215,92 @@ def plan_native_chips(
         spans=ordered,
         skipped=tuple(skipped),
         requests=chip_requests(ordered),
+    )
+
+
+def _within_chip_limit(
+    units: Iterable[tuple[NativeChipSpan | NativeChipSkip, ...]],
+) -> Iterator[NativeChipSpan | NativeChipSkip]:
+    converted = 0
+    for unit in units:
+        spans = sum(isinstance(value, NativeChipSpan) for value in unit)
+        if converted + spans > _MAX_CHIPS:
+            yield from _skips(unit, "conversion_limit")
+        else:
+            converted += spans
+            yield from unit
+
+
+def _conversion_units(
+    paragraph: _ChipParagraph,
+    conversions: tuple[NativeChipSpan | NativeChipSkip, ...],
+    *,
+    planner_version: _PlannerVersion,
+) -> Iterator[tuple[NativeChipSpan | NativeChipSkip, ...]]:
+    if planner_version < _WHOLE_RANGE_PLANNER_VERSION:
+        yield from ((conversion,) for conversion in conversions)
+        return
+    ordered = sorted(conversions, key=lambda value: value.start)
+    first = 0
+    for index, conversion in enumerate(ordered):
+        following = ordered[index + 1] if index + 1 < len(ordered) else None
+        if following is not None and _joined(paragraph, conversion, following):
+            continue
+        unit = tuple(ordered[first : index + 1])
+        first = index + 1
+        splits = _splits_range(unit) or starts_partial_range(
+            _source_text(paragraph, conversion.start, conversion.end),
+            _source_text(paragraph, conversion.end, integer(paragraph.node["endIndex"])),
+        )
+        yield _skips(unit, SHARED_DATE_RANGE) if splits else unit
+
+
+def _joined(
+    paragraph: _ChipParagraph,
+    first: NativeChipSpan | NativeChipSkip,
+    second: NativeChipSpan | NativeChipSkip,
+) -> bool:
+    return (
+        _is_date(first)
+        and _is_date(second)
+        and first.end <= second.start
+        and dates_are_joined(
+            _source_text(paragraph, first.start, first.end),
+            _source_text(paragraph, first.end, second.start),
+        )
+    )
+
+
+def _source_text(paragraph: _ChipParagraph, start: int, end: int) -> str:
+    origin = integer(paragraph.node["startIndex"])
+    return paragraph.text.encode("utf-16-le")[(start - origin) * 2 : (end - origin) * 2].decode(
+        "utf-16-le"
+    )
+
+
+def _is_date(conversion: NativeChipSpan | NativeChipSkip) -> bool:
+    return isinstance(conversion, NativeChipSpan) or conversion.kind == "date"
+
+
+def _splits_range(unit: tuple[NativeChipSpan | NativeChipSkip, ...]) -> bool:
+    spans = [value for value in unit if isinstance(value, NativeChipSpan)]
+    return len(spans) != len(unit) or any(
+        first.date_value.timestamp > second.date_value.timestamp
+        and (borrows_year(first.original_text) or borrows_year(second.original_text))
+        for first, second in pairwise(spans)
+    )
+
+
+def _skips(
+    unit: tuple[NativeChipSpan | NativeChipSkip, ...], reason: str
+) -> tuple[NativeChipSkip, ...]:
+    return tuple(
+        NativeChipSkip(
+            tab_id=value.tab_id, start=value.start, end=value.end, kind="date", reason=reason
+        )
+        if isinstance(value, NativeChipSpan)
+        else value
+        for value in unit
     )
 
 
