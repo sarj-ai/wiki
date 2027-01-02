@@ -2859,8 +2859,21 @@ def _classify_in_place_footer(
 def _header_has_custom_title_prefix(
     document: dict[str, JsonValue], tab: dict[str, JsonValue], header_id: str, title: str
 ) -> bool:
-    projected = _strip_custom_header_title(document, tab, header_id, title)
-    return projected is not None
+    return any(
+        _strip_custom_header_title(document, tab, header_id, candidate) is not None
+        for candidate in (title, _header_title_before_rename(tab, header_id))
+        if candidate is not None
+    )
+
+
+def _header_title_before_rename(tab: Mapping[str, JsonValue], header_id: str) -> str | None:
+    headers = tab.get("headers")
+    match headers.get(header_id) if isinstance(headers, dict) else None:
+        case {"content": [dict() as first, *_]}:
+            title, separator, _ = _structural_text(first).partition(HEADER_TITLE_SEPARATOR)
+            return title if separator and title.strip() else None
+        case _:
+            return None
 
 
 def _custom_header_title_target(
@@ -2995,7 +3008,7 @@ def _project_custom_header_titles(
             return document
         stripped = _strip_custom_header_title(document, tab, str(target.header_id), title)
         if stripped is None:
-            return document
+            continue
         tab.clear()
         tab.update(stripped)
     return projected
