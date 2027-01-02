@@ -14,6 +14,7 @@ import { ServerApiError, serverWikiApi } from "@/lib/server-api";
 import type {
   CreateFileInput,
   DocIconInput,
+  DriveAccess,
   PreferencesInput,
 } from "@/lib/wiki-api";
 import type {
@@ -69,6 +70,12 @@ async function clearSessionCookies(): Promise<void> {
   for (const name of ["access_token", "refresh_token", "session_exp"]) {
     cookieStore.delete(name);
   }
+}
+
+export async function getDriveAccessAction(
+  fileId: string,
+): Promise<ActionResult<DriveAccess>> {
+  return await resultOf(async () => await serverWikiApi.getDriveAccess(fileId));
 }
 
 export async function createFileAction(

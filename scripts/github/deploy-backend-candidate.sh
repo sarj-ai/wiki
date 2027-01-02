@@ -29,7 +29,7 @@ echo "previous_revision=$previous_revision" >>"$GITHUB_OUTPUT"
 started_at=$(date -u +'%Y-%m-%dT%H:%M:%S.%NZ')
 echo "started_at=$started_at" >>"$GITHUB_OUTPUT"
 
-candidate_env_arguments=()
+candidate_env_arguments=(--update-secrets=DRIVE_PICKER_KEY=sarj-docs-google-picker-key:1)
 if jq -e 'any(.spec.template.spec.containers[0].env[]?;
   .name == "MCP_NATIVE_ENABLED" and .value == "true")' <<<"$service_json" >/dev/null; then
   if ! jq -e '

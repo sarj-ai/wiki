@@ -20,6 +20,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 
+import { useDriveWriteAuthorization } from "@/components/drive-write-authorization";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,6 +71,7 @@ type TemplateCatalogStatus =
 
 type CreationState =
   | { readonly kind: "idle" | "proposing" | "restoring" | "unmounted" }
+  | { readonly kind: "authorizing"; readonly controller: AbortController }
   | {
       readonly kind: "enqueuing";
       readonly receipt: Extract<SmartCreateReceipt, { kind: "unconfirmed" }>;
@@ -99,6 +101,23 @@ type CreationState =
       >;
     };
 
+const CREATION_STAGE = {
+  authorizing: "idle",
+  blocked: "idle",
+  checking: "idle",
+  enqueuing: "enqueuing",
+  idle: "idle",
+  proposing: "idle",
+  restoring: "idle",
+  terminal: "idle",
+  uncertain: "idle",
+  unmounted: "idle",
+  waiting: "waiting",
+} as const satisfies Record<
+  CreationState["kind"],
+  "enqueuing" | "idle" | "waiting"
+>;
+
 export function SmartCreateDialog(props: SmartCreateDialogProps) {
   const user = useCurrentUser();
   const owner = user.data?.id;
@@ -122,6 +141,7 @@ function DialogForOwner({
   onOpenChange,
   open,
 }: SmartCreateDialogProps & { owner: string }) {
+  const authorize = useDriveWriteAuthorization();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [state, setState] = useState<SmartCreateState>(initialSmartCreateState);
@@ -141,17 +161,13 @@ function DialogForOwner({
   const activity = creationActivity(creation);
   const submitting = activity === "busy";
   const locked = activity !== "editable";
-  const creationStage =
-    creation.kind === "enqueuing"
-      ? "enqueuing"
-      : creation.kind === "waiting"
-        ? "waiting"
-        : "idle";
+  const creationStage = CREATION_STAGE[creation.kind];
   useEffect(() => {
     publishCreation(phase, setCreation, initialCreation(owner, scope));
     return () => {
       const current = phase.current;
       if (
+        current.kind === "authorizing" ||
         current.kind === "enqueuing" ||
         current.kind === "waiting" ||
         current.kind === "checking"
@@ -379,11 +395,36 @@ function DialogForOwner({
       !isValidPlan(state.plan)
     )
       return;
+    const controller = new AbortController();
+    const plan = state.plan;
+    const authorizing: CreationState = { kind: "authorizing", controller };
+    publish(authorizing);
+    try {
+      await authorize?.(
+        [
+          {
+            fileId: plan.destination.folderId,
+            name:
+              plan.destination.folderPath.at(-1) ?? plan.destination.driveName,
+          },
+          plan.source.kind === "template"
+            ? { fileId: plan.source.templateFileId }
+            : undefined,
+        ],
+        controller.signal,
+      );
+    } catch (error: unknown) {
+      if (controller.signal.aborted) return;
+      publish({ kind: "idle" });
+      toast.error(errorMessage(error, "Couldn’t confirm Google Drive access."));
+      return;
+    }
+    if (controller.signal.aborted) return;
+    publish({ kind: "idle" });
     const receipt: SmartCreateReceipt = {
       kind: "unconfirmed",
       key: crypto.randomUUID(),
     };
-    const controller = new AbortController();
     try {
       // Persist the request identity before enqueueing; a lost response never authorizes a new POST.
       saveSmartCreateReceipt(owner, scope, receipt);
@@ -399,7 +440,7 @@ function DialogForOwner({
     publish({ kind: "enqueuing", receipt, controller });
     try {
       await observe(
-        await smartCreateApi.create(state.plan, receipt.key),
+        await smartCreateApi.create(plan, receipt.key),
         receipt.key,
         controller,
       );
@@ -1061,6 +1102,7 @@ function creationActivity(
   switch (state.kind) {
     case "idle":
       return "editable";
+    case "authorizing":
     case "restoring":
     case "proposing":
     case "enqueuing":

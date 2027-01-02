@@ -48,4 +48,21 @@ describe("private API header precedence", () => {
         "unsafe-none",
       );
   });
+
+  it("limits Google Picker scripts and popup policy to its standalone page", async () => {
+    const rules = (await nextConfig.headers?.()) ?? [];
+    const picker = rules.find(({ source }) => source === "/drive-picker");
+    const app = rules.find(({ source }) => source.startsWith("/((?!"));
+    expect(picker?.headers).toContainEqual({
+      key: "Cross-Origin-Opener-Policy",
+      value: "same-origin-allow-popups",
+    });
+    expect(picker?.headers).toContainEqual({
+      key: "Content-Security-Policy",
+      value: expect.stringContaining("https://accounts.google.com/gsi/client"),
+    });
+    expect(
+      app?.headers.find(({ key }) => key === "Content-Security-Policy")?.value,
+    ).not.toContain("https://accounts.google.com/gsi/client");
+  });
 });

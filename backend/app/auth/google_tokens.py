@@ -30,7 +30,7 @@ from app.auth.google_token_state import (
     decide_google_token,
 )
 from app.auth.schemas import GoogleTokenResponse
-from app.auth.service import GOOGLE_OAUTH_URL, GOOGLE_REVOKE_URL
+from app.auth.service import GOOGLE_OAUTH_URL, GOOGLE_REVOKE_URL, permits_wiki_drive
 from app.config import settings
 from app.identifiers import UserId
 from app.models.user import User
@@ -386,6 +386,12 @@ class GoogleTokenManager(GoogleTokenProvider):
             await self._clear_lease(user, snapshot, owner)
             raise GoogleTokenUnavailableError from exc
 
+        if payload.scope is not None and not permits_wiki_drive(payload.scope):
+            scoped = await self._db.scalar(
+                select(User.scoped_drive_grant).where(User.id == user.id)
+            )
+            if scoped is not False:
+                await self._invalidate_grant(user, snapshot, owner)
         encrypted_refresh = (
             encrypt_text(payload.refresh_token)
             if payload.refresh_token is not None
@@ -452,34 +458,37 @@ class GoogleTokenManager(GoogleTokenProvider):
         except ValueError:
             pass
         if reason in {"invalid_grant", "invalid_client"}:
-            session_revision_column = User.token_version
-            credential_generation_column = User.google_token_generation
-            lease_owner_column = User.google_refresh_lease_owner
-            await self._db.execute(
-                update(User)
-                .where(
-                    User.id == user.id,
-                    session_revision_column == snapshot.session_revision,
-                    _as_predicate(
-                        credential_generation_column.isnot_distinct_from(snapshot.generation)
-                    ),
-                    lease_owner_column == owner,
-                )
-                .values(
-                    encrypted_access_token=None,
-                    encrypted_refresh_token=None,
-                    google_access_token_expires_at=None,
-                    google_token_generation=snapshot.generation + 1,
-                    google_refresh_lease_owner=None,
-                    google_refresh_lease_until=None,
-                    token_version=snapshot.session_revision + 1,
-                )
-            )
-            await self._db.commit()
-            raise GoogleReauthenticationRequiredError
+            await self._invalidate_grant(user, snapshot, owner)
         retry_after = _retry_after(response)
         await self._clear_lease(user, snapshot, owner)
         raise GoogleTokenUnavailableError(retry_after=retry_after)
+
+    async def _invalidate_grant(self, user: User, snapshot: RefreshGrant, owner: uuid.UUID) -> None:
+        session_revision_column = User.token_version
+        credential_generation_column = User.google_token_generation
+        lease_owner_column = User.google_refresh_lease_owner
+        await self._db.execute(
+            update(User)
+            .where(
+                User.id == user.id,
+                session_revision_column == snapshot.session_revision,
+                _as_predicate(
+                    credential_generation_column.isnot_distinct_from(snapshot.generation)
+                ),
+                lease_owner_column == owner,
+            )
+            .values(
+                encrypted_access_token=None,
+                encrypted_refresh_token=None,
+                google_access_token_expires_at=None,
+                google_token_generation=snapshot.generation + 1,
+                google_refresh_lease_owner=None,
+                google_refresh_lease_until=None,
+                token_version=snapshot.session_revision + 1,
+            )
+        )
+        await self._db.commit()
+        raise GoogleReauthenticationRequiredError
 
     async def _clear_lease(
         self,

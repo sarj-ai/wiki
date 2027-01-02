@@ -75,5 +75,12 @@ function redirect(url: URL): NextResponse {
 }
 
 export const config = {
-  matcher: ["/", "/d/:path*", "/go/:path*", "/artifacts", "/skills"],
+  matcher: [
+    "/",
+    "/d/:path*",
+    "/go/:path*",
+    "/artifacts",
+    "/skills",
+    "/drive-picker",
+  ],
 } as const;

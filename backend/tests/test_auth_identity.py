@@ -69,6 +69,7 @@ def _user(*, email: str, google_id: str) -> User:
         avatar_url="https://example.com/old.png",
         encrypted_access_token=secrets.token_urlsafe(),
         encrypted_refresh_token=secrets.token_urlsafe(),
+        scoped_drive_grant=True,
     )
     user.id = UserId(uuid.uuid7())
     user.token_version = 0
@@ -162,6 +163,16 @@ async def test_unverified_or_missing_google_email_fails_auth(
 async def test_missing_google_grant_requires_reconnect_before_commit() -> None:
     user = _user(email="member@sarj.ai", google_id="same")
     user.encrypted_refresh_token = None
+    db = _FakeDb()
+    service = _IdentityAuthService(db, subject_user=user, email_user=user)
+    with pytest.raises(GoogleConsentRequiredError):
+        await service.returning_login(user.email)
+    assert db.commits == 0
+
+
+async def test_returning_login_cannot_restore_an_old_full_drive_grant() -> None:
+    user = _user(email="member@sarj.ai", google_id="same")
+    user.scoped_drive_grant = False
     db = _FakeDb()
     service = _IdentityAuthService(db, subject_user=user, email_user=user)
     with pytest.raises(GoogleConsentRequiredError):

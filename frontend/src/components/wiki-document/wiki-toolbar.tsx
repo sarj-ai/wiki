@@ -108,6 +108,7 @@ export function WikiToolbar({
                 kind: "drive_file",
                 mimeType,
                 name: displayTitle,
+                parentFolderId,
                 refreshExpectedModifiedTime:
                   refreshModifiedTime ??
                   (() =>

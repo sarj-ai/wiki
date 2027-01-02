@@ -9,6 +9,7 @@ from pydantic import JsonValue
 
 from app.auth.service import AuthSession
 from app.drive.schemas import DriveSummary, DriveTree
+from app.files.schemas import FileResponse
 from app.identifiers import DriveId, FileId
 
 
@@ -21,6 +22,7 @@ type DoubleBehaviour = (
     | Callable[[FileId], Awaitable[str | None]]
     | Callable[[DriveId], Awaitable[DriveTree]]
     | DriveTree
+    | FileResponse
     | Exception
     | Sequence[DriveSummary]
     | str
