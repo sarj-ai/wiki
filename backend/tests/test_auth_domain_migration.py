@@ -30,7 +30,7 @@ from app.models.wiki import DocumentAlias
 
 
 _BACKEND = Path(__file__).parents[1]
-_HEAD = "0033_dormant_google_grant"
+_HEAD = "0034_scoped_drive_grant"
 
 
 @runtime_checkable
@@ -86,7 +86,10 @@ def test_seed_revision_preserves_history_without_seeding_or_deleting_aliases() -
     assert scripts.get_heads() == [_HEAD]
     head = scripts.get_revision(_HEAD)
     assert head is not None
-    assert head.down_revision == "0032_published_pages"
+    assert head.down_revision == "0033_dormant_google_grant"
+    dormant = scripts.get_revision("0033_dormant_google_grant")
+    assert dormant is not None
+    assert dormant.down_revision == "0032_published_pages"
     pages = scripts.get_revision("0032_published_pages")
     assert pages is not None
     assert pages.down_revision == "0031_model_batches"
@@ -153,6 +156,7 @@ async def test_fresh_migrations_and_oauth_support_only_the_configured_company_do
                         200,
                         json={
                             "access_token": "test-google-access",
+                            "scope": "openid email profile https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly",
                             **({} if returning else {"refresh_token": "test-google-refresh"}),
                             "expires_in": 3600,
                         },

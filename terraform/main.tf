@@ -20,6 +20,7 @@ resource "google_project_service" "apis" {
     "cloudtasks.googleapis.com",
     "cloudscheduler.googleapis.com",
     "docs.googleapis.com",
+    "picker.googleapis.com",
     "slides.googleapis.com",
     "cloudasset.googleapis.com",
     "storage.googleapis.com",

@@ -131,6 +131,32 @@ const NEXT_CONFIG: NextConfig = {
         ],
         source: "/api/:path*",
       },
+      {
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          {
+            key: "Cross-Origin-Opener-Policy",
+            value: "same-origin-allow-popups",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: [
+              "default-src 'self'",
+              `${SCRIPT_SRC} https://apis.google.com https://accounts.google.com/gsi/client`,
+              "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+              "img-src 'self' data: https://ssl.gstatic.com",
+              "font-src 'self' data:",
+              "connect-src 'self' https://accounts.google.com/gsi/",
+              "frame-src https://docs.google.com https://accounts.google.com/gsi/ https://apis.google.com",
+              "frame-ancestors 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
+              "object-src 'none'",
+            ].join("; "),
+          },
+        ],
+        source: "/drive-picker",
+      },
       ...["/", "/login"].map((source) => ({
         headers: [OAUTH_POPUP_OPENER],
         source,

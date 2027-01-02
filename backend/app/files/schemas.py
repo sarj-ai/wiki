@@ -39,6 +39,7 @@ class FileResponse(BaseModel):
     drive_id: DriveId | None
     modified_time: str | None
     version: str | None = Field(default=None, exclude=True)
+    is_app_authorized: bool = Field(default=False, exclude=True)
     can_edit: bool = False
     can_add_children: bool = False
     description: str | None = None

@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 
 import { changePageSharingAction } from "@/app/actions/wiki-actions";
+import { useDriveWriteAuthorization } from "@/components/drive-write-authorization";
 import { useSessionMutation } from "@/hooks/use-session-mutation";
 import { useDeleteFile, useRenameFile } from "@/hooks/use-wiki-mutations";
 import { runAction } from "@/lib/action-client";
@@ -11,13 +12,16 @@ import { refreshArtifacts, refreshInBackground } from "@/lib/wiki-cache";
 import { wikiKeys } from "@/lib/wiki-keys";
 
 export function useChangePageSharing(pageId: string) {
+  const authorize = useDriveWriteAuthorization();
   const queryClient = useQueryClient();
   return useSessionMutation({
-    mutationFn: async (changes: SharingChanges, _context, session) =>
-      await runAction(
+    mutationFn: async (changes: SharingChanges, _context, session) => {
+      await authorize?.([{ fileId: pageId }], session);
+      return await runAction(
         async () => await changePageSharingAction(pageId, changes),
         session,
-      ),
+      );
+    },
     onSettled: () => refreshArtifacts(queryClient, pageId),
   });
 }

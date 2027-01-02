@@ -48,12 +48,24 @@ GOOGLE_OAUTH_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
 GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 
-OAUTH_SCOPES = (
-    "openid",
-    "email",
-    "profile",
-    "https://www.googleapis.com/auth/drive",
+DRIVE_SCOPES = (
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/drive.file",
 )
+OAUTH_SCOPES = ("openid", "email", "profile", *DRIVE_SCOPES)
+_ALLOWED_GRANTS = frozenset(
+    (
+        *OAUTH_SCOPES,
+        "https://www.googleapis.com/auth/userinfo.email",
+        "https://www.googleapis.com/auth/userinfo.profile",
+    )
+)
+
+
+def permits_wiki_drive(scope: str | None) -> bool:
+    granted = frozenset((scope or "").split())
+    return granted.issuperset(DRIVE_SCOPES) and granted <= _ALLOWED_GRANTS
+
 
 _IDENTITY_VERIFICATION_FAILED = "Google account could not be verified"
 
@@ -274,6 +286,8 @@ class GoogleAuthService(AuthService):
             )
             raise AuthFailedError
         data = GoogleTokenResponse.model_validate_json(resp.content)
+        if not permits_wiki_drive(data.scope):
+            raise GoogleConsentRequiredError
         return GoogleTokens(
             access_token=data.access_token,
             refresh_token=data.refresh_token,
@@ -309,7 +323,7 @@ class GoogleAuthService(AuthService):
         user = await self._resolve_identity_user(google_id=info.google_id, email=info.email)
         encrypted_access = encrypt_text(tokens.access_token)
         encrypted_refresh = encrypt_text(tokens.refresh_token) if tokens.refresh_token else None
-        if encrypted_refresh is None and user is not None:
+        if encrypted_refresh is None and user is not None and user.scoped_drive_grant:
             encrypted_refresh = user.encrypted_refresh_token or user.dormant_google_grant
         if not encrypted_refresh:
             raise GoogleConsentRequiredError
@@ -321,6 +335,7 @@ class GoogleAuthService(AuthService):
                 avatar_url=info.avatar_url,
                 encrypted_access_token=encrypted_access,
                 encrypted_refresh_token=encrypted_refresh,
+                scoped_drive_grant=True,
                 google_access_token_expires_at=tokens.expires_at,
             )
             self._db.add(user)
@@ -331,6 +346,7 @@ class GoogleAuthService(AuthService):
             user.encrypted_access_token = encrypted_access
             user.google_access_token_expires_at = tokens.expires_at
             user.encrypted_refresh_token = encrypted_refresh
+            user.scoped_drive_grant = True
             user.dormant_google_grant = None
             user.google_token_generation = (user.google_token_generation or 0) + 1
             user.google_refresh_lease_owner = None

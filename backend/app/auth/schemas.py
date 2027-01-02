@@ -1,12 +1,32 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Literal, Self
+from typing import Literal, NewType, Self
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, RootModel, field_validator
 
-from app.identifiers import GoogleUserId
+from app.identifiers import GoogleUserId, PickerClientId
 from app.models.user import User
+
+
+PickerProjectNumber = NewType("PickerProjectNumber", str)
+
+
+class DriveAuthorized(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    authorized: Literal[True]
+
+
+class PickerRequired(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    authorized: Literal[False]
+    app_id: PickerProjectNumber
+    client_id: PickerClientId
+    developer_key: str
+    login_hint: str
+
+
+class DriveAccess(RootModel[DriveAuthorized | PickerRequired], frozen=True): ...
 
 
 class UserProfile(BaseModel):
@@ -28,6 +48,7 @@ class UserProfile(BaseModel):
 class GoogleTokenResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
+    scope: str | None = None
     access_token: str
     refresh_token: str | None = None
     expires_in: timedelta = Field(gt=timedelta(0), le=timedelta(hours=24))

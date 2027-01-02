@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import { type CSSProperties, Suspense } from "react";
 
 import { BrowserSessionBoundary } from "@/components/browser-session-boundary";
+import { DriveWriteAuthorization } from "@/components/drive-write-authorization";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { QueryProvider } from "@/components/query-provider";
 import { RedirectAfterLogin } from "@/components/redirect-after-login";
@@ -96,25 +97,27 @@ async function AuthenticatedLayout({
     <QueryProvider key={me?.id ?? "anonymous"} userId={me?.id ?? null}>
       <HydrationBoundary state={dehydrate(queryClient)}>
         <BrowserSessionBoundary initialUserId={me?.id ?? null}>
-          <SidebarProvider defaultOpen={defaultOpen} style={sidebarStyle}>
-            <RedirectAfterLogin />
-            <SessionRefresh />
-            <ErrorBoundary>
-              <WikiSidebar />
-            </ErrorBoundary>
-            <WorkspaceFrame>
-              <ErrorBoundary>{children}</ErrorBoundary>
-            </WorkspaceFrame>
+          <DriveWriteAuthorization>
+            <SidebarProvider defaultOpen={defaultOpen} style={sidebarStyle}>
+              <RedirectAfterLogin />
+              <SessionRefresh />
+              <ErrorBoundary>
+                <WikiSidebar />
+              </ErrorBoundary>
+              <WorkspaceFrame>
+                <ErrorBoundary>{children}</ErrorBoundary>
+              </WorkspaceFrame>
 
-            <ErrorBoundary>
-              <CommandPaletteMount />
-            </ErrorBoundary>
-            <ErrorBoundary>
-              <DocViewerHost />
-            </ErrorBoundary>
-            <DocWarmup />
-            <Toaster position="bottom-right" />
-          </SidebarProvider>
+              <ErrorBoundary>
+                <CommandPaletteMount />
+              </ErrorBoundary>
+              <ErrorBoundary>
+                <DocViewerHost />
+              </ErrorBoundary>
+              <DocWarmup />
+              <Toaster position="bottom-right" />
+            </SidebarProvider>
+          </DriveWriteAuthorization>
         </BrowserSessionBoundary>
       </HydrationBoundary>
     </QueryProvider>
