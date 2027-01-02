@@ -59,6 +59,16 @@ _RANGE_START = re.compile(
     rf"(?<![\w-])((?:{_RANGE_MONTH}\s*)?\d{{1,2}}(?:\s*{_RANGE_MONTH})?)\s*(?:[–—/-]|to|through|until|and|or|&)\s*(?:{_WEEKDAY},?\s*)?$",
     re.IGNORECASE,
 )
+_DATE_CONNECTOR = re.compile(
+    rf"\s*(?:(?P<range>[–—-]|to|through|until)|[/&]|and|or)\s*(?:{_WEEKDAY},?\s*)?",
+    re.IGNORECASE,
+)
+_RANGE_END = re.compile(
+    rf"\s*(?:[–—-]|to|through|until)\s*(?:{_WEEKDAY},?\s*)?(?:{_RANGE_MONTH}\s*\d{{1,2}}|\d{{1,2}}\s*{_RANGE_MONTH}|(?P<day>\d{{1,2}}))(?![\w:%]|\.\d|\s*[ap]\.?m\b)",
+    re.IGNORECASE,
+)
+_MONTH_AND_DAY = re.compile(rf"{_MONTH}\s+(\d{{1,2}})", re.IGNORECASE)
+_MONTH_NAME = re.compile(_MONTH, re.IGNORECASE)
 _NYC = re.compile(
     r"\b(?:NYC|New York(?: City)?|Manhattan|Brooklyn|Queens|Bronx|Staten Island)\b", re.IGNORECASE
 )
@@ -77,6 +87,7 @@ _DATE_FORMATS = (
 )
 _HALF_DAY_HOURS = 12
 _MONTH_COUNT = 12
+_LONGEST_MONTH = 31
 _RANGE_ENDPOINTS = 2
 
 
@@ -90,6 +101,7 @@ class NativeChipContext:
     conflicting_time_zone: bool = False
     anchored_date: date | None = None
     full_names_only: bool = False
+    allow_split_ranges: bool = False
 
 
 class NativeDateProperties(TypedDict):
@@ -161,7 +173,11 @@ DetectedNativeSpan = ResolvedNativeDateSpan | LocatedNativePlaceSpan | BlockedNa
 
 
 def native_chip_context(
-    title: str, context_text: str, *, full_names_only: bool = False
+    title: str,
+    context_text: str,
+    *,
+    full_names_only: bool = False,
+    allow_split_ranges: bool = False,
 ) -> NativeChipContext:
     context = title + "\n" + context_text
     nyc = bool(_NYC.search(context))
@@ -181,6 +197,7 @@ def native_chip_context(
         conflicting_city=conflict,
         conflicting_time_zone=len(zones) > 1,
         full_names_only=full_names_only,
+        allow_split_ranges=allow_split_ranges,
     )
     return replace(result, anchored_date=_title_date(title, context=result))
 
@@ -300,12 +317,31 @@ def _weekday_before(prefix: str, context: NativeChipContext) -> int | None:
 
 def _ends_shared_range(prefix: str, text: str, context: NativeChipContext) -> bool:
     match = _RANGE_START.search(prefix)
-    if context.full_names_only or match is None:
+    if context.allow_split_ranges or match is None:
         return False
     start = match[1]
     if start.isdigit():
         return re.match(r"\d{1,2}\s", text) is not None
     return _DATE.fullmatch(start) is None or _parse_date(start, context=context) is None
+
+
+def borrows_year(date_text: str) -> bool:
+    return _MONTH_NAME.search(date_text) is not None and re.search(r"\b\d{4}\b", date_text) is None
+
+
+def dates_are_joined(date_text: str, between: str) -> bool:
+    match = _DATE_CONNECTOR.fullmatch(between)
+    return match is not None and (match["range"] is not None or borrows_year(date_text))
+
+
+def starts_partial_range(date_text: str, following: str) -> bool:
+    end = _RANGE_END.match(following)
+    if end is None:
+        return False
+    if end["day"] is None:
+        return True
+    start = _MONTH_AND_DAY.fullmatch(date_text)
+    return start is not None and int(start[1]) < int(end["day"]) <= _LONGEST_MONTH
 
 
 def _timed_date_spans(

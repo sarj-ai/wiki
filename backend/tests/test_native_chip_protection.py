@@ -176,7 +176,7 @@ def test_saved_short_name_plan_stays_readable_but_is_not_created() -> None:
     current = plan_native_chips(document, operation_id=uuid.UUID(int=6))
     assert saved is not None
     assert current is not None
-    assert (saved.planner_version, current.planner_version) == (4, 5)
+    assert (saved.planner_version, current.planner_version) == (4, 6)
     assert [span.original_text for span in saved.spans] == ["Dec 22, 2026"]
     assert legacy_protected_conversion_count(saved) == 0
     assert [span.original_text for span in current.spans] == ["December 23, 2026"]
