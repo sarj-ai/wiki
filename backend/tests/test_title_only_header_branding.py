@@ -667,6 +667,70 @@ _DATE_TEXT = "Collection is on December 22, 2026.\n"
 _AFTER_DATE = "The taller tray fits in the second drawer.\n"
 
 
+def _earlier_title_run(*, branded: bool = True) -> JsonObject:
+    element = _brand_title_run()
+    run = obj(element["textRun"])
+    run["content"] = f"Draft decision{HEADER_TITLE_SEPARATOR}"
+    if not branded:
+        run["textStyle"] = _authored_style()
+    return element
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        pytest.param(
+            [{"inlineObjectElement": {"inlineObjectId": "logo-1"}}, _authored("\n")], id="logo"
+        ),
+        pytest.param([_authored("Confidential\n")], id="authored-header"),
+    ],
+)
+async def test_renamed_document_keeps_one_header_title(suffix: list[JsonValue]) -> None:
+    document = _document([_earlier_title_run(), *suffix])
+    before = deepcopy(document)
+
+    inspection = await _inspect(document)
+    result = await _run_format(_InMemoryInPlaceDocs(document, outage=False))
+
+    assert not inspection.custom_header_title_targets
+    assert inspection.brand is BrandVerification.SUPPORTED
+    assert not result.changed
+    assert not result.needs_review
+    assert document == before
+
+
+async def test_title_kept_after_a_rename_cannot_change_during_format() -> None:
+    document = _document([_earlier_title_run(), _authored("Confidential\n")])
+    inspection = await _inspect(document)
+    expected = parse_google_document(document, title=_TITLE)
+    run = obj(obj(array(_header_paragraph(document)["elements"])[0])["textRun"])
+    run["content"] = f"Another title{HEADER_TITLE_SEPARATOR}"
+
+    verification = await _gateway().verify_in_place(
+        document=document,
+        title=_TITLE,
+        expected=expected,
+        structural_sha256=inspection.structural_sha256,
+        protected_structure_sha256=inspection.protected_structure_sha256,
+        verify_brand=True,
+        custom_furniture=inspection.custom_furniture,
+        custom_header_titles=inspection.custom_header_titles_present,
+    )
+
+    assert not verification.structure_preserved
+    assert verification.brand is BrandVerification.MISMATCH
+
+
+async def test_authored_text_before_a_tab_still_receives_the_title() -> None:
+    inspection = await _inspect(
+        _document([_earlier_title_run(branded=False), _authored("Confidential\n")])
+    )
+
+    assert [(item.tab_id, item.header_id) for item in inspection.custom_header_title_targets] == [
+        _HEADER
+    ]
+
+
 def _unformatted_date_body() -> JsonObject:
     content: list[JsonValue] = []
     start = 1
