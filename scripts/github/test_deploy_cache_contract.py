@@ -1,20 +1,27 @@
 import ast
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import itertools
 import json
 import os
 from pathlib import Path
 import re
-from typing import Any
 
+from pydantic import BaseModel
 import pytest
-import yaml
 
 from scripts.github.release_gate import (
     ReleaseBlockedError,
     command_output,
     require_ci_gates,
     selected_components,
+)
+from scripts.github.workflow_documents import (
+    Workflow,
+    WorkflowJob,
+    WorkflowStep,
+    WorkflowTrigger,
+    load_workflow,
 )
 
 
@@ -33,60 +40,81 @@ _JOB_RESULTS = ("success", "failure", "cancelled", "skipped")
 _PORTABLE_RUNNER = "${{ vars.CI_RUNNER || 'ubuntu-24.04' }}"
 
 
-def _workflow(name: str) -> dict[str, Any]:
-    return yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+class _Package(BaseModel):
+    scripts: dict[str, str]
 
 
-def _named_step(steps: list[dict[str, Any]], name: str) -> dict[str, Any]:
-    return next(step for step in steps if step.get("name") == name)
+def _triggers(workflow: Workflow) -> Mapping[str, WorkflowTrigger | None]:
+    assert workflow.triggers is not None
+    return workflow.triggers
 
 
-def _step_index(steps: list[dict[str, Any]], name: str) -> int:
+def _trigger(workflow: Workflow, event: str) -> WorkflowTrigger:
+    trigger = _triggers(workflow)[event]
+    assert trigger is not None
+    return trigger
+
+
+def _condition(job: WorkflowJob) -> str:
+    assert isinstance(job.condition, str)
+    return job.condition
+
+
+def _named_step(steps: Sequence[WorkflowStep], name: str) -> WorkflowStep:
+    return next(step for step in steps if step.name == name)
+
+
+def _step_index(steps: Sequence[WorkflowStep], name: str) -> int:
     return steps.index(_named_step(steps, name))
 
 
 def test_qualification_runners_work_without_private_services_and_allow_an_owned_override() -> None:
     for path in (ROOT / ".github" / "workflows").glob("*.yml"):
-        workflow = _workflow(path.name)
-        for job in workflow["jobs"].values():
-            if "runs-on" not in job:
+        workflow = load_workflow(path.stem)
+        for job in workflow.jobs.values():
+            if job.runs_on is None:
                 continue
             expected = (
                 "ubuntu-24.04"
                 if path.name in {"standards.yml", "commit-policy.yml"}
                 else _PORTABLE_RUNNER
             )
-            assert job["runs-on"] == expected
+            assert job.runs_on == expected
 
 
 def test_ci_image_uses_a_portable_builder_and_retains_the_required_loaded_image_scan() -> None:
-    image = _workflow("ci-backend.yml")["jobs"]["image"]
-    steps = image["steps"]
-    builder = next(
-        step for step in steps if step.get("uses", "").startswith("docker/setup-buildx-action@")
-    )
+    image = load_workflow("ci-backend").jobs["image"]
+    steps = image.steps
+    builder = next(step for step in steps if step.uses.startswith("docker/setup-buildx-action@"))
     build = _named_step(steps, "Build image")
     scan = _named_step(steps, "Trivy image scan")
 
-    assert build["uses"] == "docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc"
-    assert build["with"] == {
+    assert build.uses == "docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc"
+    assert build.inputs == {
         "context": "backend",
         "push": False,
         "load": True,
         "tags": "backend:ci",
         "cache-from": "type=gha,scope=backend-ci",
         "cache-to": "type=gha,mode=max,scope=backend-ci",
+        "no-cache-filters": "runtime",
         "provenance": False,
         "sbom": False,
     }
     assert steps.index(builder) < steps.index(build) < steps.index(scan)
-    assert scan["with"]["image-ref"] == "backend:ci"
-    assert scan["with"]["severity"] == "HIGH,CRITICAL"
-    assert scan["with"]["exit-code"] == "1"
-    assert not any(step.get("uses", "").startswith("useblacksmith/") for step in steps)
+    assert scan.inputs["image-ref"] == "backend:ci"
+    assert scan.inputs["severity"] == "HIGH,CRITICAL"
+    assert scan.inputs["exit-code"] == "1"
+    assert not any(step.uses.startswith("useblacksmith/") for step in steps)
     assert all(
-        "if" not in step and "continue-on-error" not in step for step in [builder, build, scan]
+        step.condition is None and step.continue_on_error is None for step in [builder, build, scan]
     )
+
+
+def test_deploy_image_reruns_package_upgrades_on_every_build() -> None:
+    steps = load_workflow("deploy-backend").jobs["deploy"].steps
+    build = _named_step(steps, "Build and push image")
+    assert build.inputs["no-cache-filters"] == "runtime"
 
 
 def test_component_ci_runs_once_on_main_through_shared_release() -> None:
@@ -94,31 +122,30 @@ def test_component_ci_runs_once_on_main_through_shared_release() -> None:
 
     for component, source_path in components.items():
         ci_name = f"ci-{component}.yml"
-        deploy_name = f"deploy-{component}.yml"
-        ci_workflow = _workflow(ci_name)
-        ci_triggers = ci_workflow["on"]
-        deploy_workflow = _workflow(deploy_name)
-        release = _workflow("release-main.yml")
-        deploy_push = release["on"]["push"]
-        callable_job = release["jobs"][f"ci-{component}"]
+        ci_workflow = load_workflow(f"ci-{component}")
+        ci_triggers = _triggers(ci_workflow)
+        deploy_workflow = load_workflow(f"deploy-{component}")
+        release = load_workflow("release-main")
+        deploy_push = _trigger(release, "push")
+        callable_job = release.jobs[f"ci-{component}"]
 
         assert "workflow_call" in ci_triggers
         assert "pull_request" in ci_triggers
         assert "push" not in ci_triggers
-        assert deploy_push["branches"] == ["main"]
-        assert source_path in deploy_push["paths"]
-        assert f".github/workflows/{ci_name}" in deploy_push["paths"]
-        assert callable_job["uses"] == f"./.github/workflows/{ci_name}"
-        assert "push" not in deploy_workflow["on"]
-        assert "workflow_dispatch" in deploy_workflow["on"]
-        assert f"ci-{component}" in deploy_workflow["jobs"]["deploy"]["needs"]
+        assert deploy_push.branches == ["main"]
+        assert source_path in deploy_push.paths
+        assert f".github/workflows/{ci_name}" in deploy_push.paths
+        assert callable_job.uses == f"./.github/workflows/{ci_name}"
+        assert "push" not in _triggers(deploy_workflow)
+        assert "workflow_dispatch" in _triggers(deploy_workflow)
+        assert f"ci-{component}" in deploy_workflow.jobs["deploy"].needs
 
 
 def test_backend_deploy_runs_only_for_production_inputs() -> None:
-    ci_workflow = _workflow("ci-backend.yml")
-    deploy_workflow = _workflow("deploy-backend.yml")
-    release = _workflow("release-main.yml")
-    qualification_paths = set(release["on"]["push"]["paths"])
+    ci_workflow = load_workflow("ci-backend")
+    deploy_workflow = load_workflow("deploy-backend")
+    release = load_workflow("release-main")
+    qualification_paths = set(_trigger(release, "push").paths)
     production_inputs = {
         "backend/.dockerignore",
         "backend/Dockerfile",
@@ -126,12 +153,13 @@ def test_backend_deploy_runs_only_for_production_inputs() -> None:
         "backend/alembic/**",
         "backend/app/**",
         "backend/pyproject.toml",
+        "backend/scripts/prepare-runtime.sh",
         "backend/uv.lock",
         "backend/uv.toml",
     }
 
-    assert ci_workflow["on"]["pull_request"] is None
-    assert release["on"]["push"]["branches"] == ["main"]
+    assert _triggers(ci_workflow)["pull_request"] is None
+    assert _trigger(release, "push").branches == ["main"]
     assert production_inputs <= qualification_paths
     assert "backend/**" not in qualification_paths
     assert ".github/workflows/ci-backend.yml" not in qualification_paths
@@ -141,26 +169,34 @@ def test_backend_deploy_runs_only_for_production_inputs() -> None:
         "backend": False,
         "frontend": False,
     }
-    assert deploy_workflow["jobs"]["ci-backend"]["uses"] == ("./.github/workflows/ci-backend.yml")
-    assert "ci-backend" in deploy_workflow["jobs"]["deploy"]["needs"]
+    assert deploy_workflow.jobs["ci-backend"].uses == "./.github/workflows/ci-backend.yml"
+    assert "ci-backend" in deploy_workflow.jobs["deploy"].needs
+
+
+def test_image_runtime_script_releases_only_the_backend() -> None:
+    assert selected_components(["backend/scripts/prepare-runtime.sh"]) == {
+        "backend": True,
+        "frontend": False,
+    }
 
 
 def test_standalone_quality_preserves_pr_and_reusable_checks_and_fails_open() -> None:
-    quality = _workflow("ci-quality.yml")
-    assert set(quality["on"]["push"]) == {"branches", "paths-ignore"}
-    assert quality["on"]["push"]["branches"] == ["main"]
-    assert quality["on"]["pull_request"] is None
-    assert quality["on"]["workflow_call"]["inputs"]["force_full"]["default"] is False
-    router = quality["jobs"]["route-quality"]
-    assert router["outputs"] == {"run_quality": "${{ steps.route.outputs.run_quality }}"}
-    checkout, route = router["steps"]
-    assert checkout["with"] == {"fetch-depth": 0, "persist-credentials": False}
-    assert route["id"] == "route"
-    assert route["env"] == {
+    quality = load_workflow("ci-quality")
+    push = _trigger(quality, "push")
+    assert push.model_fields_set == {"branches", "paths_ignore"}
+    assert push.branches == ["main"]
+    assert _triggers(quality)["pull_request"] is None
+    assert _trigger(quality, "workflow_call").inputs["force_full"].default is False
+    router = quality.jobs["route-quality"]
+    assert router.outputs == {"run_quality": "${{ steps.route.outputs.run_quality }}"}
+    checkout, route = router.steps
+    assert checkout.inputs == {"fetch-depth": 0, "persist-credentials": False}
+    assert route.id == "route"
+    assert route.env == {
         "BASE_SHA": "${{ github.event.before }}",
         "HEAD_SHA": "${{ github.sha }}",
     }
-    assert route["run"] == (
+    assert route.run == (
         'bash scripts/github/quality-ci-policy.sh --diff "$BASE_SHA" "$HEAD_SHA" >>"$GITHUB_OUTPUT"'
     )
     for job_id, name in {
@@ -168,18 +204,18 @@ def test_standalone_quality_preserves_pr_and_reusable_checks_and_fails_open() ->
         "api-contract": "OpenAPI spec in sync",
         "secret-scan": "gitleaks (full history)",
     }.items():
-        job = quality["jobs"][job_id]
-        assert job["name"] == name
-        assert job["needs"] == "route-quality"
-        assert job["if"] == (
+        job = quality.jobs[job_id]
+        assert job.name == name
+        assert job.needs == "route-quality"
+        assert job.condition == (
             "${{ !cancelled() && (needs.route-quality.result != 'success' || needs.route-quality.outputs.run_quality != 'false') }}"
         )
-        assert "continue-on-error" not in job
-    release = _workflow("release-main.yml")
-    assert release["jobs"]["ci-quality"]["with"] == {"force_full": True}
-    assert "if" not in release["jobs"]["ci-quality"]
-    pre_commit = _named_step(quality["jobs"]["repository-quality"]["steps"], "Run pre-commit")
-    assert pre_commit["env"]["FORCE_FULL"] == "${{ inputs.force_full }}"
+        assert job.continue_on_error is None
+    release = load_workflow("release-main")
+    assert release.jobs["ci-quality"].inputs == {"force_full": True}
+    assert release.jobs["ci-quality"].condition is None
+    pre_commit = _named_step(quality.jobs["repository-quality"].steps, "Run pre-commit")
+    assert pre_commit.env["FORCE_FULL"] == "${{ inputs.force_full }}"
 
 
 @pytest.mark.parametrize(
@@ -203,7 +239,7 @@ def test_quality_dependency_contract_fails_open_and_honors_workflow_cancellation
     *, cancelled: bool, router_result: str, output: str, expected: bool
 ) -> None:
     for job_id in ("repository-quality", "api-contract", "secret-scan"):
-        condition = _workflow("ci-quality.yml")["jobs"][job_id]["if"]
+        condition = load_workflow("ci-quality").jobs[job_id].condition
         assert condition == (
             "${{ !cancelled() && (needs.route-quality.result != 'success' || needs.route-quality.outputs.run_quality != 'false') }}"
         )
@@ -227,7 +263,7 @@ def test_quality_dependency_contract_fails_open_and_honors_workflow_cancellation
 def test_quality_router_selects_plain_main_pushes_from_typed_event_inputs(
     *, event: str, ref: str, inputs: dict[str, bool | str], expected: bool
 ) -> None:
-    condition = _workflow("ci-quality.yml")["jobs"]["route-quality"]["if"]
+    condition = _condition(load_workflow("ci-quality").jobs["route-quality"])
     event_check, ref_check, input_check = condition.split(" && ")
     assert event_check == "github.event_name == 'push'"
     assert ref_check == "github.ref == 'refs/heads/main'"
@@ -243,8 +279,8 @@ def test_quality_router_matches_the_complete_release_path_contract() -> None:
     source = (ROOT / "scripts/github/quality-ci-policy.sh").read_text()
     patterns = source.split('case "$path" in\n', 1)[1].split(")\n", 1)[0]
     shell_paths = {part.strip() for part in patterns.replace("\\\n", "").split("|")}
-    native_patterns = set(_workflow("release-main.yml")["on"]["push"]["paths"])
-    assert set(_workflow("ci-quality.yml")["on"]["push"]["paths-ignore"]) == native_patterns
+    native_patterns = set(_trigger(load_workflow("release-main"), "push").paths)
+    assert set(_trigger(load_workflow("ci-quality"), "push").paths_ignore) == native_patterns
     native_paths = {path[:-1] if path.endswith("/**") else path for path in native_patterns}
     assert shell_paths == native_paths
 
@@ -287,6 +323,8 @@ def _quality_history(
         (["backend/tests/test_module.py"], False),
         (["backend/app/nested/module.py", "backend/tests/test_module.py"], False),
         (["frontend/src/page.tsx", "scripts/shared-helper.py"], False),
+        (["backend/scripts/prepare-runtime.sh"], False),
+        (["backend/scripts/export_openapi.py"], True),
         (["scripts/shared-helper.py"], True),
         (["backend/appish/module.py"], True),
         (["scripts/github/quality-ci-policy.sh"], True),
@@ -391,7 +429,7 @@ def test_quality_retains_checks_when_native_diff_detection_fails(
 
 def test_deploys_trust_exact_sha_gates_without_repeating_generic_validation() -> None:
     duplicate_steps = {
-        "deploy-backend.yml": {
+        "deploy-backend": {
             "Restore prerequisite pre-commit environments",
             "Set up Python",
             "Install dependencies",
@@ -408,7 +446,7 @@ def test_deploys_trust_exact_sha_gates_without_repeating_generic_validation() ->
             "pip-audit",
             "Unit tests",
         },
-        "deploy-frontend.yml": {
+        "deploy-frontend": {
             "Restore prerequisite pre-commit environments",
             "Install analysis and frontend dependencies",
             "Bootstrap analysis inputs",
@@ -423,7 +461,7 @@ def test_deploys_trust_exact_sha_gates_without_repeating_generic_validation() ->
         },
     }
     retained_release_steps = {
-        "deploy-backend.yml": {
+        "deploy-backend": {
             "Build and push image",
             "Trivy image scan",
             "Deploy candidate without traffic",
@@ -435,7 +473,7 @@ def test_deploys_trust_exact_sha_gates_without_repeating_generic_validation() ->
             "Verify correlated production logs",
             "Report blocked release without rollback",
         },
-        "deploy-frontend.yml": {
+        "deploy-frontend": {
             "Build for Cloudflare Workers",
             "Capture current production version",
             "Deploy to Cloudflare",
@@ -445,15 +483,15 @@ def test_deploys_trust_exact_sha_gates_without_repeating_generic_validation() ->
     }
 
     for workflow_name, forbidden in duplicate_steps.items():
-        deploy = _workflow(workflow_name)["jobs"]["deploy"]
-        steps = deploy["steps"]
-        names = {step.get("name") for step in steps}
-        commands = "\n".join(str(step.get("run", "")) for step in steps)
+        deploy = load_workflow(workflow_name).jobs["deploy"]
+        steps = deploy.steps
+        names = {step.name for step in steps}
+        commands = "\n".join(step.run for step in steps)
 
-        assert set(deploy["needs"]) == _DEPLOY_NEEDS
+        assert set(deploy.needs) == _DEPLOY_NEEDS
         assert names.isdisjoint(forbidden)
         assert retained_release_steps[workflow_name] <= names
-        if workflow_name == "deploy-backend.yml":
+        if workflow_name == "deploy-backend":
             assert not any(
                 command in commands
                 for command in (
@@ -488,24 +526,23 @@ def test_deploys_trust_exact_sha_gates_without_repeating_generic_validation() ->
                 )
             )
 
-    frontend_steps = _workflow("deploy-frontend.yml")["jobs"]["deploy"]["steps"]
+    frontend_steps = load_workflow("deploy-frontend").jobs["deploy"].steps
     frontend_install = _named_step(frontend_steps, "Install frontend dependencies")
-    assert frontend_install["run"] == "npm ci --prefix frontend"
+    assert frontend_install.run == "npm ci --prefix frontend"
     assert "generate:api" in _workflow_script("frontend/package.json", "postinstall")
 
 
 def _workflow_script(path: str, name: str) -> str:
-    package = json.loads((ROOT / path).read_text())
-    return str(package["scripts"][name])
+    return _Package.model_validate_json((ROOT / path).read_text()).scripts[name]
 
 
 def test_deploy_ready_fences_remain_before_credentials_and_mutation() -> None:
     for component in ("backend", "frontend"):
-        steps = _workflow(f"deploy-{component}.yml")["jobs"]["deploy"]["steps"]
+        steps = load_workflow(f"deploy-{component}").jobs["deploy"].steps
         ready = [
             index
             for index, step in enumerate(steps)
-            if step.get("run") == f"bash scripts/github/verify-release-gate.sh ready {component}"
+            if step.run == f"bash scripts/github/verify-release-gate.sh ready {component}"
         ]
         assert len(ready) == _READY_FENCE_COUNTS[component]
 
@@ -513,7 +550,7 @@ def test_deploy_ready_fences_remain_before_credentials_and_mutation() -> None:
             auth = next(
                 index
                 for index, step in enumerate(steps)
-                if step.get("uses", "").startswith("google-github-actions/auth@")
+                if step.uses.startswith("google-github-actions/auth@")
             )
             assert ready[0] < auth < _step_index(steps, "Deploy candidate without traffic")
         else:
@@ -524,30 +561,30 @@ def test_deploy_ready_fences_remain_before_credentials_and_mutation() -> None:
 
 
 def test_frontend_build_restores_next_cache_but_only_trusted_main_saves() -> None:
-    workflow = _workflow("ci-frontend.yml")
-    assert workflow["permissions"] == {"contents": "read"}
-    build = workflow["jobs"]["build"]
-    assert "permissions" not in build
-    steps = build["steps"]
+    workflow = load_workflow("ci-frontend")
+    assert workflow.permissions == {"contents": "read"}
+    build = workflow.jobs["build"]
+    assert build.permissions is None
+    steps = build.steps
     restore = _named_step(steps, "Restore Next.js incremental build cache")
     save = _named_step(steps, "Save trusted main Next.js incremental build cache")
     expected_path = "frontend/.next/cache"
     expected_prefix = "nextjs-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/package-lock.json') }}-"
 
-    assert restore["id"] == "next-cache"
-    assert restore["uses"] == _CACHE_RESTORE_ACTION
-    assert restore["with"] == {
+    assert restore.id == "next-cache"
+    assert restore.uses == _CACHE_RESTORE_ACTION
+    assert restore.inputs == {
         "path": expected_path,
         "key": expected_prefix + "${{ github.sha }}",
         "restore-keys": expected_prefix + "\n",
     }
-    assert save["uses"] == _CACHE_SAVE_ACTION
-    assert save["if"] == (
+    assert save.uses == _CACHE_SAVE_ACTION
+    assert save.condition == (
         "${{ success() && github.event_name == 'push' && "
         "github.ref == 'refs/heads/main' && "
         "steps.next-cache.outputs.cache-hit != 'true' }}"
     )
-    assert save["with"] == {
+    assert save.inputs == {
         "path": expected_path,
         "key": "${{ steps.next-cache.outputs.cache-primary-key }}",
     }
@@ -561,20 +598,20 @@ def test_frontend_build_restores_next_cache_but_only_trusted_main_saves() -> Non
 
 def test_required_ci_aggregators_remain_fail_closed() -> None:
     expected_needs = {
-        "ci-backend.yml": {
+        "ci-backend": {
             "changes",
             "lint-and-typecheck",
             "test",
             "postgres-concurrency",
             "image",
         },
-        "ci-frontend.yml": {"changes", "lint-and-typecheck", "test", "build"},
+        "ci-frontend": {"changes", "lint-and-typecheck", "test", "build"},
     }
 
     for name, needs in expected_needs.items():
-        required = _workflow(name)["jobs"]["required"]
-        assert required["if"].startswith("${{ always()")
-        assert set(required["needs"]) == needs
+        required = load_workflow(name).jobs["required"]
+        assert _condition(required).startswith("${{ always()")
+        assert set(required.needs) == needs
 
 
 _ActionsValue = str | bool | None
@@ -622,10 +659,10 @@ def _evaluate_node(node: ast.expr) -> object:
 def test_required_ci_aggregators_skip_only_shapes_the_gate_accepts(
     component: str, needs: tuple[str, ...]
 ) -> None:
-    required = _workflow(f"ci-{component}.yml")["jobs"]["required"]
-    assert required["needs"] == list(needs)
-    assert required["if"].startswith("${{ always() && !(")
-    gate_env = required["steps"][2]["env"]
+    required = load_workflow(f"ci-{component}").jobs["required"]
+    assert required.needs == list(needs)
+    assert _condition(required).startswith("${{ always() && !(")
+    gate_env = required.steps[2].env
     result_env = {
         match[1]: key
         for key, value in gate_env.items()
@@ -656,7 +693,7 @@ def test_required_ci_aggregators_skip_only_shapes_the_gate_accepts(
             accepted = False
         else:
             accepted = True
-        assert _actions_expression(required["if"], values) is not accepted, values
+        assert _actions_expression(_condition(required), values) is not accepted, values
 
 
 @pytest.mark.parametrize(
@@ -732,10 +769,10 @@ def test_runtime_diff_preserves_routing_and_fails_open_on_unavailable_diff(
         "DIFF_STATUS": str(diff_status),
     }.items():
         monkeypatch.setenv(name, value)
-    steps = _workflow(f"ci-{component}.yml")["jobs"]["changes"]["steps"]
-    (selection,) = [step for step in steps if step.get("id") == "policy"]
+    steps = load_workflow(f"ci-{component}").jobs["changes"].steps
+    (selection,) = [step for step in steps if step.id == "policy"]
 
-    log = command_output(["bash", "-e", "-c", selection["run"]])
+    log = command_output(["bash", "-e", "-c", selection.run])
 
     assert output.read_text() == (
         "backend=true\nfrontend=true\n" if diff_status else "backend=true\nfrontend=false\n"
@@ -751,15 +788,15 @@ def test_runtime_required_gates_reject_failure_missing_outputs_and_unexpected_sk
     component: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    workflow = _workflow(f"ci-{component}.yml")
-    assert workflow["on"]["workflow_call"]["inputs"]["force_full"]["default"] is True
-    steps = workflow["jobs"]["required"]["steps"]
-    assert steps[0]["uses"].startswith("actions/checkout@")
-    assert steps[0]["with"]["persist-credentials"] is False
-    assert steps[1]["uses"].startswith("astral-sh/setup-uv@")
-    assert steps[1]["with"]["version-file"] == "backend/uv.toml"
+    workflow = load_workflow(f"ci-{component}")
+    assert _trigger(workflow, "workflow_call").inputs["force_full"].default is True
+    steps = workflow.jobs["required"].steps
+    assert steps[0].uses.startswith("actions/checkout@")
+    assert steps[0].inputs["persist-credentials"] is False
+    assert steps[1].uses.startswith("astral-sh/setup-uv@")
+    assert steps[1].inputs["version-file"] == "backend/uv.toml"
     gate = steps[2]
-    baseline = dict.fromkeys(gate["env"], "success")
+    baseline = dict.fromkeys(gate.env, "success")
     baseline.update(FORCE_FULL="false", ROUTING_RESULT="success", RUNTIME_SELECTED="true")
     runtime_keys = (
         ["TEST_RESULT", "POSTGRES_RESULT"]
@@ -777,7 +814,7 @@ def test_runtime_required_gates_reject_failure_missing_outputs_and_unexpected_sk
     )
     scenarios.extend(
         ({**baseline, key: result}, False)
-        for key in gate["env"]
+        for key in gate.env
         if key not in {"FORCE_FULL", "RUNTIME_SELECTED"}
         for result in ["failure", "cancelled", "skipped", ""]
     )
@@ -798,7 +835,7 @@ def test_runtime_required_gates_reject_failure_missing_outputs_and_unexpected_sk
     for environment, expected in scenarios:
         for name, value in environment.items():
             monkeypatch.setenv(name, value)
-        command = ["bash", "-e", "-c", gate["run"]]
+        command = ["bash", "-e", "-c", gate.run]
         if expected:
             assert not command_output(command)
         else:

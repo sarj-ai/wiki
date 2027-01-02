@@ -11,6 +11,7 @@ name: Release Main
       - "backend/app/**"
       - "backend/tests/**"
       - "backend/pyproject.toml"
+      - "backend/scripts/prepare-runtime.sh"
       - "backend/uv.lock"
       - "backend/uv.toml"
       - ".github/workflows/deploy-backend.yml"

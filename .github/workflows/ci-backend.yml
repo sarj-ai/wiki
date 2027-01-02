@@ -230,6 +230,8 @@ jobs:
           tags: backend:ci
           cache-from: type=gha,scope=backend-ci
           cache-to: type=gha,mode=max,scope=backend-ci
+          # A cached `apk upgrade` keeps packages that Alpine has since fixed.
+          no-cache-filters: runtime
           provenance: false
           sbom: false
 
